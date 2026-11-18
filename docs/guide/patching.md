@@ -1,5 +1,7 @@
 # Building and patching
 
+[AirBreaker](airbreaker.md) does the steps below from a window.
+
 ## Prerequisites
 
 - `arm-none-eabi-gcc` (for compiled patches)

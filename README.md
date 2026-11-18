@@ -8,6 +8,11 @@ Firmware modification toolkit for ResMed AirSense and AirCurve devices.
 | AirSense 11 / AirCurve 11 | [Air11 Quickstart](docs/guide/as11/quickstart.md) |
 | Series 9 | Partial support; no maintained guide |
 
+Prefer a window to the command line? [AirBreaker](docs/guide/airbreaker.md)
+picks patches, builds the firmware and flashes it for Air10 and Air11. On
+Windows, double-click `airbreaker.bat`; on Linux or WSL, run
+`python3 python/airbreaker.py`.
+
 ## What it does
 
 ### Air10
@@ -66,6 +71,7 @@ Windows users can prepare the common build environment with the
 
 | Guide | Air10 | Air11 |
 |-------|-------|-------|
+| Graphical tool | [AirBreaker](docs/guide/airbreaker.md) | [AirBreaker](docs/guide/airbreaker.md) |
 | Quickstart | [Air10 Quickstart](docs/guide/quickstart.md) | [Air11 Quickstart](docs/guide/as11/quickstart.md) |
 | Disassembly | [Air10 disassembly](docs/guide/disassembly.md) | [Air11 disassembly](docs/guide/as11/disassembly.md) |
 | Connections | [SWD wiring](docs/guide/wiring.md) or [serial connection](docs/guide/serial_connection.md) | [SWD or CAN connection](docs/guide/as11/connection.md) |

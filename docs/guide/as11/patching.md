@@ -4,6 +4,8 @@ The Air11 patcher modifies a complete firmware image and updates its checksums.
 It validates the structures used by each selected patch instead of relying on a
 single fixed address map.
 
+[AirBreaker](../airbreaker.md) does the steps below from a window.
+
 ## Firmware Image
 
 Use a complete, unmodified 2 MiB Air11 image. It can be dumped from the target

@@ -107,5 +107,6 @@ UART:
 | [Serial connection](serial_connection.md) | UART accessory port |
 | [OpenOCD](openocd.md) | Firmware dump and basic interaction |
 | [Serial firmware dump](serial_dump.md) | Optional closed-case dump using a patched bootloader |
+| [AirBreaker](airbreaker.md) | Window for choosing patches, building and flashing |
 | [Patching](patching.md) | Building, patch options, customization |
 | [Flashing](flashing.md) | SWD and UART flashing |
