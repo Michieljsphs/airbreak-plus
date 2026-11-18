@@ -201,5 +201,6 @@ later updates. See [Flashing](flashing.md#ble).
 | [OpenOCD](openocd.md) | Firmware dump, optional OTA key, and RTC sync |
 | [CAN firmware dump](service_dump.md) | Closed-case firmware dump, NOR memory-chip backup, and OTA key over the bootloader service |
 | [Features](features.md) | Standard patch behavior and current limits |
+| [AirBreaker](../airbreaker.md) | Window for choosing patches, building and flashing |
 | [Patching](patching.md) | Build targets and patch selection |
 | [Flashing](flashing.md) | SWD, CAN, and BLE installation and restoring the original image |
