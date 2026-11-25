@@ -91,7 +91,7 @@ static u16 current_climate(char *text)
     float outlet = humidity_outlet(&coeffs,
                                    plate_raw * 0.1f, ambient_raw * 0.1f,
                                    variable_get_by_id(VAR_ID_HAH) * 0.001f,
-                                   variable_get_by_id(VAR_ID_HPM) * 0.01f,
+                                   variable_get_by_id(VAR_ID_PPA) * 0.01f,
                                    variable_get_by_id(VAR_ID_AFL) * 0.01f,
                                    HUMIDITY_PLATE_COUPLING);
     int rh = (int)(100.0f * outlet / ah_sat(tube_raw * 0.1f) + 0.5f);
