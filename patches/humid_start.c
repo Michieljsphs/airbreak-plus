@@ -13,10 +13,12 @@
  * four times the remaining gap, never above HTS, and falls back to the cap as the
  * tube reaches it.
  *
- * The cap ends once it reaches HTS, the plate stops rising, or the warm-up
- * time limit expires. The stock model keeps aiming for HTS until the measured
- * tube is within a degree of it, so the plate does not cool when the tube is
- * released.
+ * The cap ends once it reaches HTS or the warm-up time limit expires. A plate
+ * that rises only slowly is still heating the water, so the cap keeps
+ * following it rather than ending early. If a cap was applied, the stock model
+ * keeps aiming for HTS until the measured tube is within a degree of it, so the
+ * plate does not cool when the tube is released. Without a cap the reference
+ * stays stock.
  */
 #include "s10_vars.h"
 #include "humidity_model.h"
@@ -44,24 +46,12 @@ enum {
     SAMPLE_MS = 60000,
     IDLE_MS = 60000,
     MAX_MINUTES = 60,
-    /* Minutes between plate checks; a power of two. */
-    WINDOW_MINUTES = 8,
     HANDOFF_MS = 300000,
     STATE_MAGIC = 0x50555754,
 };
 
 /* The lowest tube temperature setting, degC. */
 #define MIN_TUBE_TEMP 16.0f
-/* Plate rise per minute below which the plate counts as stopped, degC. The
- * plate approaches its limit slowly, at a few tenths of a degree per minute
- * for a long time, and is still heating then.
- */
-#define PLATE_STALL_RATE 0.05f
-/* The plate must be this far above ambient before a stalled plate ends
- * warm-up, degC: a plate that has hardly started heating (cold water, a
- * slow first minutes) also barely rises, and is not yet warm.
- */
-#define PLATE_WARM_MARGIN 8.0f
 /* Setpoint lead over the cap, as a multiple of the tube's gap below it. The
  * setpoint is never above HTS, so the tube never heats faster than stock.
  */
@@ -90,9 +80,10 @@ struct state {
     unsigned minutes;
     unsigned done;
     unsigned capping;
+    /* A cap was applied in this session; only then does the hand-off hold. */
+    unsigned capped;
     /* The tube setting and target RH last seen; a change restarts the check. */
     float setpoints;
-    float last_plate;
     struct humidity_coeffs coeffs;
 };
 
@@ -119,6 +110,12 @@ static float coupling(void)
     return coupling_from_raw(variable_get_by_id(humid_start_coupling_var_id));
 }
 
+/* The plate coupling (HUMIDITY_PLATE_COUPLING in humidity_model.h) in percent,
+ * only so the patcher can report the value it built with.
+ */
+const unsigned short humid_start_plate_coupling_pct __attribute__((used)) =
+    (unsigned short)(HUMIDITY_PLATE_COUPLING * 100.0f + 0.5f);
+
 /* Lowest the cap goes: the patch-time Min Tube (whole degC), never below
  * the lowest tube setting.
  */
@@ -131,11 +128,11 @@ static float cap_floor(void)
     return (float)lowest;
 }
 
-static void restart(struct state *s, float plate)
+static void restart(struct state *s)
 {
     s->done = 0;
+    s->capped = 0;
     s->minutes = 0;
-    s->last_plate = plate;
     humidity_coeffs_read(&s->coeffs);
     millisecond_timer_init(s->sample, 0);
 }
@@ -147,6 +144,9 @@ static void finish(struct state *s)
     millisecond_timer_init(s->sample, 0);
 }
 
+/* inputs->vptr is the stock vtable or the block installed here. Anything else
+ * would fail the magic check, which only reads the word after the slots.
+ */
 static struct state *state_of(struct obj *inputs, int create)
 {
     struct state *s = (struct state *)inputs->vptr;
@@ -191,11 +191,13 @@ float start(struct obj *inputs)
     float target_rh = call_f(inputs, INPUT_TARGET_RH);
     if (fresh || set + target_rh != s->setpoints ||
             millisecond_timer_expired(s->seen, IDLE_MS))
-        restart(s, plate);
+        restart(s);
     s->setpoints = set + target_rh;
     millisecond_timer_init(s->seen, 0);
-    /* After warm-up the reference stays at HTS until the tube has caught up. */
-    s->capping = s->done &&
+    /* After a capped warm-up the reference stays at HTS until the tube has
+     * caught up. A warm-up that never capped leaves the reference stock.
+     */
+    s->capping = s->done && s->capped &&
                  variable_get_by_id(VAR_ID_HTT) < set * 10.0f - 10.0f * HANDOFF_MARGIN &&
                  !millisecond_timer_expired(s->sample, HANDOFF_MS);
     if (s->done || !call_i(inputs, INPUT_HUMIDIFIER_ACTIVE) ||
@@ -205,24 +207,15 @@ float start(struct obj *inputs)
     float ambient = call_f(sensors, SENSOR_AMBIENT_T);
     if (millisecond_timer_expired(s->sample, SAMPLE_MS)) {
         millisecond_timer_init(s->sample, 0);
-        /* A plate that barely rose over the last window has reached the model's
-         * target. The plate wobbles, stalls for a minute or two and creeps up
-         * slowly while still heating, so compare over several minutes.
-         */
-        int check = !(++s->minutes & (WINDOW_MINUTES - 1));
-        if (s->minutes >= MAX_MINUTES ||
-                (check && plate - s->last_plate < PLATE_STALL_RATE * WINDOW_MINUTES &&
-                 plate > ambient + PLATE_WARM_MARGIN)) {
+        if (++s->minutes >= MAX_MINUTES) {
             finish(s);
             return set;
         }
-        if (check)
-            s->last_plate = plate;
     }
 
     float outlet = humidity_outlet(&s->coeffs, plate, ambient,
                                    call_f(sensors, SENSOR_AMBIENT_RH),
-                                   variable_get_by_id(VAR_ID_HPM) * 0.01f,
+                                   variable_get_by_id(VAR_ID_PPA) * 0.01f,
                                    variable_get_by_id(VAR_ID_AFL) * 0.01f,
                                    coupling());
     /* Without a usable estimate (a sensor reading NaN) the tube behaves as stock
@@ -247,6 +240,7 @@ float start(struct obj *inputs)
         return set;
     }
     s->capping = 1;
+    s->capped = 1;
     /* Lead the cap while the tube is below it, so the heater works harder. */
     float gap = limit - climate_reference_temperature_get(sensors);
     if (gap > 0.0f)

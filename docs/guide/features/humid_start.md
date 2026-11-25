@@ -11,15 +11,13 @@ Build with `--patch-humid-start y`, or tick Humid Start in AirBreaker. It is off
 by default and requires font repacking (on by default). Humid Start has no menu
 setting: the patch is the switch. To turn it off, build and flash without it.
 
-- It only acts while a humidifier is attached and climate control is Auto with
-  a heated tube. In any other case the tube behaves as stock.
+- It only acts while a humidifier is attached, climate control is Auto with a
+  heated tube, and Tube Temperature is set to a temperature, not to Auto. In
+  any other case, including Tube Temperature on Auto, the tube behaves as stock.
 - [Min Tube](#min-tube) is chosen when patching. The
   [plate coupling](#plate-coupling) is fixed at 0.25.
-- It supports the SX567 firmware versions 0302, 0305, 0306, 0401 and 0402. It
-  has been tested on a device with 0401 only.
-- Humid Start does not use the fonts: the requirement is for flash space. Its
-  payload (about 1 KB) is placed in the code caves that repacking frees in the
-  font storage (see `patches/s10_code_caves.tsv`).
+- Humid Start does not use the fonts: the requirement is only for free space
+  in the firmware, which font repacking provides.
 
 ## How it works
 
@@ -49,8 +47,8 @@ the target later.
   tube is above the cap.
 - The humidity model keeps aiming for the full tube temperature, so the plate
   heats at full demand.
-- It applies only to Auto climate control with a heated tube and the humidifier
-  active.
+- It applies only to Auto climate control with a heated tube, Tube
+  Temperature set to a temperature (not Auto), and the humidifier active.
 - How fast the tube warms depends on how far its setpoint is above the measured
   temperature. A setpoint only 1 to 3 °C above the tube heats it slowly (about
   0.3 to 0.6 °C per minute in tests); a released tube heated at about 2 °C per
@@ -65,16 +63,14 @@ the target later.
 Warm-up ends when the first of these happens:
 
 - the cap reaches the tube temperature setting;
-- the plate has stopped rising: it is checked every 8 minutes, and must have
-  risen less than 0.05 °C per minute on average while at least 8 °C above the
-  ambient reading;
 - 60 minutes have passed.
 
-The tube is then released to its setting. The humidity model keeps aiming for
-that setting until the measured tube is within 1 °C of it (at most 5 minutes).
-Without this, the model would switch to the lower measured tube temperature at
-that moment, ask for less moisture, and the plate would cool by several degrees
-before recovering.
+The tube is then released to its setting. If the tube was held back, the
+humidity model keeps aiming for that setting until the measured tube is within
+1 °C of it (at most 5 minutes). Without this, the model would switch to the
+lower measured tube temperature at that moment, ask for less moisture, and the
+plate would cool by several degrees before recovering. If the tube was never
+held back, the humidity model behaves as stock.
 
 ## When warm-up restarts
 
@@ -107,7 +103,7 @@ smaller of two bounds:
 | Bound | Estimate | Fits |
 |-------|----------|------|
 | Plate | the saturation humidity gained from `ambient` to `ambient + coupling × (plate − ambient)`; nothing while the plate is at room temperature | while the water heats |
-| Heater power | `(duty − k0) / (k1 × flow)`, with the measured duty `HPM` and average blower flow `AFL` | once the water is warm |
+| Heater power | `(duty − k0) / (k1 × flow)`, with the heater power currently applied (`PPA`) and average blower flow `AFL` | once the water is warm |
 
 The room's own moisture is added to the smaller bound. `k0` and `k1` are read at
 runtime, so each device uses its own calibration. Stock only runs its model at 8
