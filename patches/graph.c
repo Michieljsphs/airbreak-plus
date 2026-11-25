@@ -283,12 +283,12 @@ STATIC void climate_setpoints(climate_state_t *s) {
 STATIC void climate_sample(climate_state_t *s, int x) {
 	static const unsigned short ids[] = {
 		VAR_ID_HUM, VAR_ID_HTB, VAR_ID_HAT, VAR_ID_HPT, VAR_ID_HTT,
-		VAR_ID_HAH, VAR_ID_HPM, VAR_ID_AFL,
+		VAR_ID_HAH, VAR_ID_PPA, VAR_ID_AFL,
 	};
 	int v[8];
 	for (int i = 0; i < 8; i++)
 		v[i] = variable_get_by_id(ids[i]);
-	enum { HUM, HTB, HAT, HPT, HTT, HAH, HPM, AFL };
+	enum { HUM, HTB, HAT, HPT, HTT, HAH, PPA, AFL };
 	if (!v[HUM])
 		return;
 	if (!v[HTB])
@@ -296,7 +296,7 @@ STATIC void climate_sample(climate_state_t *s, int x) {
 	struct humidity_coeffs coeffs;
 	humidity_coeffs_read(&coeffs);
 	float outlet = humidity_outlet(&coeffs, v[HPT] * 0.1f, v[HAT] * 0.1f,
-				       v[HAH] * 0.001f, v[HPM] * 0.01f,
+				       v[HAH] * 0.001f, v[PPA] * 0.01f,
 				       v[AFL] * 0.01f, coupling());
 	int rh = (int)(100.0f * outlet / ah_sat(v[HTT] * 0.1f) + 0.5f);
 	s->data[PLATE][x] = half_degrees(v[HPT]);
