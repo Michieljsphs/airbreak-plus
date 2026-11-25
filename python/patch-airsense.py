@@ -2013,6 +2013,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         vid = self.asf.resolve_var_id(coupling)
         addr = self._write_payload_u16('humid_start', 'humid_start_coupling_var_id', vid)
         self._custom_detail('Start Coupling: %s var_id=0x%04X at 0x%08X' % (coupling, vid, addr))
+        # The climate chart and header readout estimate RH with the same coupling.
+        for payload, symbol in (('therapy_screen', 'graph_coupling_var_id'),
+                                ('header_clock', 'header_climate_coupling_var_id')):
+            if payload in self.applied_payloads:
+                addr = self._write_payload_u16(payload, symbol, vid)
+                self._custom_detail('Start Coupling for %s at 0x%08X' % (payload, addr))
 
     def custom_patch_settings_collect_features(self):
         """Return active custom-settings feature functions."""

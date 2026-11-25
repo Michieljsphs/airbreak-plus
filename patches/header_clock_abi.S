@@ -30,3 +30,12 @@ header_climate_always:
     .byte 0
 .size header_climate_always, . - header_climate_always
 
+// Humid Start's Start Coupling setting for the RH estimate; 0xffff when the
+// row is not installed (HUMIDITY_PLATE_COUPLING is used then).
+.balign 2
+.global header_climate_coupling_var_id
+.type header_climate_coupling_var_id, %object
+header_climate_coupling_var_id:
+    .short 0xffff
+.size header_climate_coupling_var_id, . - header_climate_coupling_var_id
+

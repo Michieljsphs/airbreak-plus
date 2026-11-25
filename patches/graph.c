@@ -178,6 +178,7 @@ extern const uint8 graph_climate;
 extern const uint32 graph_width_minutes;
 extern const unsigned short graph_width_var_id;
 extern const unsigned short graph_min_tube_c;
+extern const unsigned short graph_coupling_var_id;
 
 STATIC void climate_noop(therapy_worker *node) { }
 STATIC void climate_tick(therapy_worker *node);
@@ -250,9 +251,13 @@ STATIC int half_degrees(int raw) {
 	return clamp((raw + 2) / 5, 1, 255);
 }
 
-/* The fixed plate coupling Humid Start uses too (humidity_model.h). */
+/* The plate coupling Humid Start uses too: the Start Coupling setting when
+ * the patch installed the row, else the constant in humidity_model.h.
+ */
 STATIC float coupling(void) {
-	return HUMIDITY_PLATE_COUPLING;
+	if (graph_coupling_var_id == 0xffffu)
+		return HUMIDITY_PLATE_COUPLING;
+	return coupling_from_raw(variable_get_by_id(graph_coupling_var_id));
 }
 
 /* The time the chart covers, in minutes. */
