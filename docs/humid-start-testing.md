@@ -51,7 +51,7 @@ from other readings:
 ah_sat(T) = 4.61 + 0.436 T + 0.00122 T^2 + 0.000427 T^3          (g/m3)
 room      = HAH x ah_sat(HAT)                                    moisture of the room air
 plate     = ah_sat(HAT + coupling x (HPT - HAT)) - ah_sat(HAT)   bound from the plate temperature
-power     = (HPM/100 - k0) / (k1 x AFL)                          bound from the heater power
+power     = (PPA/100 - k0) / (k1 x AFL)                          bound from the heater power
 added     = the smaller of plate and power, never below 0
 outlet    = room + added
 RH shown  = 100 x outlet / ah_sat(HTT), limited to 0 to 100
@@ -196,7 +196,7 @@ Checking for condensation:
 Log each night with `-c` matching the menu value:
 
 ```bash
-./read-climate.sh -w 20 -c 0.25 -r 20 | tee night-c025.txt
+./read-humid-start.sh -w 20 -c 0.25 -o night-c025.csv
 ```
 
 ## Flow and the achievable humidity
@@ -251,16 +251,17 @@ is very different, the estimate can be changed in the source.
 4. In a terminal, from the repo folder in WSL with the ST-LINK attached:
 
    ```bash
-   ./read-climate.sh -w 10 -c 0.30 -r 20 | tee climate-log.txt
+   ./read-humid-start.sh -w 10 -c 0.25 -o climate-log.csv
    ```
 
-   `-c` must match Start Coupling in the device menu. `-r` is the real room
-   temperature. Besides the variables, each reading then prints the estimated
-   absolute humidity at the mask end, the RH at the tube (not limited to 100 %
-   here) and the dew point. Add `-k` if your calibration `k1` is not 0.001. Use
+   `-c` must match Start Coupling in the device menu, and `-m` the Min Tube the
+   firmware was patched with. Besides the variables, each reading prints the
+   Humid Start phase, the device's own calibration, the estimated absolute
+   humidity at the mask end, the RH at the tube (not limited to 100 % here), the
+   cap and the tube setpoint. `-o` adds one line per reading to the CSV file. Use
    `-w 20` for an overnight log.
 
-5. Note the time, `HPT`, `HTT`, `HPM`, and the header values every few minutes
+5. Note the time, `HPT`, `HTT`, `PPA`, and the header values every few minutes
    for the first 20 minutes, then once more after 30 to 60 minutes.
 6. Check the tube near the mask end for droplets.
 
