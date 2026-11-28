@@ -79,7 +79,7 @@ coupling) is a guess.
 With the earlier coupling of 0.30 the power bound became the smaller one after about 2 to
 3 minutes in test runs. After that the estimate was flat at about 13 g/m3,
 while the plate was still climbing from 56 to 68 °C. Real moisture almost
-certainly kept rising over those minutes, so 0.30 was probably too generous, and 0.25 is now the default.
+certainly kept rising over those minutes, so 0.30 was probably too generous. The default became 0.25 and is now 0.27.
 
 ### Calibrating the coupling from steady state
 
@@ -127,7 +127,7 @@ Clinical menu, Accessories:
 | Target RH (%) | The humidity the stock controller aims for, and where the cap sits | 85 |
 | Humid Start | Switch for the whole feature | On |
 | Min Tube (C) | The lowest the cap goes, so the first air is at least this warm | 16 |
-| Start Coupling | How warm the chamber air is assumed to be, during warm-up only | 0.25 |
+| Start Coupling | How warm the chamber air is assumed to be, during warm-up only | 0.27 |
 
 In a cold room, raise Min Tube (for example to 23). The tube then heats to it
 right away and waits there until the RH catches up. The higher it is, the warmer
@@ -136,7 +136,7 @@ and drier the first minutes are.
 The tube temperature setting is the stock one. Climate (in Configuration) turns
 the header readout on and off.
 
-> **Start Coupling is for testing.** Its default of 0.25 (tested on one device; 0.30 was the earlier default) has not been
+> **Start Coupling is for testing.** Its default of 0.27 (tested on one device; 0.25 and 0.30 were earlier defaults) has not been
 > calibrated, and the setting may be removed from the menu in a later version.
 > Don't build a routine around it: use it to find out how the first minutes
 > behave on your device, and expect the menu to change.
@@ -158,8 +158,8 @@ and the early air is drier.
 
 | Symptom at the start | Change |
 |----------------------|--------|
-| Tube warms while the air is still dry | Lower the coupling (0.25 to 0.20) |
-| Tube is held cold for a long time, or you see condensation early on | Raise the coupling (0.25 to 0.35) |
+| Tube warms while the air is still dry | Lower the coupling (0.27 to 0.20) |
+| Tube is held cold for a long time, or you see condensation early on | Raise the coupling (0.27 to 0.30) |
 | Header shows far above target for several minutes and the tube is already heating hard | Nothing. The tube is catching up, not held by a setting |
 
 Change it in steps of 0.05 and compare the first 10 minutes of a session. A
@@ -196,7 +196,7 @@ Checking for condensation:
 Log each night with `-c` matching the menu value:
 
 ```bash
-./read-humid-start.sh -w 20 -c 0.25 -o night-c025.csv
+./read-humid-start.sh -w 20 -c 0.27 -o night-c027.csv
 ```
 
 ## Flow and the achievable humidity
@@ -251,7 +251,7 @@ is very different, the estimate can be changed in the source.
 4. In a terminal, from the repo folder in WSL with the ST-LINK attached:
 
    ```bash
-   ./read-humid-start.sh -w 10 -c 0.25 -o climate-log.csv
+   ./read-humid-start.sh -w 10 -c 0.27 -o climate-log.csv
    ```
 
    `-c` must match Start Coupling in the device menu, and `-m` the Min Tube the
@@ -314,7 +314,7 @@ immediately. If the plate has cooled, the tube can be held back again briefly.
 
 ## Limits
 
-- The coupling (0.25) is only tested on one device. About 0.18 is the steady-state estimate.
+- The coupling (0.27) is only tested on one device. About 0.18 is the steady-state estimate.
 - The estimate was tuned on one device and one calibration (`k0 = 0`,
   `k1 = 0.001`).
 - The estimate is not a proven upper bound; it can be off in either direction.

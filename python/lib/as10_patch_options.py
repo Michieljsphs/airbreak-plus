@@ -201,7 +201,7 @@ PLATFORM = Platform('air10', categories=(
               )),
         Patch('humid-start-coupling-row',
               'Humid Start: add the Start Coupling row to the custom settings menu (for testing). '
-              'Without it the built-in coupling 0.25 applies. Only used with Humid Start.',
+              'Without it the built-in coupling 0.27 applies. Only used with Humid Start.',
               False, 'patch_humid_start_coupling_row', category='Quality of life'),
         Patch('patch-past-date', 'Allow setting past date in the menu and over UART',
               True, 'patch_past_date', category='Quality of life'),

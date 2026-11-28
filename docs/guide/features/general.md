@@ -172,7 +172,7 @@ The device has no humidity sensor in the air path, so the RH value is
 estimated from a model of the humidifier chamber (`patches/humidity_model.h`):
 the room air plus the smaller of a plate bound and the stock heater-power bound
 on the added moisture, divided by the saturation humidity at the tube
-temperature. The plate bound uses a coupling of `0.25`
+temperature. The plate bound uses a coupling of `0.27`
 (`HUMIDITY_PLATE_COUPLING` in `patches/humidity_model.h`).
 Treat the value as a guide to the trend, not a measurement. It is probably too
 high in the first minutes, can read 100% when the estimate is above saturation,

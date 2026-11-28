@@ -2004,9 +2004,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         coupling = self.custom_claim_g4_var('RDM', 'humid_start_coupling')
         dep = self.asf.find_var_table_index(4, 'RGT')
         label = self.redefine_fw_string(-1, {0: 'Start Coupling'}, 'humid_start_coupling_label')
-        # Raw value is the coupling * 100: 0.10-0.30 in steps of 0.01, default 0.25.
+        # Raw value is the coupling * 100: 0.10-0.30 in steps of 0.01, default 0.27.
         self.redefine_g4_var(coupling, 0x0007, 0, dep, label,
-                             25, 30, 10, 2, 100, 1, self.asf.str_id_empty)
+                             27, 30, 10, 2, 100, 1, self.asf.str_id_empty)
         # RDM is a stock member of the storage group.
         self.custom_menu_add('accessories', coupling, self.CUSTOM_MENU_MODE_BITS)
         self.custom_menu_add_condition(coupling, 'HUM', grey=True)
