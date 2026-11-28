@@ -36,10 +36,10 @@ temperature:
 - Held just below a cap that is only 1 to 3 °C above it, it heated at about
   0.3 to 0.6 °C per minute.
 
-With the setpoint equal to the cap, the tube lagged below it and the RH read
-above the target. While the tube is below the cap, the setpoint now leads the
-cap by twice the remaining gap, never above your tube setting, so the tube
-follows the cap closely. A higher cap, from a lower target or a higher
+The setpoint is the cap itself, so the tube can lag a little below the cap
+while it rises. A lead over the cap was tried and turned out unnecessary; it
+also made the tube and plate heaters swing, since they share one power budget.
+A higher cap, from a lower target or a higher
 coupling, still makes the tube warm both higher and faster.
 
 ## How the moisture is estimated
