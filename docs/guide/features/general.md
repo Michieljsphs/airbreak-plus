@@ -113,7 +113,8 @@ Lower targets reduce the requested moisture; higher targets increase it.
 Manual humidity levels remain available and work alongside this setting.
 
 With custom settings, **Target RH (%)** appears in clinical **Comfort**:
-70-100%, in steps of 1 percentage point. The setting is saved across restarts
+70-120%, in steps of 1 percentage point (70-100% on firmware versions that
+do not support values above 100%). The setting is saved across restarts
 and is also available over UART as `RCH`. The default is 85%, unless a different
 value is selected when building the image.
 
@@ -122,6 +123,13 @@ Without this patch, the stock 85% target remains unchanged.
 
 The percentage is a target, not a measurement of humidity at the mask.
 Higher targets increase condensation risk; 100% targets saturation.
+
+Values above 100% ask for more moisture than the device's saturation point
+at the tube temperature. This can help if you still get no condensation at
+100%, but the risk of condensation ("rainout") in the tube and mask rises
+quickly. Start low (for example 105%) and raise it one step at a time,
+giving each change a few nights. Humidity output is still limited by the
+humidifier itself, so very high values may not add more moisture.
 
 ## Therapy Screen
 

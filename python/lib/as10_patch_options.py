@@ -10,8 +10,8 @@ def percentage(value):
         percent = float(value)
     except ValueError:
         percent = None
-    if percent is None or not 0 <= percent <= 100:
-        raise argparse.ArgumentTypeError('Percentage from 0 to 100 expected.')
+    if percent is None or not 0 <= percent <= 120:
+        raise argparse.ArgumentTypeError('Percentage from 0 to 120 expected.')
     return percent
 
 
@@ -80,7 +80,8 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-target-rh',
               'Set the Climate Control target humidity; custom-settings adds menu control',
               True, 'patch_target_rh', category='Quality of life', parameters=(
-                  Parameter('target-rh', 'Target RH, 0..100%. Default: 85.',
+                  Parameter('target-rh', 'Target RH, 0..120%; above 100% only on firmware versions '
+                            'that support it. Default: 85.',
                             Value(percentage, 'PERCENT'), 85.0),
               )),
         Patch('patch-past-date', 'Allow setting past date in the menu and over UART',
