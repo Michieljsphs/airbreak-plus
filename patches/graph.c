@@ -236,11 +236,11 @@ STATIC climate_state_t *climate_state(void) {
 #define COLOR_GRID RGB(0x30, 0x30, 0x30)
 
 /* y of a value in the strip: temperatures on a 15-71 degC axis (v in half
- * degrees), RH on a 20-100 % axis, both over the full strip height.
+ * degrees), RH on a 20-110 % axis, both over the full strip height.
  */
 STATIC int value_y(const climate_state_t *s, int series, int v) {
 	const int height = s->bottom - s->top;
-	int y = series == RH ? s->bottom - (v - 20) * height / 80 :
+	int y = series == RH ? s->bottom - (v - 20) * height / 90 :
 			       s->bottom - (v - 30) * height / 112;
 	return clamp(y, (int)s->top, (int)s->bottom);
 }
@@ -301,7 +301,7 @@ STATIC void climate_sample(climate_state_t *s, int x) {
 	int rh = (int)(100.0f * outlet / ah_sat(v[HTT] * 0.1f) + 0.5f);
 	s->data[PLATE][x] = half_degrees(v[HPT]);
 	s->data[TUBE][x] = v[HTB] ? half_degrees(v[HTT]) : 0;
-	s->data[RH][x] = clamp(rh, 1, 100);
+	s->data[RH][x] = clamp(rh, 1, 110);
 }
 
 /* A horizontal setpoint line, drawn in column x: dashed, or dotted. */

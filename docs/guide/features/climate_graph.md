@@ -32,7 +32,7 @@ the default hour. A small tick at the bottom marks every 10 minutes (see
 
 - **Temperature scale:** 15 to 71 °C from bottom to top. The faint grey dotted
   lines are at 20, 30, 40, 50, 60 and 70 °C.
-- **RH scale:** 20 to 100% from bottom to top. Values outside a scale are drawn
+- **RH scale:** 20 to 110% from bottom to top. Values outside a scale are drawn
   at its edge.
 - **No text:** the payload can't draw text on this screen, so the chart has no
   labels. With [Header Climate](general.md#header-climate) the title shows the
