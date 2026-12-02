@@ -2883,10 +2883,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         graph = self._graph_climate_min_tube()
         if graph is not None:
             details.append('Climate chart Min Tube at 0x%08X' % graph)
-        coupling_addr = self._elf_symbol_addr(elf_path, 'humid_start_plate_coupling_pct')
-        runtime = self._load_payload_layout()[1]['humid_start']['runtime']
-        coupling = struct.unpack_from('<H', data, coupling_addr - runtime)[0]
-        details.append('Plate coupling: %.2f (built-in default)' % (coupling / 100.0))
         return PatchOutcome.ok(None, *details)
 
     def patch_humid_start_coupling_row(self):
