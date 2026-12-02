@@ -5,15 +5,13 @@
 # stops the blower.
 #
 # Usage: ./read-humid-start.sh [-w SECONDS] [-o FILE.csv] [-c COUPLING]
-#                              [-m MIN_TUBE] [-l LEAD] [-r] [run-ocd.sh options]
+#                              [-m MIN_TUBE] [-r] [run-ocd.sh options]
 #   -w SECONDS   repeat every SECONDS until Ctrl+C (-w 1 for every second;
 #                one reading takes most of a second, so it cannot go faster)
 #   -o FILE.csv  also append one line per reading to FILE.csv (with -w)
 #   -c COUPLING  plate coupling the build uses (default 0.27; on a develop
 #                build with the Start Coupling row, the row's value)
 #   -m MIN_TUBE  Min Tube the build was patched with (default 16)
-#   -l LEAD      setpoint lead over the cap (default 0, current builds; 4 for
-#                builds before the lead was removed)
 #   -r           search RAM for the Humid Start state again
 # Other options, such as -s SERIAL, are passed to run-ocd.sh.
 #
@@ -46,20 +44,18 @@ interval=
 csv=
 coupling=0.27
 min_tube=16
-lead=0
 rescan=
 passthrough=()
-usage="Usage: $0 [-w SECONDS] [-o FILE.csv] [-c COUPLING] [-m MIN_TUBE] [-l LEAD] [-r] [run-ocd.sh options]"
+usage="Usage: $0 [-w SECONDS] [-o FILE.csv] [-c COUPLING] [-m MIN_TUBE] [-r] [run-ocd.sh options]"
 while (( $# > 0 )); do
     case "$1" in
-        -w|-o|-c|-m|-l)
+        -w|-o|-c|-m)
             (( $# >= 2 )) || { echo "$usage" >&2; exit 2; }
             case "$1" in
                 -w) interval=$2 ;;
                 -o) csv=$2 ;;
                 -c) coupling=$2 ;;
                 -m) min_tube=$2 ;;
-                -l) lead=$2 ;;
             esac
             shift 2
             ;;
@@ -114,7 +110,7 @@ read_once() {
         fi
     fi
     awk -v vars="$VARIABLES" -v state="$state" -v coupling="$coupling" \
-        -v min_tube="$min_tube" -v lead="$lead" -v csv="$csv" -v now="$(date +%T)" '
+        -v min_tube="$min_tube" -v csv="$csv" -v now="$(date +%T)" '
         function hex(s,   i, n) {
             n = 0; s = tolower(s)
             for (i = 1; i <= length(s); i++)
@@ -188,9 +184,7 @@ read_once() {
                 if (target * ahsat(mid) < ah) lo = mid; else hi = mid
             }
             cap = (lo + hi) / 2
-            setp = cap; gap = cap - v["HTT"]
-            if (gap > 0) setp += lead * gap
-            if (setp > v["HTS"]) setp = v["HTS"]
+            setp = cap
             printf "\nEstimate (coupling %.2f, as the payload computes it)\n", coupling
             printf "  plate bound  %6.1f g/m3\n", plate_bound
             if (power >= 0) printf "  power bound  %6.1f g/m3 (PPA)\n", power
@@ -199,7 +193,7 @@ read_once() {
                 ah, 100 * ah / ahsat(v["HTT"]), 100 * target
             printf "  cap          %6.1f degC%s\n", cap, (cap + 0.01 >= v["HTS"] ? " (at the setting: no cap)" : "")
             if (phase == "warm-up: tube capped")
-                printf "  tube setpoint %5.1f degC (cap + lead, sent to the tube heater)\n", setp
+                printf "  tube setpoint %5.1f degC (= the cap, sent to the tube heater)\n", setp
             if (csv != "") {
                 hdr = (getline line < csv) <= 0
                 close(csv)
