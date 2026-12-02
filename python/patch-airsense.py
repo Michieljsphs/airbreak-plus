@@ -1953,14 +1953,15 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def custom_patch_settings_target_rh(self):
         """Expose the climate model target as a persistent percentage."""
-        if not 70 <= self.target_rh_percent <= 100 or self.target_rh_percent != int(self.target_rh_percent):
-            raise ValueError('Target RH menu requires a whole percentage from 70 to 100; '
-                             'disable custom settings to use a different fixed target')
+        max_percent = self.target_rh_max_percent()
+        if not 70 <= self.target_rh_percent <= max_percent or self.target_rh_percent != int(self.target_rh_percent):
+            raise ValueError('Target RH menu requires a whole percentage from 70 to %d; '
+                             'disable custom settings to use a different fixed target' % max_percent)
         var = self.custom_claim_g4_var('RCH', 'target_rh')
         label = self.redefine_fw_string(-1, {0: 'Target RH (%)'}, 'target_rh_label')
         dep = self.asf.find_var_table_index(4, 'RGT')
         self.redefine_g4_var(var, 0x0007, 0, dep, label,
-                             int(self.target_rh_percent), 100, 70, 0, 1, 1,
+                             int(self.target_rh_percent), max_percent, 70, 0, 1, 1,
                              self.asf.str_id_empty)
         self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS)
         vid = self.asf.resolve_var_id(var)
@@ -2815,6 +2816,53 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.enabled_custom_settings_features.add('ivaps')
         return PatchOutcome.ok()
 
+    # The stock model clamps RH to [0, 1.0] at the start of its absolute-humidity
+    # function (AH = RH * (4.61 + 0.436 T + 0.00122 T^2 + 0.000427 T^3), run for
+    # both the target and the measured inlet RH):
+    #   vmov.f32 s3,#1.0 ; vcmp.f32 s0,s3 ; vmov.f32 s2,#1.0 ; ... ; bpl -> vmov.f32 s0,s2
+    # s2 stays 1.0 because the T^2/T^3 power loops use it as the identity, so only
+    # the compare constant (s3) and the clamped value (s0 <- s3) are changed to
+    # 1.25. Verified by byte signature in the stock 0302/0305/0306/0401/0402
+    # images; SX584 images were not available, so they stay limited to 100%.
+    # Even with the clamp lifted the model still limits what a higher target can do:
+    # feed-forward duty <= 1.0, required plate temperature <= 63 C, steady-state
+    # plate duty <= 0.85, PI limiter regulating towards 68 C above 63 C, and
+    # plate+tube duty <= 100 (97 via the setter).
+    TARGET_RH_CLAMP_STOCK = bytes.fromhex('f7ee001a')      # vmov.f32 s3,#1.0
+    TARGET_RH_CLAMP_PATCH = bytes.fromhex('f7ee041a')      # vmov.f32 s3,#1.25
+    TARGET_RH_CLAMPED_STOCK = bytes.fromhex('b0ee410a')    # vmov.f32 s0,s2
+    TARGET_RH_CLAMPED_PATCH = bytes.fromhex('b0ee610a')    # vmov.f32 s0,s3
+    TARGET_RH_CLAMP_OFFSET = 0x2c                          # from the function start
+    TARGET_RH_CLAMP_SIGNATURE = bytes.fromhex(
+        'f7ee001a' 'b4ee610a' 'b7ee001a' 'f1ee10fa'
+        '0cd5' 'b5ee400a' 'f1ee10fa' 'd8bf')
+    TARGET_RH_CLAMP_FUNCTIONS = {
+        'SX567-0302': 0xdf614,
+        'SX567-0305': 0xdfe04,
+        'SX567-0306': 0xdfd20,
+        'SX567-0401': 0xdff80,
+        'SX567-0402': 0xe01f8,
+    }
+    TARGET_RH_MAX_PERCENT = 120
+    TARGET_RH_STOCK_MAX_PERCENT = 100
+
+    def target_rh_max_percent(self):
+        """Highest target RH this firmware version can honor."""
+        if self.asf.cdx_ver in self.TARGET_RH_CLAMP_FUNCTIONS:
+            return self.TARGET_RH_MAX_PERCENT
+        return self.TARGET_RH_STOCK_MAX_PERCENT
+
+    def _patch_target_rh_clamp(self):
+        """Raise the stock RH clamp in the absolute-humidity function to 1.25."""
+        func = self.TARGET_RH_CLAMP_FUNCTIONS[self.asf.cdx_ver]
+        if self.asf.read_bytes(func, len(self.TARGET_RH_CLAMP_SIGNATURE)) != self.TARGET_RH_CLAMP_SIGNATURE:
+            raise ValueError('unexpected RH clamp function bytes at 0x%X' % func)
+        self._replace_bytes_checked(func, self.TARGET_RH_CLAMP_STOCK, self.TARGET_RH_CLAMP_PATCH,
+                                    'RH clamp limit')
+        self._replace_bytes_checked(func + self.TARGET_RH_CLAMP_OFFSET, self.TARGET_RH_CLAMPED_STOCK,
+                                    self.TARGET_RH_CLAMPED_PATCH, 'RH clamp value')
+        return func
+
     def patch_target_rh(self):
         """Set the climate model's target RH for Auto and manual humidity levels."""
         percent = self.target_rh_percent
@@ -2830,6 +2878,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         getter = getters.get(self.asf.cdx_ver)
         if getter is None:
             return PatchOutcome.skip('unsupported CDX version %s' % self.asf.cdx_ver)
+        max_percent = self.target_rh_max_percent()
+        if percent > max_percent:
+            raise ValueError('Target RH above %d%% is not supported on %s'
+                             % (max_percent, self.asf.cdx_ver))
 
         # vldr s0,[pc,#0x1fc]; bx lr
         if self.asf.read_bytes(getter, 6) != bytes.fromhex('9f ed 7f 0a 70 47'):
@@ -2845,8 +2897,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         branch[3] &= ~0x40  # BL -> B.W, same displacement.
         self._replace_bytes_checked(getter, bytes.fromhex('9f ed 7f 0a'),
                                     bytes(branch), 'target RH getter')
+        details = [self._payload_detail('target_rh', len(data), flash)]
+        if max_percent > self.TARGET_RH_STOCK_MAX_PERCENT:
+            clamp = self._patch_target_rh_clamp()
+            details.append('RH clamp raised to 125%% at 0x%08X and 0x%08X' % (
+                self.asf.FLASH_BASE + clamp,
+                self.asf.FLASH_BASE + clamp + self.TARGET_RH_CLAMP_OFFSET))
         return PatchOutcome.ok('Climate model target RH: %g%% (Auto and Manual)' % percent,
-                               self._payload_detail('target_rh', len(data), flash))
+                               *details)
 
     def patch_humid_start(self):
         """Hold the heated tube at the target RH's temperature while the plate warms."""
