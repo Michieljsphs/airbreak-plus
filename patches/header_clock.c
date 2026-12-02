@@ -95,8 +95,6 @@ static u16 current_climate(char *text)
                                    variable_get_by_id(VAR_ID_AFL) * 0.01f,
                                    HUMIDITY_PLATE_COUPLING);
     int rh = (int)(100.0f * outlet / ah_sat(tube_raw * 0.1f) + 0.5f);
-    if (rh > 100)
-        rh = 100;
     if (rh < 0)
         rh = 0;
 
