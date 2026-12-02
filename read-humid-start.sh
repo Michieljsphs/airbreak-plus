@@ -181,7 +181,7 @@ read_once() {
             }
             if (added < 0) added = 0
             ah = room + added; target = v["RCH"] / 100
-            if (target <= 0 || target > 1) target = 0.85
+            if (target <= 0 || target > 1.25) target = 0.85
             lo = min_tube > 16 ? min_tube : 16; hi = v["HTS"]
             for (i = 0; i < 16; i++) {
                 mid = (lo + hi) / 2
