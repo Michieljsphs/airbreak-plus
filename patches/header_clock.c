@@ -99,8 +99,6 @@ static u16 current_climate(char *text)
                                        coupling_from_raw(variable_get_by_id(
                                            header_climate_coupling_var_id)));
     int rh = (int)(100.0f * outlet / ah_sat(tube_raw * 0.1f) + 0.5f);
-    if (rh > 100)
-        rh = 100;
     if (rh < 0)
         rh = 0;
 
