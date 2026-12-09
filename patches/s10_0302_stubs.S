@@ -261,3 +261,6 @@ NSTUB_VAR(0x08076D96, ivaps_calculate_vk_read_rate_saved)
 NSTUB_VAR(0x08076DB0, ivaps_calculate_vk_read_rate)
 NSTUB_VAR(0x08076D9E, ivaps_calculate_vk_read_deadspace)
 NSTUB_VAR(0x08076DB8, ivaps_calculate_vk_read_height)
+
+// Climate control: inputs/sensors interfaces used by the tube and plate controllers
+NSTUB_VAR(0x080F5818, climate_sensors_vtable)
