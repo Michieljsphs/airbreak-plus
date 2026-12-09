@@ -52,7 +52,7 @@ writing the modified firmware image.
 
 ## Arguments
 
-`FIRMWARE`: raw firmware image to inspect or edit.
+`FIRMWARE` can be a full firmware dump or a raw APCX image (CONF+APPL).
 
 Bare numeric arguments are decimal; `0x` denotes hexadecimal.
 
@@ -82,11 +82,14 @@ as11_descriptors.py firmware.bin info
 ### var
 
 ```text
-var VAR ... [--verbose]
+var VAR[.FIELD] ... [--verbose]
 ```
 
 Show one or more variable descriptors. Each `VAR` is a numeric variable ID,
 long name, short tag, or underscored short tag. Results follow the input order.
+Append a field name from [edit](#edit) to print just its value. For numeric
+fields such as `min` and `step`, use `min_raw` or `step_raw` for the stored
+integer. For enums, `default` is the default option index.
 
 | Option | Meaning | Default |
 |--------|---------|---------|
@@ -94,6 +97,7 @@ long name, short tag, or underscored short tag. Results follow the input order.
 
 ```sh
 as11_descriptors.py firmware.bin var 0x0420 _MOP AutoSet-MaxPressure
+as11_descriptors.py firmware.bin var tss.default RRR.visibility
 as11_descriptors.py firmware.bin var ActiveTherapyProfile --verbose
 ```
 
@@ -141,7 +145,7 @@ as11_descriptors.py firmware.bin var-options VAuto-CycleSensitivity
 edit VAR.FIELD=VALUE ... [OPTIONS]
 ```
 
-Edit one or more CONF descriptor fields and write a new firmware image.
+Edit one or more CONF descriptor fields and write a new image in the input format.
 
 Assignments use `VAR.FIELD=VALUE`. `VAR` may be a numeric var id, long name,
 short tag, or underscored short tag. The command validates the input `CONF`
@@ -218,8 +222,8 @@ CONF descriptors that use it.
 
 `callback` is the normalized Thumb code address. `registration` identifies a
 static registration table or a direct registration call, while `source_off`
-is its firmware file offset. Each `RULE` selects a numeric rule ID; the default
-is to list all rules.
+is its offset from the start of flash. Each `RULE` selects a numeric rule ID.
+The default is to list all rules.
 
 ```sh
 as11_descriptors.py firmware.bin data-rules 0x34
