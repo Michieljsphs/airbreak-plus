@@ -26,6 +26,7 @@ Windows, double-click `airbreaker.bat`; on Linux or WSL, run
 - [Runtime ASV and ASVAuto backup-rate control](docs/guide/features/asv_backup_rate.md)
 - [Selectable Square Wave pressure shaping](docs/guide/features/squarewave.md) for S, ST, T, and PAC
 - [Continuous LCD and button brightness adaptation](docs/guide/features/backlight.md)
+- [Humid Start](docs/guide/features/humid_start.md): holds the heated tube back so the air reaches the target humidity sooner
 - [ILI9325/ILI9328 LCD driver](docs/guide/features/general.md#replacement-lcd-driver) (the most common replacement panel available for these devices)
 
 <p align="center">
@@ -120,6 +121,7 @@ Windows users can prepare the common build environment with the
 | [as11_config](docs/tools/as11_config.md) | Bluetooth pairing, RPC, and logged-data downloads |
 | [airmini_descriptors](docs/tools/airmini_descriptors.md) | CONF inspection and scalar descriptor editing for firmware 4.0.3.50927 |
 | [CONF block format](docs/airmini/conf_block_format.md) | All 17 roots, record layouts and APPL consumers |
+| [RPC protocol](docs/airmini/rpc_protocol.md) | JSON-RPC methods, notifications, and channel permissions over SPP and CAN |
 
 ## Related
 
