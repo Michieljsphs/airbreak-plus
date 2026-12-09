@@ -695,6 +695,7 @@ except AttributeError:
     pass
 
 FLASH_BASE = 0x08000000
+FLASH_SIZE = 0x200000
 CONF_BASE = 0x20000
 CONF_SIZE = 0x20000
 APPX_BASE = 0x40000
@@ -960,7 +961,7 @@ AS11_DESCRIPTOR_FIELDS = {
                             "B", "hex8",
                             aliases=("change_event_queue_index",)),
         DescriptorEditField("default_option", "default_option", 0x08, "B",
-                            aliases=("default_opt",)),
+                            aliases=("default_opt", "default")),
         DescriptorEditField("option_count", "n_options", 0x09, "B",
                             aliases=("n_opts", "n_options")),
         DescriptorEditField("reserved", "reserved", 0x0A, "H", "hex16"),
@@ -1024,6 +1025,12 @@ class AS11Firmware:
         else:
             self.data = bytearray(data)
         self.path = path
+        self.input_offset = 0
+        if len(self.data) == FLASH_SIZE - CONF_BASE:
+            # Keep descriptor offsets relative to FLASH_BASE for both formats.
+            self.input_offset = CONF_BASE
+            self.data[:0] = bytes(CONF_BASE)
+        self.readable_start = CONF_BASE if self.data[:8] == bytes(8) else 0
         if len(self.data) < CONF_BASE + 0x108:
             raise ValueError("firmware image is too small for an AS11 CONF block")
 
@@ -1091,7 +1098,7 @@ class AS11Firmware:
         return self._long_names
 
     def _file_range_ok(self, off, size=1):
-        return isinstance(off, int) and size >= 0 and 0 <= off <= len(self.data) - size
+        return isinstance(off, int) and size >= 0 and self.readable_start <= off <= len(self.data) - size
 
     def _check_range(self, off, size):
         if not self._file_range_ok(off, size):
@@ -1151,6 +1158,9 @@ class AS11Firmware:
         self.data[crc_off + 1] = crc & 0xFF
         return crc
 
+    def image_bytes(self):
+        return memoryview(self.data)[self.input_offset:]
+
     def write_output(self, path, overwrite=False):
         input_path = os.path.normcase(os.path.abspath(self.path))
         output_path = os.path.normcase(os.path.abspath(path))
@@ -1166,7 +1176,7 @@ class AS11Firmware:
                     mode="wb", dir=output_dir, prefix=".as11-edit-",
                     delete=False) as tmp:
                 tmp_path = tmp.name
-                tmp.write(self.data)
+                tmp.write(self.image_bytes())
                 tmp.flush()
                 os.fsync(tmp.fileno())
             os.replace(tmp_path, path)
@@ -1189,7 +1199,7 @@ class AS11Firmware:
         return self._off_for_addr(ptr, size)
 
     def _off_for_addr(self, addr, size=1):
-        if FLASH_BASE <= addr <= FLASH_BASE + len(self.data) - size:
+        if self._file_range_ok(addr - FLASH_BASE, size):
             return addr - FLASH_BASE
         return None
 
@@ -1503,7 +1513,7 @@ class AS11Firmware:
 
         def string_at_ptr(ptr, max_len=96, allow_empty=False):
             off = ptr - FLASH_BASE
-            if off < 0 or off >= data_len:
+            if off < self.readable_start or off >= data_len:
                 return None
             end = data.find(b"\x00", off)
             if end < 0 or end - off > max_len:
@@ -1648,7 +1658,7 @@ class AS11Firmware:
             if ptr in string_cache:
                 return string_cache[ptr]
             off = ptr - FLASH_BASE
-            if off < 0 or off >= data_len:
+            if off < self.readable_start or off >= data_len:
                 string_cache[ptr] = None
                 return None
             end = data.find(b"\x00", off)
@@ -3028,8 +3038,8 @@ class AS11Firmware:
         platform_id = self.u32(CONF_BASE + 4)
         variant_id = self.u32(CONF_VID_OFF)
         git = self.ascii_version_field(CONF_GIT_OFF, CONF_GIT_SIZE)
-        boot_version = self.ascii_version_field(BOOT_VERSION_OFF,
-                                                BOOT_VERSION_SIZE)
+        boot_version = (self.ascii_version_field(BOOT_VERSION_OFF, BOOT_VERSION_SIZE)
+                        if self._file_range_ok(BOOT_VERSION_OFF, BOOT_VERSION_SIZE) else "")
         appx_version, appx_off = self.find_appx_version(git)
         dm_base = self.ascii_version_field(CONF_DATA_MODEL_OFF,
                                            CONF_DATA_MODEL_SIZE)
@@ -3161,6 +3171,8 @@ class AS11Firmware:
         print("  Versions:")
         if "bootloader" in versions:
             print("    Bootloader:  %s" % versions["bootloader"]["identifier"])
+        elif self.readable_start == CONF_BASE:
+            print("    Bootloader:  unavailable")
         if "appx" in versions:
             print("    Application: %s" % versions["appx"]["identifier"])
         if "data_model" in versions:
@@ -4258,74 +4270,50 @@ def _encode_scaled_edit(value, scale, field):
     return field.normalize_int(int(integral))
 
 
-def _parse_edit_assignment(fw, text):
-    if "=" not in text:
-        raise ValueError("invalid assignment %r; expected VAR.FIELD=VALUE" % text)
-    target, value = text.split("=", 1)
+def resolve_var_selector(fw, target):
     if "." not in target:
-        raise ValueError(
-            "invalid assignment target %r; expected VAR.FIELD" % target)
+        return {"vid": resolve_var_arg(fw, target)}
     ident, field_name = target.rsplit(".", 1)
     ident = ident.strip()
     field_key = field_name.strip().lower()
     if not ident or not field_key:
-        raise ValueError(
-            "invalid assignment target %r; expected VAR.FIELD" % target)
+        raise ValueError("invalid selector %r; expected VAR.FIELD" % target)
 
     raw = field_key.endswith("_raw")
-    base_field_key = field_key[:-4] if raw else field_key
     vid = resolve_var_arg(fw, ident)
     dispatch = fw.dispatch_var_id(vid)
     if dispatch is None:
         raise ValueError("var 0x%04X has no descriptor" % vid)
 
     arr = _array_from_dispatch(dispatch)
-    fields = editable_field_map(arr)
-    field = fields.get(field_key)
-    if field is not None:
-        if raw and field.kind != "scaled":
-            field = None
-        else:
-            idx = dispatch[3]
-            return {
-                "text": text,
-                "vid": vid,
-                "array": arr,
-                "index": idx,
-                "rec": fw.read_descriptor(arr, idx),
-                "field": field,
-                "field_name": field_name.strip(),
-                "value_text": value.strip(),
-                "raw": raw,
-                "target_key": (arr, idx),
-            }
-
-    g10_fields = editable_field_map("g10")
-    field = g10_fields.get(base_field_key)
-    if field is not None and not raw:
+    field = editable_field_map(arr).get(field_key)
+    idx = dispatch[3]
+    if field is None and field_key in editable_field_map("g10"):
         idx = fw.g10_index_for_var(vid)
         if idx is not None:
-            return {
-                "text": text,
-                "vid": vid,
-                "array": "g10",
-                "index": idx,
-                "rec": fw.read_descriptor("g10", idx),
-                "field": field,
-                "field_name": field_name.strip(),
-                "value_text": value.strip(),
-                "raw": False,
-                "target_key": ("g10", idx),
-            }
+            arr = "g10"
+            field = editable_field_map(arr)[field_key]
+    if field is not None:
+        return {
+            "vid": vid, "array": arr, "index": idx, "rec": fw.read_descriptor(arr, idx),
+            "field": field, "field_name": field_name.strip(), "raw": raw, "target_key": (arr, idx),
+        }
 
     available = ", ".join(edit_field_names(arr))
     g10_idx = fw.g10_index_for_var(vid)
     if g10_idx is not None:
         available += ", " + ", ".join(edit_field_names("g10"))
     raise ValueError(
-        "field %s is not editable for 0x%04X; available fields: %s" %
+        "unknown field %s for 0x%04X; available fields: %s" %
         (field_name.strip(), vid, available)
     )
+
+
+def _parse_edit_assignment(fw, text):
+    target, sep, value = text.partition("=")
+    if not sep or "." not in target:
+        raise ValueError("invalid assignment %r; expected VAR.FIELD=VALUE" % text)
+    return {**resolve_var_selector(fw, target), "text": text, "value_text": value.strip()}
 
 
 def _initial_edit_state(fw, rec):
@@ -4468,13 +4456,14 @@ def prepare_edits(fw, assignments):
     return edits, warnings
 
 
-def _format_edit_value(fw, rec, field, value):
+def _format_field_value(rec, field, value, with_raw=False):
     if field.kind == "mode_visibility":
         return _format_mode_visibility(value)
     if field.kind == "scaled":
         scale = rec.get("scale") or 0
         if scale:
-            return "%s (raw %d)" % (fmt_number(value / scale), value)
+            display = fmt_number(value / scale)
+            return "%s (raw %d)" % (display, value) if with_raw else display
         return str(value)
     if field.kind == "hex8":
         return "0x%02X" % value
@@ -4503,12 +4492,12 @@ def _run_edit(fw, args):
                  field.name)
             )
 
-    work_fw = AS11Firmware(fw.path, data=fw.data)
+    work_fw = AS11Firmware(fw.path, data=fw.image_bytes())
     for edit in edits:
         edit["field"].write_storage(work_fw, edit["rec"], edit["new_value"])
 
     crc = work_fw.fix_conf_crc()
-    new_fw = AS11Firmware(fw.path, data=work_fw.data)
+    new_fw = AS11Firmware(fw.path, data=work_fw.image_bytes())
     for edit in edits:
         rec = new_fw.read_descriptor(edit["array"], edit["index"])
         actual = edit["field"].read_storage(new_fw, rec)
@@ -4537,10 +4526,8 @@ def _run_edit(fw, args):
         else:
             old_value = struct.unpack_from(
                 "<" + edit["field"].fmt, bytes(old_storage), 0)[0]
-        old_text = _format_edit_value(
-            fw, edit["rec"], edit["field"], old_value)
-        new_text = _format_edit_value(
-            new_fw, edit["new_rec"], edit["field"], edit["new_value"])
+        old_text = _format_field_value(edit["rec"], edit["field"], old_value, with_raw=True)
+        new_text = _format_field_value(edit["new_rec"], edit["field"], edit["new_value"], with_raw=True)
         name = new_fw.var_name(edit["vid"]) or "0x%04X" % edit["vid"]
         print("  %s.%s: %s -> %s" %
               (name, edit["field_name"], old_text, new_text))
@@ -4703,7 +4690,7 @@ def add_command_parsers(subparsers):
     p.add_argument(
         "ident",
         nargs="+",
-        help="one or more var_ids, long names, tags, or _TAG aliases",
+        help="variable IDs, long names, tags, or _TAG aliases; append .FIELD to read an edit field",
     )
     p.add_argument("--verbose", action="store_true", help="show multi-line details")
 
@@ -4841,7 +4828,7 @@ def build_main_parser():
     parser = argparse.ArgumentParser(
         description="Air11 CONF block navigator",
     )
-    parser.add_argument("firmware", help="firmware image")
+    parser.add_argument("firmware", help="full firmware dump or raw APCX (CONF+APPL)")
     parser.add_argument(
         "-i", "--interactive",
         action="store_true",
@@ -4857,11 +4844,16 @@ def run_command(fw, args):
     if command == "info":
         fw.cmd_info()
     elif command == "var":
-        vids = [resolve_var_arg(fw, ident) for ident in args.ident]
-        for idx, vid in enumerate(vids):
+        selectors = [resolve_var_selector(fw, ident) for ident in args.ident]
+        for idx, selector in enumerate(selectors):
             if args.verbose and idx:
                 print()
-            fw.cmd_var(vid, args.verbose)
+            if "field" in selector:
+                field, rec = selector["field"], selector["rec"]
+                value = field.read_storage(fw, rec)
+                print(value if selector["raw"] else _format_field_value(rec, field, value))
+            else:
+                fw.cmd_var(selector["vid"], args.verbose)
     elif command == "globals":
         fw.cmd_globals(args.index)
     elif command == "conf-layout":
