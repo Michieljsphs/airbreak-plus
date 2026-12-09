@@ -11,15 +11,13 @@ Build with `--patch-humid-start y`, or tick Humid Start in AirBreaker. It is off
 by default and requires font repacking (on by default). Humid Start has no menu
 setting: the patch is the switch. To turn it off, build and flash without it.
 
-- It only acts while a humidifier is attached and climate control is Auto with
-  a heated tube. In any other case the tube behaves as stock.
+- It only acts while a humidifier is attached, climate control is Auto with a
+  heated tube, and Tube Temperature is set to a temperature, not to Auto. In
+  any other case, including Tube Temperature on Auto, the tube behaves as stock.
 - [Min Tube](#min-tube) is chosen when patching. The
-  [plate coupling](#plate-coupling) is fixed at 0.25.
-- It supports the SX567 firmware versions 0302, 0305, 0306, 0401 and 0402. It
-  has been tested on a device with 0401 only.
-- Humid Start does not use the fonts: the requirement is for flash space. Its
-  payload (about 1 KB) is placed in the code caves that repacking frees in the
-  font storage (see `patches/s10_code_caves.tsv`).
+  [plate coupling](#plate-coupling) is fixed at 0.27.
+- Humid Start does not use the fonts: the requirement is only for free space
+  in the firmware, which font repacking provides.
 
 ## How it works
 
@@ -28,15 +26,16 @@ estimated humidity gives the target RH (85%, or the
 [Target Humidity](general.md#target-humidity) setting). While the water is cold the
 estimated moisture is small, so the cap is low and the tube heater stays off.
 As the plate warms, the estimate rises, the cap follows it up, and the tube
-warms with it, so the air never gets much warmer than the humidity can support.
+warms with it, so the air stays close to the target humidity instead of
+starting warm and dry. The estimate is not a measurement, so the air can still
+be somewhat drier than the target in the first minutes.
 
 <p align="center">
   <img src="../../images/humid-start-comparison.svg" alt="Relative humidity and tube temperature over the first minutes of therapy, with stock firmware and with Humid Start" width="720">
 </p>
 
-The charts show the idea in an 18 °C room with a 30 °C tube setting and an 85%
-target. The axis values are real units, but the curves and the time axis are
-illustrative, not measurements. With stock firmware the tube reaches its setting
+The charts are a sketch of the idea, not measurements, for an 18 °C room
+with a 30 °C tube setting and an 85% target. With stock firmware the tube reaches its setting
 within a few minutes, while the air is still drier than the target. With Humid
 Start the tube stays near room temperature until the water can support the
 target, then follows the water up, so the RH reaches the target sooner and stays
@@ -47,34 +46,28 @@ the target later.
 - The cap is never lower than 16 °C, the lowest tube setting, or the
   [Min Tube](#min-tube) setting. The tube heater stays off while the measured
   tube is above the cap.
-- The humidity model keeps aiming for the full tube temperature, so the plate
-  heats at full demand.
-- It applies only to Auto climate control with a heated tube and the humidifier
-  active.
-- How fast the tube warms depends on how far its setpoint is above the measured
-  temperature. A setpoint only 1 to 3 °C above the tube heats it slowly (about
-  0.3 to 0.6 °C per minute in tests); a released tube heated at about 2 °C per
-  minute. With the setpoint equal to the cap, the tube would lag below the cap
-  and the RH would read above the target. So while the tube is below the cap,
-  the setpoint leads the cap by four times the remaining gap, never above the
-  tube setting. The heater works harder and the tube follows the cap closely.
-  The lead falls back to zero as the tube reaches the cap.
+- While the tube is held back, the humidifier heats at full power, as it does
+  on the highest Manual humidity level, so the water warms sooner. If the tube
+  falls more than 1 °C behind the cap, the humidifier goes back to normal power
+  so the tube heater gets enough power to catch up. The stock controller still
+  limits plate power as its temperature rises.
+- It applies only to Auto climate control with a heated tube, Tube
+  Temperature set to a temperature (not Auto), and the humidifier active.
+- The tube can lag a little below the cap while the cap rises.
 
 ## When warm-up ends
 
 Warm-up ends when the first of these happens:
 
 - the cap reaches the tube temperature setting;
-- the plate has stopped rising: it is checked every 8 minutes, and must have
-  risen less than 0.05 °C per minute on average while at least 8 °C above the
-  ambient reading;
 - 60 minutes have passed.
 
-The tube is then released to its setting. The humidity model keeps aiming for
-that setting until the measured tube is within 1 °C of it (at most 5 minutes).
-Without this, the model would switch to the lower measured tube temperature at
-that moment, ask for less moisture, and the plate would cool by several degrees
-before recovering.
+The tube is then released to its setting. If the tube was held back, the
+humidity model keeps aiming for that setting until the measured tube is within
+1 °C of it (at most 5 minutes). Without this, the model would switch to the
+lower measured tube temperature at that moment, ask for less moisture, and the
+plate would cool by several degrees before recovering. If the tube was never
+held back, the humidity model behaves as stock.
 
 ## When warm-up restarts
 
@@ -97,50 +90,27 @@ tube setting, the tube is held at the cap until the water warms.
 
 ## How the moisture is estimated
 
-The device has no humidity sensor in the air path, so the moisture the chamber
-adds is estimated. The stock humidifier is open loop: it sets the heater duty
-from the moisture the air needs, `duty = k0 + k1 × flow × ΔAH` with flow in
-L/min and ΔAH in g/m³, using a calibration the device loads at boot, and only
-limits the plate near 63-68 °C. Humid Start estimates the added moisture as the
-smaller of two bounds:
+The device has no humidity sensor in the air path, so Humid Start estimates how
+much moisture the humidifier adds. While the water warms, the estimate follows
+the plate temperature. Once the water is warm, it follows the heater power, the
+same way the stock humidifier decides how hard to heat. Each device uses its own
+humidifier calibration.
 
-| Bound | Estimate | Fits |
-|-------|----------|------|
-| Plate | the saturation humidity gained from `ambient` to `ambient + coupling × (plate − ambient)`; nothing while the plate is at room temperature | while the water heats |
-| Heater power | `(duty − k0) / (k1 × flow)`, with the heater power currently applied (`PPA`) and average blower flow `AFL` | once the water is warm |
-
-The room's own moisture is added to the smaller bound. `k0` and `k1` are read at
-runtime, so each device uses its own calibration. Stock only runs its model at 8
-L/min or more; below that, or without a usable calibration, only the plate bound
-applies.
-
-**The heater-power bound cannot be used during warm-up.** It assumes all the
-heater power becomes vapour, which is only true once the water is warm. While it
-warms, most of the power heats the water and the plate. The measured duty also
-carries no warm-up information: it stays nearly constant from the first sample,
-even before any flow. In tests the power bound claimed about 20 g/m³ in the first
-minute, when the water was cold, which would let the tube heat straight away. In
-steady state the heat in equals the evaporation plus the losses, so the power
-bound is the right figure there. The plate bound has the right shape for
-warm-up, because the moisture rises as the water warms, but its scale is set by
-the coupling.
-
-The estimate is not a measurement and not a proven upper bound. It is probably
-too high in the first minutes, because the water lags the plate, and when it
-would exceed saturation, since air cannot hold more than that. In steady state
-it is the stock model's own prediction, which could be off in either direction.
-It has not been checked against a hygrometer.
+The estimate has not been checked against a hygrometer, so treat the target
+humidity as an aim, not a guarantee. The details are in
+`patches/humidity_model.h`.
 
 ## Plate coupling
 
-The coupling is a fixed value, not a setting. It is the fraction of the plate's
-rise above room temperature over which the air leaving the chamber is assumed
-to pick up moisture. It scales the plate bound, so it only matters while the
-plate bound is the smaller one: during the first minutes. It has no effect once
-the heater-power bound takes over.
+The coupling is a fixed value, not a setting. It says how quickly the
+estimated moisture rises as the plate warms. It only matters in the first
+minutes, while the water is still warming; once the water is warm, the estimate
+follows the heater power instead.
 
-The value is **0.25**. Several values were tried in tests, and 0.25 seemed the
-most accurate, but it has not been measured with a hygrometer.
+The value is **0.27**. Several values were tried in tests, and 0.27 seemed the
+most accurate, but it has not been measured with a hygrometer. Small changes
+matter a lot: in tests the tube reached its setting after about 16 minutes at
+0.27, but was still held back after 33 minutes at 0.25.
 
 - **Lower values** estimate less moisture while the plate warms, so the cap is
   lower, the tube is held colder for longer, and the air in the first minutes is

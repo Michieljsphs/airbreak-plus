@@ -635,8 +635,10 @@ class Entry4:
         self.var_id = id_base + idx
         load_descriptor_fields(self, fl, self.TABLE)
 
-    def _fmt(self, v):
+    def _fmt(self, v, *, full_precision=False):
         s = self.scale_factor
+        if full_precision and s > 0:
+            return str(Decimal(v) / s)
         dp = self.decimal_places if self.decimal_places is not None and self.decimal_places < 10 else 0
         if s and s > 0:  return f"{v / s:.{dp}f}"
         if s and s < 0:  return f"{v * (-s)}"
@@ -1521,7 +1523,10 @@ class SignalChannel:
       +0x08: u32 var_id_array_ptr
       +0x0C: u32 output_array_ptr
     """
-    def __init__(self, flash, gidx, addr, names=None, forced_header_size=None):
+    # CDX maps live-stream selectors to scheduler periods, not EDF record durations.
+    LIVE_PERIOD_MS = {1: 10, 2: 20, 3: 40, 4: 100, 5: 200, 6: 1000, 10: 60000}
+
+    def __init__(self, flash, gidx, addr, names=None, forced_header_size=None, g4_id_base=None):
         self.gidx = gidx
         self.addr = addr
         self.name = "?"
@@ -1529,6 +1534,11 @@ class SignalChannel:
         self.var_ids = []       # [(vid, uart_name)]
         self.field_names = []   # per-field signal names (e.g. "Flow.40ms")
         self.samples_per_rec = []  # per-field samples per EDF data record
+        self.timer_selector = None
+        self.base_period_ms = None
+        self.frame_period_ms = None
+        self.divisors = []
+        self.trigger = ''
         self.calculations = []  # g[13] per-field calculation records
         self.param = None
         self.format = None      # 'extended', 'compact', or 'oxh'
@@ -1593,6 +1603,21 @@ class SignalChannel:
                 if vid is not None:
                     self.var_ids.append((vid, names.name(vid) if names else None))
 
+        if gidx in (26, 27):
+            self.timer_selector = flash.u8(addr + (0x10 if gidx == 26 else 0x0E))
+            self.base_period_ms = self.LIVE_PERIOD_MS.get(self.timer_selector)
+        if gidx == 26:
+            ptr = flash.u32(addr + 0x0C)
+            if ptr and flash.is_flash_ptr(ptr):
+                self.divisors = [flash.u16(ptr + 2 * i) for i in range(self.count)]
+                if self.base_period_ms and all(self.divisors):
+                    self.frame_period_ms = self.base_period_ms * max(self.divisors)
+        elif gidx == 27:
+            idx = flash.s16(addr + 0x0C)
+            self.trigger = f'g[4][{idx}]'
+            if names and g4_id_base is not None and idx is not None and idx >= 0:
+                self.trigger = names.name(g4_id_base + idx) or self.trigger
+
         if gidx == 13:
             self.header_size = 0x24
             calc_ptr = flash.u32(addr + 0x20)
@@ -1628,7 +1653,18 @@ class SignalChannel:
         return '  '.join(parts)
 
     def dump(self, db=None):
-        lines = [f"  {self.name} ({self.count} fields) @ 0x{self.addr:08X}:"]
+        timing = ''
+        if self.timer_selector is not None:
+            timing = f"  selector={self.timer_selector}"
+            if self.gidx == 27:
+                timing += f"  on change of {self.trigger}"
+                if self.base_period_ms:
+                    timing += f" (checked every {self.base_period_ms} ms)"
+            elif self.frame_period_ms:
+                timing += f"  frame={self.frame_period_ms} ms ({1000 / self.frame_period_ms:g} Hz)"
+                if self.frame_period_ms != self.base_period_ms:
+                    timing += f"  base={self.base_period_ms} ms"
+        lines = [f"  {self.name} ({self.count} fields) @ 0x{self.addr:08X}{timing}:"]
         for i, (vid, uart) in enumerate(self.var_ids):
             u = f":{uart}" if uart else ""
             fn = f"  \"{self.field_names[i]}\"" if i < len(self.field_names) and self.field_names[i] else ""
@@ -1638,6 +1674,8 @@ class SignalChannel:
                 # Periodic EDF channels use 60-second records; STR does not.
                 rate = n / 60.0 if self.gidx == 11 and n > 1 else 0
                 spr = f"  [{n} samp" + (f", {rate:.1f} Hz" if rate > 0 else "") + "]"
+            elif i < len(self.divisors) and self.divisors[i] != 1:
+                spr = f"  [divisor={self.divisors[i]}]"
             lines.append(f"    0x{vid:04X}{u}{fn}{spr}{_signal_value_info(db, vid)}")
             if i < len(self.calculations):
                 lines.append(f"      {self.calculation_text(self.calculations[i])}")
@@ -2112,7 +2150,7 @@ class DB:
         for i in range(count):
             ch = SignalChannel(
                 flash, gidx, addr + i * stride, self.names,
-                forced_header_size=stride)
+                forced_header_size=stride, g4_id_base=self.id_bases.get(4))
             if not ch.var_ids:
                 break
             self.channels[ch.name] = ch
@@ -2529,23 +2567,15 @@ def _encode_scaled_value(value, scale, field):
     return field.normalize(int(integral))
 
 
-def _parse_edit_assignment(db, text):
-    if "=" not in text:
-        raise ValueError(
-            f"invalid assignment {text!r}; expected VAR.FIELD=VALUE")
-    target, value = text.split("=", 1)
-    if "." not in target:
-        raise ValueError(
-            f"invalid assignment target {target!r}; expected VAR.FIELD")
-    ident, field_name = target.rsplit(".", 1)
-    ident = ident.strip()
+def resolve_var_selector(db, target):
+    ident, dot, field_name = target.partition(".")
     field_name = field_name.strip().lower()
-    if not ident or not field_name:
-        raise ValueError(
-            f"invalid assignment target {target!r}; expected VAR.FIELD")
-
-    vid = resolve_var_arg(db, ident)
+    if dot and (not ident.strip() or not field_name):
+        raise ValueError(f"invalid selector {target!r}; expected VAR.FIELD")
+    vid = resolve_var_arg(db, ident.strip())
     entry = db.get(vid)
+    if not dot:
+        return {"vid": vid, "entry": entry}
     if entry is None:
         raise ValueError(f"variable {_vid_str(vid, db)} has no loaded descriptor")
     fields = editable_field_map(entry.TABLE)
@@ -2558,14 +2588,19 @@ def _parse_edit_assignment(db, text):
             f"{_vid_str(vid, db)}.{field_name} is not valid for g[{entry.TABLE}]; "
             f"available fields: {available}")
     return {
-        "text": text,
         "vid": vid,
         "entry": entry,
         "field": field,
         "field_name": field_name,
-        "value_text": value.strip(),
         "raw": raw,
     }
+
+
+def _parse_edit_assignment(db, text):
+    target, sep, value = text.partition("=")
+    if not sep or "." not in target:
+        raise ValueError(f"invalid assignment {text!r}; expected VAR.FIELD=VALUE")
+    return {**resolve_var_selector(db, target), "text": text, "value_text": value.strip()}
 
 
 def _parse_edit_value(db, edit, state):
@@ -2668,27 +2703,33 @@ def prepare_edits(db, assignments):
     return edits, warnings
 
 
-def _format_edit_value(db, entry, field, value):
+def _format_field_value(db, entry, field, value, *, details=False):
     if field.kind == "scaled":
-        return f"{entry._fmt(value)} (raw {value})"
+        return f"{entry._fmt(value)} (raw {value})" if details else entry._fmt(value, full_precision=True)
     if field.kind == "flags":
-        return f"0x{value:04X} ({decode_flags(value, entry.TABLE)})"
+        return f"0x{value:04X}" + (f" ({decode_flags(value, entry.TABLE)})" if details else "")
     if field.kind == "dependency":
-        return _g4_idx_ref(value, db, none="none")
+        if details:
+            return _g4_idx_ref(value, db, none="none")
+        return "none" if value == 0x7FFF else str(value)
     if field.kind == "str_id":
         sid = value & 0xFFFF
-        label = db.string(sid) if db.strtab and sid < db.strtab.count else None
+        label = db.string(sid) if details and db.strtab and sid < db.strtab.count else None
         return f"0x{sid:04X}" + (f' ("{label}")' if label else "")
     if field.kind == "mask":
         return f"0x{value:0{field.size * 2}X}"
     return str(value)
 
 
-def _print_var_detail(db, ident, verbose=False):
-    vid = resolve_var_arg(db, ident)
-    e = db.get(vid)
+def _print_var_detail(db, selector, verbose=False):
+    e = selector["entry"]
+    if "field" in selector:
+        field = selector["field"]
+        value = getattr(e, field.attr)
+        print(value if selector["raw"] else _format_field_value(db, e, field, value))
+        return
     if not e:
-        print(f"  var 0x{vid:04X} not found")
+        print(f"  var 0x{selector['vid']:04X} not found")
         return
     print(e.detail(db) if verbose else f"  {e.oneline(db)}")
     if verbose and e.TABLE in DESCRIPTOR_FIELDS:
@@ -2969,8 +3010,8 @@ def _run_edit(db, args):
         old_value = getattr(old_entry, field.attr)
         new_value = getattr(new_entry, field.attr)
         name = db.uart_name(edit["vid"]) or f"0x{edit['vid']:04X}"
-        old_text = _format_edit_value(db, old_entry, field, old_value)
-        new_text = _format_edit_value(new_db, new_entry, field, new_value)
+        old_text = _format_field_value(db, old_entry, field, old_value, details=True)
+        new_text = _format_field_value(new_db, new_entry, field, new_value, details=True)
         print(f"  {name}.{edit['field_name']}: {old_text} -> {new_text}")
     print(f"  CCX CRC: 0x{crc:04X}")
 
@@ -2986,8 +3027,8 @@ def add_command_parsers(subparsers, include_edit=False):
     p.add_argument("items", nargs="*", metavar="SELECTOR",
                    help="TABLE, TABLE:INDEX, TABLE:FROM,TO, 16:GROUP, or 23:QUERY")
 
-    p = subparsers.add_parser("var", help="show one variable descriptor")
-    p.add_argument("ident", help="var_id or UART tag")
+    p = subparsers.add_parser("var", help="show variable descriptors or individual fields")
+    p.add_argument("ident", nargs="+", metavar="VAR[.FIELD]", help="variable ID or UART tag, optionally followed by an edit field")
 
     p = subparsers.add_parser("channels", help="show signal channels")
     p.add_argument("name", nargs="?")
@@ -3122,7 +3163,9 @@ def run_command(db, args):
             _print_globals(db)
     elif command == "var":
         verbose = getattr(args, "verbose", getattr(db, "verbose", False))
-        _print_var_detail(db, args.ident, verbose)
+        selectors = [resolve_var_selector(db, ident) for ident in args.ident]
+        for selector in selectors:
+            _print_var_detail(db, selector, verbose)
     elif command == "channels":
         _run_channels(db, None, args.name)
     elif command == "mode":
@@ -3549,13 +3592,18 @@ def dump_tsv(db, tables_to_dump, outfile=None):
 
     if db.channels:
         out.write(f"# Signal channels ({len(db.channels)} channels)\n")
-        out.write("channel\tfield_idx\tvar_id\tuart_name\tfield_name\tsamples_per_rec\n")
+        out.write("channel\tfield_idx\tvar_id\tuart_name\tfield_name\tsamples_per_rec\t"
+                  "timer_selector\tbase_period_ms\tdivisor\tframe_period_ms\ttrigger\n")
         for ch_name in sorted(db.channels):
             ch = db.channels[ch_name]
             for i, (vid, uart) in enumerate(ch.var_ids):
                 fn = ch.field_names[i] if i < len(ch.field_names) and ch.field_names[i] else ''
                 spr = ch.samples_per_rec[i] if i < len(ch.samples_per_rec) else ''
-                out.write(f"{ch_name}\t{i}\t0x{vid:04X}\t{uart or ''}\t{fn}\t{spr}\n")
+                divisor = ch.divisors[i] if i < len(ch.divisors) else ''
+                selector = ch.timer_selector if ch.timer_selector is not None else ''
+                out.write(f"{ch_name}\t{i}\t0x{vid:04X}\t{uart or ''}\t{fn}\t{spr}\t"
+                          f"{selector}\t{ch.base_period_ms or ''}\t{divisor}\t"
+                          f"{ch.frame_period_ms or ''}\t{ch.trigger}\n")
         out.write("\n")
 
         for ch in db.channels.values():
