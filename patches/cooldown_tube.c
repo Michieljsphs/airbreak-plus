@@ -5,7 +5,8 @@
  * keeps running to dry the tube, but every tick of the rest sets heater mode
  * 0xd0 and both heater duties to 0. The patcher points the end of that tick
  * here: the plate stays off, as stock, and while air flows (at least
- * 8 L/min, the check therapy uses before it heats the tube) the tube is driven
+ * 3 L/min, on the flow sensor therapy checks before it heats the tube; the
+ * rest after a standby Warm-up reads 0) the tube is driven
  * toward its Tube Temp setting, so the moving air carries the moisture out
  * instead of condensing in a cold tube.
  *
@@ -41,8 +42,9 @@ enum {
     REST_HEATER_MODE = 0xd0,
 };
 
-/* Least flow that counts as the blower drying the tube, L/min. */
-#define COOLDOWN_MIN_FLOW 8.0f
+/* Least flow that counts as the blower drying the tube, L/min. Lower than
+ * therapy's 8 so a slow drying run still counts; Warm-up reads 0. */
+#define COOLDOWN_MIN_FLOW 3.0f
 /* Tube duty limit (0..1). */
 #define COOLDOWN_TUBE_MAX_DUTY 0.5f
 /* Tube duty per degC below its setpoint. */
