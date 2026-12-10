@@ -180,10 +180,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16):
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16, warmup_temp=40):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
+        self.warmup_temp = warmup_temp  # --warmup-temp, whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -1810,6 +1811,41 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('target_rh', 'target_rh_var_id', vid)
         self._custom_detail('Target RH: %s var_id=0x%04X at 0x%08X' % (var, vid, addr))
 
+    # Reclaimed g[4] slots Warm-up Temp may use, in order of preference. Each
+    # belongs to an optional feature (Fall Time, AutoEPAP, the climate chart's
+    # Graph Width, Custom VAuto FL Boost); the first one no feature claimed is used.
+    WARMUP_TEMP_G4_CANDIDATES = ('RCW', 'RDF', 'RDM', 'RDT', 'RTI')
+
+    def custom_patch_settings_warmup_temp(self):
+        """Expose the Warm-up plate temperature in a free reclaimed g[4] slot.
+
+        Without a free slot the --warmup-temp value applies and there is no
+        menu row.
+        """
+        var = None
+        for name in self.WARMUP_TEMP_G4_CANDIDATES:
+            vid = self.asf.resolve_var_id(name)
+            if vid in self.custom_g4_reclaimed and vid not in self.custom_g4_claims:
+                var = self.custom_claim_g4_var(name, 'warmup_temp')
+                break
+        if var is None:
+            self._custom_detail('Warm-up Temp: no free reclaimed g[4] slot, no menu row; '
+                                'using %d C' % self.warmup_temp)
+            return
+        label = self.redefine_fw_string(-1, {0: 'Warm-up Temp (°C)'}, 'warmup_temp_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        units = self.asf.str_id_empty
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, self.warmup_temp,
+                             65, 40, 0, 1, 5, units)
+        if var in ('RDT', 'RTI'):
+            # Not stock members of the storage group.
+            self.custom_storage_add(var)
+        self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS)
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16('warmup_temp', 'warmup_temp_var_id', vid)
+        self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
+
     def custom_patch_settings_collect_features(self):
         """Return active custom-settings feature functions."""
         feature_patches = (
@@ -1826,6 +1862,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             ('target_rh', self.custom_patch_settings_target_rh),
             ('header_clock', self.custom_patch_settings_header_clock),
             ('learn_targets', self.custom_patch_settings_learn_targets),
+            # Last: it takes whichever candidate slot the features above left free.
+            ('warmup_temp', self.custom_patch_settings_warmup_temp),
         )
         active = self.applied_payloads | self.enabled_custom_settings_features
         return [feature for source, feature in feature_patches if source in active]
@@ -2665,6 +2703,59 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                                        self.humid_start_min_tube)
         details.append('Min Tube: %d C at 0x%08X' % (self.humid_start_min_tube, addr))
         return PatchOutcome.ok(None, *details)
+
+    # Stock Warm-up tick (SX567-0401 0x080DAFDC): set the 0xd0 heater mode,
+    # run the plate PI toward the 40.0 degC literal, then drive the plate with
+    # its output and the tube at 0. The literal pool after it holds the three
+    # Warm-up timers in ms: warming, hold, and rest before Warm-up may start
+    # again. The bytes are position independent, so the same pattern finds
+    # the function in any version with this build of the code.
+    WARMUP_TICK = bytes.fromhex(
+        '38b5 0446 d021 a068 0268 5269 9047 6068 6569 0168 c968 8847'
+        '2968 f0ee400a 4969 9fed050a 2846 8847 a068 bde83440 0168'
+        'dfed020a c969 0847 00002042 00000000')
+    WARMUP_SETPOINT_VLDR = 0x20   # vldr s0, [pc, #0x14] -> the 40.0 literal
+    WARMUP_TIMERS = 0x40          # u32 ms: warming, hold, rest
+    WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
+    # Warming plus hold = 60 minutes (stock 20 + 10).
+    WARMUP_WARMING_MS = 50 * 60000
+
+    def _find_warmup_tick(self):
+        """Return the file offset of the stock Warm-up tick, or None."""
+        fw = bytes(self.asf.fw)
+        found = fw.find(self.WARMUP_TICK)
+        if found < 0 or fw.find(self.WARMUP_TICK, found + 1) >= 0:
+            return None
+        timers = struct.unpack_from('<3I', fw, found + self.WARMUP_TIMERS)
+        if timers[1:] != self.WARMUP_STOCK_TIMERS[1:] or \
+                timers[0] not in (self.WARMUP_STOCK_TIMERS[0], self.WARMUP_WARMING_MS):
+            return None
+        return found
+
+    def patch_warmup_temp(self):
+        """Let the standby Warm-up heat the plate to a chosen temperature, for 60 minutes."""
+        if not self._supports_compiled_payloads() or 'warmup_temp' not in self._load_payload_layout()[1]:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        tick = self._find_warmup_tick()
+        if tick is None:
+            return PatchOutcome.skip("Warm-up code not found in %s" % self.asf.cdx_ver)
+
+        data, _, elf_path = self._load_versioned_payload('warmup_temp')
+        start = self._elf_symbol_addr(elf_path, 'start') & ~1
+        flash, _ = self._inject_payload('warmup_temp', data)
+        site = tick + self.WARMUP_SETPOINT_VLDR
+        self._replace_bytes_checked(site, bytes.fromhex('9fed050a'),
+                                    self._encode_thumb_bl(site, start), 'Warm-up setpoint')
+        addr = self._write_payload_u16('warmup_temp', 'warmup_temp_fallback_c', self.warmup_temp)
+        warming = tick + self.WARMUP_TIMERS
+        self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
+        hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
+        return PatchOutcome.ok(
+            None, self._payload_detail('warmup_temp', len(data), flash),
+            self._hook_detail('Warm-up setpoint', self.asf.FLASH_BASE + site, start),
+            'Warm-up Temp default: %d C at 0x%08X' % (self.warmup_temp, addr),
+            'Warm-up time: %d + %d min at 0x%08X' % (
+                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
 
     def patch_defaults(self):
         defaults = (
@@ -3795,7 +3886,8 @@ def run_patcher(args, detail_log=None):
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
-                                humid_start_min_tube=args.humid_start_min_tube)
+                                humid_start_min_tube=args.humid_start_min_tube,
+                                warmup_temp=args.warmup_temp)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 

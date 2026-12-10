@@ -137,6 +137,26 @@ Holds the heated tube back at the start of therapy until the humidifier has
 warmed the water, so the air reaches the target humidity sooner. It is an
 optional patch with no menu setting. See [Humid Start](humid_start.md).
 
+## Warm-up Temperature
+
+The stock **Warm-up** (run from standby) heats the humidifier water before
+therapy. It heats at full power until the heater plate reaches 40 °C and then
+keeps it there, so the water stays fairly cool. This optional patch (SX567
+only) lets you choose a hotter plate, so the water is warmer when therapy
+starts and the air reaches the target humidity sooner. It also makes Warm-up
+last 60 minutes instead of 30.
+
+With custom settings, **Warm-up Temp (°C)** appears in clinical **Comfort**:
+40-65 °C, in steps of 5. 40 °C is the stock behaviour. The setting is saved
+across restarts. It uses a spare setting slot that other optional features
+may need; if none is free, there is no menu row and the temperature chosen
+when building applies.
+
+A hotter plate puts more moisture into the still air of the water tub, so
+expect more condensation in the tube right after therapy starts, especially
+in a cold room. Start with 50 °C. The tube is not heated during Warm-up.
+Warm-up still stops when therapy starts or when you stop it.
+
 ## Header Clock
 
 Enable **Clock** in clinical **Options** to replace the Home and active

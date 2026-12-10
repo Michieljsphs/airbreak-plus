@@ -15,6 +15,16 @@ def percentage(value):
     return percent
 
 
+def warmup_temperature(value):
+    try:
+        degrees = int(value)
+    except ValueError:
+        degrees = None
+    if degrees is None or degrees not in range(40, 66, 5):
+        raise argparse.ArgumentTypeError('40, 45, 50, 55, 60 or 65 degrees C expected.')
+    return degrees
+
+
 def tube_temperature(value):
     try:
         degrees = int(value)
@@ -102,6 +112,15 @@ PLATFORM = Platform('air10', categories=(
                             'degC, 16..30. 16 is the lowest tube setting, so no extra minimum. '
                             'Default: 16.',
                             Value(tube_temperature, 'DEGC'), 16),
+              )),
+        Patch('patch-warmup-temp',
+              'Warm-up: choose the humidifier plate temperature and warm for 60 minutes; '
+              'custom-settings adds menu control',
+              False, 'patch_warmup_temp', category='Quality of life', parameters=(
+                  Parameter('warmup-temp',
+                            'Warm-up plate temperature, degC: 40 (stock) to 65 in steps of 5. '
+                            'Default: 40.',
+                            Value(warmup_temperature, 'DEGC'), 40),
               )),
         Patch('patch-past-date', 'Allow setting past date in the menu and over UART',
               True, 'patch_past_date', category='Quality of life'),
