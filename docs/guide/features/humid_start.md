@@ -14,6 +14,9 @@ setting: the patch is the switch. To turn it off, build and flash without it.
 - It only acts while a humidifier is attached, climate control is Auto with a
   heated tube, and Tube Temperature is set to a temperature, not to Auto. In
   any other case, including Tube Temperature on Auto, the tube behaves as stock.
+- If therapy starts while the humidifier plate is already at 50 °C or more,
+  for example right after Warm-up, the water is already warm: Humid Start does
+  nothing and the tube heats straight to its setting.
 - [Min Tube](#min-tube) is chosen when patching. The
   [plate coupling](#plate-coupling) is fixed at 0.27.
 - Humid Start does not use the fonts: the requirement is only for free space
