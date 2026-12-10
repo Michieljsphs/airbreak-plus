@@ -13,6 +13,8 @@
  * setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
+#include "s10_vars.h"
+
 typedef unsigned char u8;
 
 struct obj {
@@ -21,7 +23,9 @@ struct obj {
 
 /* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
 struct warmup {
-    u8 state, mode, pad[2];
+    /* mode: 1 standby, 2 therapy. timer_fired is a padding byte stock never
+     * touches (its constructor and methods use only state and mode). */
+    u8 state, mode, timer_fired, pad;
     struct obj *sensors;
     struct obj *heater;
     struct obj *inputs;
@@ -35,6 +39,7 @@ enum {
     HEATER_DUTY = 0x1c / 4,
     SENSOR_PLATE = 0x0c / 4,
     SENSOR_TUBE = 0x18 / 4,
+    INPUT_HUMIDIFIER_ACTIVE = 0x20 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
     INPUT_TUBE_HEAT_ALLOWED = 0x30 / 4,
     PI_RESET = 0x0c / 4,
@@ -43,6 +48,11 @@ enum {
     WARMUP_HEATER_MODE = 0xd0,
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
+    MODE_STANDBY = 1,
+    /* Warm-up Timer row: 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45. */
+    TIMER_OFF = 48,
+    /* The humidifier state machine inside the climate controller. */
+    CONTROLLER_WARMUP = 0xc8,
 };
 
 typedef float (*getf_t)(struct obj *);
@@ -53,10 +63,13 @@ typedef void (*reset_t)(struct obj *);
 typedef void (*duty_t)(struct obj *, float plate, float tube);
 
 extern int variable_get_by_id(int var_id);
+extern void variable_set_by_id(int var_id, int value);
 extern float climate_tube_setpoint_get(struct obj *inputs);
 extern const unsigned short warmup_temp_var_id;
 extern const unsigned short warmup_temp_fallback_c;
 extern const unsigned short warmup_tube_var_id;
+extern const unsigned short warmup_timer_var_id;
+extern void (*const warmup_update_original)(void *controller);
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -96,4 +109,31 @@ void start(struct warmup *w)
         METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     }
     METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, plate, tube);
+}
+
+/* Runs in front of the climate controller's update, which runs all the time.
+ * Once a day, when the device clock reaches the Warm-up Timer time, it starts
+ * the stock Warm-up the way Run Warmup does: in standby, with the humidifier
+ * present, and only if Warm-up is not already running.
+ */
+void warmup_timer_update(void *controller)
+{
+    struct warmup *w = (struct warmup *)((u8 *)controller + CONTROLLER_WARMUP);
+    unsigned timer = warmup_timer_var_id == 0xffffu ? TIMER_OFF
+                                                    : (unsigned)variable_get_by_id(warmup_timer_var_id);
+    if (timer != TIMER_OFF) {
+        unsigned quarter = timer < TIMER_OFF ? timer + TIMER_OFF : timer - TIMER_OFF - 1;
+        unsigned time = variable_get_by_id(VAR_ID_TIC);
+        unsigned now = ((time >> 16) & 0xff) * 60 + ((time >> 8) & 0xff);
+        if (now != quarter * 15) {
+            w->timer_fired = 0;
+        } else if (!w->timer_fired) {
+            w->timer_fired = 1;
+            if (w->mode == MODE_STANDBY &&
+                    METHOD(w->inputs, INPUT_HUMIDIFIER_ACTIVE, geti_t)(w->inputs) &&
+                    !variable_get_by_id(VAR_ID_WUP))
+                variable_set_by_id(VAR_ID_WUP, 1);
+        }
+    }
+    warmup_update_original(controller);
 }

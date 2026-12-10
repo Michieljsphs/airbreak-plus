@@ -26,3 +26,18 @@ warmup_temp_fallback_c:
 warmup_tube_var_id:
     .short 0xffff
 .size warmup_tube_var_id, . - warmup_tube_var_id
+
+/* Variable ID of the Warm-up Timer row, 0xffff without a timer. */
+.global warmup_timer_var_id
+.type warmup_timer_var_id, %object
+warmup_timer_var_id:
+    .short 0xffff
+.size warmup_timer_var_id, . - warmup_timer_var_id
+
+/* The stock climate update the timer hook calls on, written by the patcher. */
+.align 2
+.global warmup_update_original
+.type warmup_update_original, %object
+warmup_update_original:
+    .word 0
+.size warmup_update_original, . - warmup_update_original

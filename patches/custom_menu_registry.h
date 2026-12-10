@@ -58,6 +58,8 @@ typedef struct {
 
 #define CUSTOM_MENU_MODE_BITS            0x00000fffu
 #define CUSTOM_MENU_MODE_KEEP_VISIBILITY 0x80000000u
+/* Numeric row shown as a quarter-hour clock with Off in the middle. */
+#define CUSTOM_MENU_MODE_QUARTER_CLOCK   0x20000000u
 
 #define CUSTOM_MENU_PAGE_CONTAINER_BASE 0x80
 #define CUSTOM_MENU_REGISTRY_LIMIT      64
