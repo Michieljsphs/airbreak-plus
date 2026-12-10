@@ -12,8 +12,10 @@
  * Therapy also needs the mask status clear (it reads 1 in
  * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
  * skips both. With almost no airflow the tube needs little power: it gets a
- * proportional duty (no integral, so no overshoot), only the heater budget
- * the plate leaves over, and at most half power. The
+ * proportional duty (no integral, so no overshoot), at most half power. The
+ * plate goes first, but the tube always gets up to 20 % of it, so it warms
+ * from the start instead of waiting for the plate (a cold start with the tube
+ * unpowered condensed once the water steamed, around minute 12). The
  * setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
@@ -86,6 +88,8 @@ extern void (*const warmup_update_original)(void *controller);
 #define WARMUP_TUBE_MAX_DUTY 0.5f
 /* Tube duty per degC below its setpoint in Warm-up. */
 #define WARMUP_TUBE_GAIN 0.25f
+/* Tube share guaranteed in Warm-up even while the plate wants full power (0..1). */
+#define WARMUP_TUBE_MIN_DUTY 0.2f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -121,9 +125,11 @@ void start(struct warmup *w)
         /* Proportional only: the stock PI winds up behind the caps below
          * and then overshoots the setpoint. */
         tube = (climate_tube_setpoint_get(inputs) - measured) * WARMUP_TUBE_GAIN;
-        /* The plate first: the tube only gets what the shared heater
-         * budget leaves over, at most half power. */
+        /* The plate first: beyond its minimum the tube only gets what the
+         * shared heater budget leaves over, at most half power. */
         float spare = w->heater->budget_percent * 0.01f - plate;
+        if (spare < WARMUP_TUBE_MIN_DUTY)
+            spare = WARMUP_TUBE_MIN_DUTY;
         if (tube > spare)
             tube = spare;
         if (tube > WARMUP_TUBE_MAX_DUTY)

@@ -164,7 +164,8 @@ changes three things:
   Off, or without a heated tube, the tube stays off as before. **Warm-up
   Tube** in clinical **Comfort** turns this off (On by default). Because
   almost no air flows during Warm-up, the tube heats at no more than half
-  power.
+  power. The plate gets the heater power first, but the tube always gets at
+  least 20 % while it is below its setting, so it warms from the start.
 - Warm-up lasts 60 minutes instead of 30.
 
 While the tube heats up, it gets priority over the humidifier, so the water
