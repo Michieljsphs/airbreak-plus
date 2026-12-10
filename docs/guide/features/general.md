@@ -148,7 +148,9 @@ changes three things:
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
   Off, or without a heated tube, the tube stays off as before. **Warm-up
-  Tube** in clinical **Comfort** turns this off (On by default).
+  Tube** in clinical **Comfort** turns this off (On by default). Because
+  almost no air flows during Warm-up, the tube heats at no more than half
+  power.
 - Warm-up lasts 60 minutes instead of 30.
 
 While the tube heats up, it gets priority over the humidifier, so the water

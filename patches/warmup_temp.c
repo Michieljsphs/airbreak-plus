@@ -8,8 +8,10 @@
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
  *
- * The tube runs under the same conditions and with the same controller as in
- * therapy, except that therapy also waits for at least 8 L/min of flow. The
+ * The tube uses the same controller as in therapy and needs a detected,
+ * enabled tube. Therapy also needs the mask status clear (it reads 1 in
+ * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
+ * skips both. With almost no airflow, the tube is held to half power. The
  * setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
@@ -41,7 +43,6 @@ enum {
     SENSOR_TUBE = 0x18 / 4,
     INPUT_HUMIDIFIER_ACTIVE = 0x20 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
-    INPUT_TUBE_HEAT_ALLOWED = 0x30 / 4,
     PI_RESET = 0x0c / 4,
     PI_STEP = 0x14 / 4,
     /* The heater mode stock Warm-up selects every tick. */
@@ -70,6 +71,9 @@ extern const unsigned short warmup_temp_fallback_c;
 extern const unsigned short warmup_tube_var_id;
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
+
+/* Tube duty limit in Warm-up (0..1): without airflow nothing cools the tube. */
+#define WARMUP_TUBE_MAX_DUTY 0.5f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -100,11 +104,12 @@ void start(struct warmup *w)
     float tube = 0.0f;
     /* The Warm-up Tube switch; on without a menu row. */
     int tube_on = warmup_tube_var_id == 0xffffu || variable_get_by_id(warmup_tube_var_id);
-    if (tube_on && METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs) &&
-            METHOD(inputs, INPUT_TUBE_HEAT_ALLOWED, geti_t)(inputs)) {
+    if (tube_on && METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
         tube = METHOD(w->tube_pi, PI_STEP, pi_step_t)(
             w->tube_pi, climate_tube_setpoint_get(inputs), measured);
+        if (tube > WARMUP_TUBE_MAX_DUTY)
+            tube = WARMUP_TUBE_MAX_DUTY;
     } else {
         METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     }
