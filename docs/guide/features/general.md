@@ -137,6 +137,21 @@ Holds the heated tube back at the start of therapy until the humidifier has
 warmed the water, so the air reaches the target humidity sooner. It is an
 optional patch with no menu setting. See [Humid Start](humid_start.md).
 
+## Tube Drying
+
+When you stop therapy with the humidifier on, the blower keeps running for up
+to 30 minutes to dry the tube, but stock firmware switches the tube heater off.
+With `--patch-cooldown-tube y` the tube heater stays on during that time and
+warms the tube toward its Tube Temperature setting, so the moisture is blown
+out instead of condensing in a cold tube. The humidifier plate stays off, as in
+stock firmware.
+
+- The tube only heats while air flows (at least 8 L/min, the same check the
+  firmware uses in therapy) and a heated tube is connected and switched on.
+- It heats at no more than half power, and less the closer the tube is to its
+  setting.
+- There is no menu setting: the patch is the switch. SX567 only.
+
 ## Header Clock
 
 Enable **Clock** in clinical **Options** to replace the Home and active

@@ -2666,6 +2666,39 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         details.append('Min Tube: %d C at 0x%08X' % (self.humid_start_min_tube, addr))
         return PatchOutcome.ok(None, *details)
 
+    # End of the stock humidifier rest tick (SX567-0401 0x080DABFC, in the
+    # state-4 handler that runs for 30 minutes after therapy or Warm-up): set
+    # heater mode 0xd0, then tail-call the heater duty with plate and tube 0.
+    # The bytes are position independent (the vldr literals are relative).
+    COOLDOWN_REST_TAIL = bytes.fromhex(
+        'a068 d021 0268 5269 9047 a068 0168 bde8 1040 c969'
+        'dfed 650a 9fed 640a 0847')
+    # mov r0, r4; pop.w {r4, lr}; then b.w to the payload.
+    COOLDOWN_REST_ENTRY = bytes.fromhex('2046 bde8 1040')
+
+    def patch_cooldown_tube(self):
+        """Heat the tube while the blower dries it after therapy."""
+        if not self._supports_compiled_payloads() or 'cooldown_tube' not in self._load_payload_layout()[1]:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        fw = bytes(self.asf.fw)
+        body = self.COOLDOWN_REST_TAIL[10:]
+        found = fw.find(body)
+        if found < 10 or fw.find(body, found + 1) >= 0:
+            return PatchOutcome.skip("humidifier rest code not found in %s" % self.asf.cdx_ver)
+        tail = found - 10
+        data, _, elf_path = self._load_versioned_payload('cooldown_tube')
+        start = self._elf_symbol_addr(elf_path, 'start') & ~1
+        flash, _ = self._inject_payload('cooldown_tube', data)
+        jump = bytearray(self._encode_thumb_bl(tail + 6, start))
+        jump[3] &= ~0x40  # BL -> B.W, same displacement.
+        branch = self.COOLDOWN_REST_ENTRY + bytes(jump)
+        self._replace_bytes_checked(tail, self.COOLDOWN_REST_TAIL[:10], branch,
+                                    'humidifier rest tick', accept_existing=True)
+        self.applied_payloads.add('cooldown_tube')
+        return PatchOutcome.ok(
+            None, self._payload_detail('cooldown_tube', len(data), flash),
+            self._hook_detail('humidifier rest tick', self.asf.FLASH_BASE + tail, start))
+
     def patch_defaults(self):
         defaults = (
             ('LAN', 0),  # English
