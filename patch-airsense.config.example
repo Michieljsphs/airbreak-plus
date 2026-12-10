@@ -81,6 +81,9 @@
 # --patch-warmup-temp n
 # --warmup-temp 40
 
+# Tube Drying: heat the tube while the blower dries it after therapy; SX567 only.
+# --patch-cooldown-tube n
+
 # Climate target relative humidity, percent.
 # With custom settings, initializes Target RH (%) in Accessories (70-120, step 1;
 # values above 100 are only accepted on firmware versions that support them).

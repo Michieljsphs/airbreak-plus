@@ -112,6 +112,7 @@ These payloads require `arm-none-eabi-gcc` and are off by default unless noted.
 | `--patch-autoepap y` | Add [iVAPS AutoEPAP](features/general.md#ivaps-autoepap); requires font repacking and expanded heap |
 | `--patch-graph-climate y` | Show the [climate graph](features/climate_graph.md) instead of the flow and pressure trace, over `--graph-width H:MM` (default 1:00); requires the therapy screen |
 | `--patch-humid-start y` | Add [Humid Start](features/humid_start.md), which holds the heated tube back while the humidifier warms up; no menu setting, SX567 only, requires font repacking; `--humid-start-min-tube DEGC` sets the [Min Tube](features/humid_start.md#min-tube) temperature (16-30, default 16) |
+| `--patch-cooldown-tube y` | Add [Tube Drying](features/general.md#tube-drying), which keeps the heated tube warm while the blower dries it after therapy; no menu setting, SX567 only |
 
 Example with custom VAuto:
 ```
