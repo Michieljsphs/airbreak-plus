@@ -9,8 +9,7 @@
 #   -w SECONDS   repeat every SECONDS until Ctrl+C (-w 1 for every second;
 #                one reading takes most of a second, so it cannot go faster)
 #   -o FILE.csv  also append one line per reading to FILE.csv (with -w)
-#   -c COUPLING  plate coupling the build uses (default 0.27; on a develop
-#                build with the Start Coupling row, the row's value)
+#   -c COUPLING  plate coupling the build uses (default 0.27)
 #   -m MIN_TUBE  Min Tube the build was patched with (default 16)
 #   -r           search RAM for the Humid Start state again
 # Other options, such as -s SERIAL, are passed to run-ocd.sh.

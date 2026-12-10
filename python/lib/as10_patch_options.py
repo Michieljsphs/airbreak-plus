@@ -210,10 +210,6 @@ PLATFORM = Platform('air10', categories=(
                             'Default: 16.',
                             Value(tube_temperature, 'DEGC'), 16),
               )),
-        Patch('humid-start-coupling-row',
-              'Humid Start: add the Start Coupling row to the custom settings menu (for testing). '
-              'Without it the built-in coupling 0.27 applies. Only used with Humid Start.',
-              False, 'patch_humid_start_coupling_row', category='Quality of life'),
         Patch('patch-warmup-temp',
               'Warm-up: choose the humidifier plate temperature, heat the tube, and warm '
               'for 60 minutes; custom-settings adds menu control',

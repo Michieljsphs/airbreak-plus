@@ -178,7 +178,6 @@ extern const uint8 graph_climate;
 extern const uint32 graph_width_minutes;
 extern const unsigned short graph_width_var_id;
 extern const unsigned short graph_min_tube_c;
-extern const unsigned short graph_coupling_var_id;
 
 STATIC void climate_noop(therapy_worker *node) { }
 STATIC void climate_tick(therapy_worker *node);
@@ -251,15 +250,6 @@ STATIC int half_degrees(int raw) {
 	return clamp((raw + 2) / 5, 1, 255);
 }
 
-/* The plate coupling Humid Start uses too: the Start Coupling setting when
- * the patch installed the row, else the constant in humidity_model.h.
- */
-STATIC float coupling(void) {
-	if (graph_coupling_var_id == 0xffffu)
-		return HUMIDITY_PLATE_COUPLING;
-	return coupling_from_raw(variable_get_by_id(graph_coupling_var_id));
-}
-
 /* The time the chart covers, in minutes. */
 STATIC unsigned chart_width_minutes(void) {
 	int minutes = graph_width_minutes;
@@ -302,7 +292,7 @@ STATIC void climate_sample(climate_state_t *s, int x) {
 	humidity_coeffs_read(&coeffs);
 	float outlet = humidity_outlet(&coeffs, v[HPT] * 0.1f, v[HAT] * 0.1f,
 				       v[HAH] * 0.001f, v[PPA] * 0.01f,
-				       v[AFL] * 0.01f, coupling());
+				       v[AFL] * 0.01f, HUMIDITY_PLATE_COUPLING);
 	int rh = (int)(100.0f * outlet / ah_sat(v[HTT] * 0.1f) + 0.5f);
 	s->data[PLATE][x] = half_degrees(v[HPT]);
 	s->data[TUBE][x] = v[HTB] ? half_degrees(v[HTT]) : 0;

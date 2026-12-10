@@ -127,7 +127,6 @@ Clinical menu, Accessories:
 | Target RH (%) | The humidity the stock controller aims for, and where the cap sits | 85 |
 | Humid Start | Switch for the whole feature | On |
 | Min Tube (C) | The lowest the cap goes, so the first air is at least this warm | 16 |
-| Start Coupling | How warm the chamber air is assumed to be, during warm-up only | 0.27 |
 
 In a cold room, raise Min Tube (for example to 23). The tube then heats to it
 right away and waits there until the RH catches up. The higher it is, the warmer
@@ -136,68 +135,17 @@ and drier the first minutes are.
 The tube temperature setting is the stock one. Climate (in Configuration) turns
 the header readout on and off.
 
-> **Start Coupling is for testing.** Its default of 0.27 (tested on one device; 0.25 and 0.30 were earlier defaults) has not been
-> calibrated, and the setting may be removed from the menu in a later version.
-> Don't build a routine around it: use it to find out how the first minutes
-> behave on your device, and expect the menu to change.
-
-### When to change the coupling
-
-This is a testing aid, and the setting may be removed from the menu later (see
-above).
+### The coupling
 
 The coupling is the plate bound: the fraction of the plate's rise above room
 temperature over which the air picks up moisture. It only matters while the
 plate is warming and that bound is the smaller one. It has no effect once the
 heater-power bound takes over.
 
-**A lower coupling gives a lower moisture estimate, so a lower cap, so the tube
-is held colder for longer while the real air gets humid. That means more
-condensation risk.** A higher coupling does the opposite: the tube warms sooner
-and the early air is drier.
-
-| Symptom at the start | Change |
-|----------------------|--------|
-| Tube warms while the air is still dry | Lower the coupling (0.27 to 0.20) |
-| Tube is held cold for a long time, or you see condensation early on | Raise the coupling (0.27 to 0.30) |
-| Header shows far above target for several minutes and the tube is already heating hard | Nothing. The tube is catching up, not held by a setting |
-
-Change it in steps of 0.05 and compare the first 10 minutes of a session. A
-change only shows in those first minutes.
-
-### Coupling test plan for sleep nights
-
-Aim: the lowest coupling that does not condense, which holds the tube back the
-most without rain-out.
-
-1. Night 1: 0.30, the baseline.
-2. Night 2: 0.25, if night 1 was clean.
-3. Night 3: 0.20, if night 2 was clean.
-4. Stop at the first sign of condensation and keep the previous value. If 0.30
-   already condenses, go up to 0.35 to 0.40.
-
-Keep everything else the same on every night: tube setting, target RH (90 %
-reduces confounding from steady-state condensation), full water tub, same
-pressure.
-
-The effect is small and only in the first minutes. In a test run the plate bound
-was the smaller one for about 3 minutes at 0.30, 4 to 5 minutes at 0.25 and about
-7 minutes at 0.20. So the tube temperatures at 0.30 and 0.25 may differ by less
-than 1 °C, and you may not see a difference by eye. `HTT` over the first 15
-minutes is a more sensitive measure than condensation.
-
-Checking for condensation:
-
-- Look at the mask end of the tube and inside the mask as soon as you wake up,
-  and note any gurgling or water in the mask.
-- Condensation from the first 20 minutes may have re-evaporated by morning.
-- One night per value is weak evidence. Two nights per value is better.
-
-Log each night with `-c` matching the menu value:
-
-```bash
-./read-humid-start.sh -w 20 -c 0.27 -o night-c027.csv
-```
+It is fixed at 0.27 in the firmware; there is no menu setting for it. A lower
+value would hold the tube colder for longer (more condensation risk), a higher
+value would warm the tube sooner with drier early air. Changing it means a new
+build (`HUMIDITY_PLATE_COUPLING` in `patches/humidity_model.h`).
 
 ## Flow and the achievable humidity
 
@@ -254,7 +202,7 @@ is very different, the estimate can be changed in the source.
    ./read-humid-start.sh -w 10 -c 0.27 -o climate-log.csv
    ```
 
-   `-c` must match Start Coupling in the device menu, and `-m` the Min Tube the
+   `-c` is the coupling (0.27 unless you changed it in the source), and `-m` the Min Tube the
    firmware was patched with. Besides the variables, each reading prints the
    Humid Start phase, the device's own calibration, the estimated absolute
    humidity at the mask end, the RH at the tube (not limited to 100 % here), the

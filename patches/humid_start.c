@@ -97,22 +97,11 @@ extern int millisecond_timer_expired(void *timer, unsigned ms);
 extern float climate_tube_setpoint_get(struct obj *inputs);
 extern float climate_reference_temperature_get(struct obj *sensors);
 extern void *const climate_inputs_vtable[];
-extern const unsigned short humid_start_coupling_var_id;
 extern const unsigned short humid_start_min_tube_c;
 extern int variable_get_by_id(int var_id);
 
 static float call_f(struct obj *o, int slot) { return ((getf_t)o->vptr[slot])(o); }
 static int call_i(struct obj *o, int slot) { return ((geti_t)o->vptr[slot])(o); }
-
-/* Plate bound coupling: the Start Coupling setting when the patch installed
- * the row, else the constant in humidity_model.h.
- */
-static float coupling(void)
-{
-    if (humid_start_coupling_var_id == 0xffffu)
-        return HUMIDITY_PLATE_COUPLING;
-    return coupling_from_raw(variable_get_by_id(humid_start_coupling_var_id));
-}
 
 /* Starts a warm-up check. A changed setpoint keeps capped, so a tube that was
  * already held back still gets the hand-off if the new check ends at once.
@@ -209,7 +198,7 @@ float start(struct obj *inputs)
                                    call_f(sensors, SENSOR_AMBIENT_RH),
                                    variable_get_by_id(VAR_ID_PPA) * 0.01f,
                                    variable_get_by_id(VAR_ID_AFL) * 0.01f,
-                                   coupling());
+                                   HUMIDITY_PLATE_COUPLING);
     /* Without a usable estimate (a sensor reading NaN) the tube behaves as stock
      * instead of waiting at the floor.
      */

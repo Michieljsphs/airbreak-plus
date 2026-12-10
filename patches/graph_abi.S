@@ -60,11 +60,3 @@ graph_width_var_id:
 .type graph_min_tube_c, %object
 graph_min_tube_c:
 	.short 16
-
-/* Humid Start's Start Coupling setting; 0xffff when the row is not installed
- * (the chart then uses HUMIDITY_PLATE_COUPLING).
- */
-.global graph_coupling_var_id
-.type graph_coupling_var_id, %object
-graph_coupling_var_id:
-	.short 0xffff
