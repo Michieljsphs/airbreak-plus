@@ -141,21 +141,26 @@ optional patch with no menu setting. See [Humid Start](humid_start.md).
 
 The stock **Warm-up** (run from standby) heats the humidifier water before
 therapy. It heats at full power until the heater plate reaches 40 °C and then
-keeps it there, so the water stays fairly cool. This optional patch (SX567
-only) lets you choose a hotter plate, so the water is warmer when therapy
-starts and the air reaches the target humidity sooner. It also makes Warm-up
-last 60 minutes instead of 30.
+keeps it there, with the heated tube off. This optional patch (SX567 only)
+changes three things:
+
+- You can choose a hotter plate, so the water is warmer when therapy starts.
+- The heated tube warms up to its Tube Temp setting during Warm-up, so moist
+  air from the warm water does not condense in a cold tube. With Tube Temp
+  Off, or without a heated tube, the tube stays off as before.
+- Warm-up lasts 60 minutes instead of 30.
+
+While the tube heats up, it gets priority over the humidifier, so the water
+warms a little slower for the first few minutes.
 
 With custom settings, **Warm-up Temp (°C)** appears in clinical **Comfort**:
-40-65 °C, in steps of 5. 40 °C is the stock behaviour. The setting is saved
-across restarts. It uses a spare setting slot that other optional features
-may need; if none is free, there is no menu row and the temperature chosen
-when building applies.
+40-65 °C, in steps of 5. 40 °C is the stock plate temperature. The setting is
+saved across restarts. It uses a spare setting slot that other optional
+features may need; if none is free, there is no menu row and the temperature
+chosen when building applies.
 
-A hotter plate puts more moisture into the still air of the water tub, so
-expect more condensation in the tube right after therapy starts, especially
-in a cold room. Start with 50 °C. The tube is not heated during Warm-up.
-Warm-up still stops when therapy starts or when you stop it.
+A hotter plate puts more moisture into the air of the water tub. Start with
+50 °C. Warm-up still stops when therapy starts or when you stop it.
 
 ## Header Clock
 

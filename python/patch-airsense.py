@@ -2714,18 +2714,22 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         '38b5 0446 d021 a068 0268 5269 9047 6068 6569 0168 c968 8847'
         '2968 f0ee400a 4969 9fed050a 2846 8847 a068 bde83440 0168'
         'dfed020a c969 0847 00002042 00000000')
-    WARMUP_SETPOINT_VLDR = 0x20   # vldr s0, [pc, #0x14] -> the 40.0 literal
     WARMUP_TIMERS = 0x40          # u32 ms: warming, hold, rest
     WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
     # Warming plus hold = 60 minutes (stock 20 + 10).
     WARMUP_WARMING_MS = 50 * 60000
 
     def _find_warmup_tick(self):
-        """Return the file offset of the stock Warm-up tick, or None."""
+        """Return the file offset of the stock Warm-up tick, or None.
+
+        The first instruction may already be the branch to the payload.
+        """
         fw = bytes(self.asf.fw)
-        found = fw.find(self.WARMUP_TICK)
-        if found < 0 or fw.find(self.WARMUP_TICK, found + 1) >= 0:
+        body = self.WARMUP_TICK[4:]
+        found = fw.find(body)
+        if found < 4 or fw.find(body, found + 1) >= 0:
             return None
+        found -= 4
         timers = struct.unpack_from('<3I', fw, found + self.WARMUP_TIMERS)
         if timers[1:] != self.WARMUP_STOCK_TIMERS[1:] or \
                 timers[0] not in (self.WARMUP_STOCK_TIMERS[0], self.WARMUP_WARMING_MS):
@@ -2733,7 +2737,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return found
 
     def patch_warmup_temp(self):
-        """Let the standby Warm-up heat the plate to a chosen temperature, for 60 minutes."""
+        """Warm-up: chosen plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payloads() or 'warmup_temp' not in self._load_payload_layout()[1]:
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
@@ -2743,16 +2747,18 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         data, _, elf_path = self._load_versioned_payload('warmup_temp')
         start = self._elf_symbol_addr(elf_path, 'start') & ~1
         flash, _ = self._inject_payload('warmup_temp', data)
-        site = tick + self.WARMUP_SETPOINT_VLDR
-        self._replace_bytes_checked(site, bytes.fromhex('9fed050a'),
-                                    self._encode_thumb_bl(site, start), 'Warm-up setpoint')
+        # Tail-branch: the payload returns straight to the tick's caller.
+        branch = bytearray(self._encode_thumb_bl(tick, start))
+        branch[3] &= ~0x40  # BL -> B.W, same displacement.
+        self._replace_bytes_checked(tick, self.WARMUP_TICK[:4], bytes(branch),
+                                    'Warm-up tick', accept_existing=True)
         addr = self._write_payload_u16('warmup_temp', 'warmup_temp_fallback_c', self.warmup_temp)
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
         return PatchOutcome.ok(
             None, self._payload_detail('warmup_temp', len(data), flash),
-            self._hook_detail('Warm-up setpoint', self.asf.FLASH_BASE + site, start),
+            self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             'Warm-up Temp default: %d C at 0x%08X' % (self.warmup_temp, addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
                 self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))

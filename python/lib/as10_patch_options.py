@@ -114,8 +114,8 @@ PLATFORM = Platform('air10', categories=(
                             Value(tube_temperature, 'DEGC'), 16),
               )),
         Patch('patch-warmup-temp',
-              'Warm-up: choose the humidifier plate temperature and warm for 60 minutes; '
-              'custom-settings adds menu control',
+              'Warm-up: choose the humidifier plate temperature, heat the tube, and warm '
+              'for 60 minutes; custom-settings adds menu control',
               False, 'patch_warmup_temp', category='Quality of life', parameters=(
                   Parameter('warmup-temp',
                             'Warm-up plate temperature, degC: 40 (stock) to 65 in steps of 5. '

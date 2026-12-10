@@ -1,26 +1,6 @@
 .syntax unified
 .thumb
 
-/* Replaces the 4-byte `vldr s0, =40.0` in the stock Warm-up tick with a BL.
- * At that point r1 holds the PI controller method about to be called and s1
- * the measured plate temperature; both are caller-saved, so keep them here.
- * Returns the plate setpoint in s0.
- */
-.section .text.warmup_temp_entry, "ax", %progbits
-.align 1
-.global start
-.type start, %function
-.thumb_func
-start:
-    push {r1, lr}
-    vpush {s1}
-    sub sp, #4
-    bl warmup_temp_get
-    add sp, #4
-    vpop {s1}
-    pop {r1, pc}
-.size start, . - start
-
 .section .rodata.warmup_temp_abi, "a", %progbits
 .align 1
 

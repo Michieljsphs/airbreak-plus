@@ -1,31 +1,95 @@
-/* Plate temperature for the stock standby Warm-up.
+/* Stock standby Warm-up with a chosen plate temperature and a heated tube.
  *
- * Stock Warm-up heats the humidifier plate toward a fixed 40 degC, at full
- * power until the plate is near it, then holds it there with the tube heater
- * off. The patcher replaces that fixed setpoint with a call to start
- * (warmup_temp_abi.S), which returns the value chosen here, so a hotter
- * setting leaves the water warmer when therapy starts.
+ * Stock Warm-up heats the humidifier plate toward a fixed 40 degC (full power
+ * until the plate is near it, then holding it) and keeps the tube heater off.
+ * The patcher points the stock Warm-up tick at start(), which does the same
+ * plate step with the Warm-up Temp setting as the setpoint, and also heats the
+ * tube to its Tube Temp setpoint, so moist air from the warm water does not
+ * condense in a cold tube before therapy starts.
+ *
+ * The tube runs under the same conditions and with the same controller as in
+ * therapy, except that therapy also waits for at least 8 L/min of flow. The
+ * setpoint comes from the stock getter directly, not through the inputs
+ * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
-extern int variable_get_by_id(int var_id);
-extern const unsigned short warmup_temp_var_id;
-extern const unsigned short warmup_temp_fallback_c;
+typedef unsigned char u8;
+
+struct obj {
+    void *const *vptr;
+};
+
+/* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
+struct warmup {
+    u8 state, mode, pad[2];
+    struct obj *sensors;
+    struct obj *heater;
+    struct obj *inputs;
+    struct obj *unused;
+    struct obj *plate_pi;
+    struct obj *tube_pi;
+};
 
 enum {
+    HEATER_MODE = 0x14 / 4,
+    HEATER_DUTY = 0x1c / 4,
+    SENSOR_PLATE = 0x0c / 4,
+    SENSOR_TUBE = 0x18 / 4,
+    INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
+    INPUT_TUBE_HEAT_ALLOWED = 0x30 / 4,
+    PI_RESET = 0x0c / 4,
+    PI_STEP = 0x14 / 4,
+    /* The heater mode stock Warm-up selects every tick. */
+    WARMUP_HEATER_MODE = 0xd0,
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
 };
 
-/* Called once per second while Warm-up runs; returns degC. */
-float warmup_temp_get(void)
+typedef float (*getf_t)(struct obj *);
+typedef int (*geti_t)(struct obj *);
+typedef void (*setmode_t)(struct obj *, int);
+typedef float (*pi_step_t)(struct obj *, float setpoint, float measured);
+typedef void (*reset_t)(struct obj *);
+typedef void (*duty_t)(struct obj *, float plate, float tube);
+
+extern int variable_get_by_id(int var_id);
+extern float climate_tube_setpoint_get(struct obj *inputs);
+extern const unsigned short warmup_temp_var_id;
+extern const unsigned short warmup_temp_fallback_c;
+
+#define METHOD(o, slot, type) ((type)(o)->vptr[slot])
+
+/* Warm-up Temp in degC: the menu value, or the patched default without a menu
+ * row or when the reclaimed slot still holds another feature's value.
+ */
+static float warmup_temp_get(void)
 {
     int degc = warmup_temp_fallback_c;
     if (warmup_temp_var_id != 0xffffu) {
         int value = variable_get_by_id(warmup_temp_var_id);
-        /* A reclaimed slot can still hold another feature's value after a
-         * flash; outside the menu range the patched default applies.
-         */
         if (value >= WARMUP_TEMP_MIN && value <= WARMUP_TEMP_MAX)
             degc = value;
     }
     return (float)degc;
+}
+
+/* Replaces the stock Warm-up tick, which runs once per second while warming
+ * and holding.
+ */
+void start(struct warmup *w)
+{
+    struct obj *sensors = w->sensors;
+    struct obj *inputs = w->inputs;
+    METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, WARMUP_HEATER_MODE);
+    float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
+        w->plate_pi, warmup_temp_get(), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
+    float tube = 0.0f;
+    if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs) &&
+            METHOD(inputs, INPUT_TUBE_HEAT_ALLOWED, geti_t)(inputs)) {
+        float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
+        tube = METHOD(w->tube_pi, PI_STEP, pi_step_t)(
+            w->tube_pi, climate_tube_setpoint_get(inputs), measured);
+    } else {
+        METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
+    }
+    METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, plate, tube);
 }
