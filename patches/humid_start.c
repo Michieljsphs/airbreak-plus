@@ -42,6 +42,9 @@ enum {
     IDLE_MS = 60000,
     MAX_MINUTES = 60,
     HANDOFF_MS = 300000,
+    /* A session that starts with the plate at or above this, degC, skips the
+     * warm-up cap: the water is already heated (Warm-up, or a quick restart). */
+    WARM_PLATE_C = 50,
     STATE_MAGIC = 0x50555754,
 };
 
@@ -171,8 +174,14 @@ float start(struct obj *inputs)
     float target_rh = call_f(inputs, INPUT_TARGET_RH);
     int tube = variable_get_by_id(VAR_ID_HTT);
     int session = fresh || millisecond_timer_expired(s->seen, IDLE_MS);
-    if (session || set + target_rh != s->setpoints)
+    if (session || set + target_rh != s->setpoints) {
         restart(s, session);
+        /* Water already heated (Warm-up, or a quick restart): the plate-based
+         * estimate assumes cold water and would hold a cold tube in moist air.
+         */
+        if (session && plate >= WARM_PLATE_C)
+            finish(s);
+    }
     s->setpoints = set + target_rh;
     millisecond_timer_init(s->seen, 0);
     /* After a capped warm-up the reference stays at HTS until the tube has
