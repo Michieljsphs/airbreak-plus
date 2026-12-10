@@ -1815,36 +1815,64 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     # belongs to an optional feature (Fall Time, AutoEPAP, the climate chart's
     # Graph Width, Custom VAuto FL Boost); the first one no feature claimed is used.
     WARMUP_TEMP_G4_CANDIDATES = ('RCW', 'RDF', 'RDM', 'RDT', 'RTI')
+    # The same for the Warm-up Tube switch: Square Wave, AutoEPAP, ASV backup
+    # rate, ST iBR.
+    WARMUP_TUBE_G8_CANDIDATES = ('RPF', 'RSA', 'RPW', 'RXW')
 
     def custom_patch_settings_warmup_temp(self):
-        """Expose the Warm-up plate temperature in a free reclaimed g[4] slot.
+        """Expose the Warm-up plate temperature and tube switch in free reclaimed slots.
 
-        Without a free slot the --warmup-temp value applies and there is no
-        menu row.
+        Without a free slot the --warmup-temp value applies, or the tube is
+        heated, and there is no menu row.
         """
-        var = None
-        for name in self.WARMUP_TEMP_G4_CANDIDATES:
-            vid = self.asf.resolve_var_id(name)
-            if vid in self.custom_g4_reclaimed and vid not in self.custom_g4_claims:
-                var = self.custom_claim_g4_var(name, 'warmup_temp')
-                break
-        if var is None:
+        temp = self._custom_claim_first_free(
+            self.WARMUP_TEMP_G4_CANDIDATES, self.custom_g4_reclaimed,
+            self.custom_g4_claims, self.custom_claim_g4_var)
+        if temp is None:
             self._custom_detail('Warm-up Temp: no free reclaimed g[4] slot, no menu row; '
                                 'using %d C' % self.warmup_temp)
+        else:
+            label = self.redefine_fw_string(-1, {0: 'Warm-up Temp (°C)'}, 'warmup_temp_label')
+            dep = self.asf.find_var_table_index(4, 'RGT')
+            self.redefine_g4_var(temp, 0x0007, 0, dep, label, self.warmup_temp,
+                                 65, 40, 0, 1, 5, self.asf.str_id_empty)
+            if temp in ('RDT', 'RTI'):
+                # Not stock members of the storage group.
+                self.custom_storage_add(temp)
+            self.custom_menu_add('comfort', temp, self.CUSTOM_MENU_MODE_BITS)
+            vid = self.asf.resolve_var_id(temp)
+            addr = self._write_payload_u16('warmup_temp', 'warmup_temp_var_id', vid)
+            self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                                (temp, vid, label, addr))
+
+        tube = self._custom_claim_first_free(
+            self.WARMUP_TUBE_G8_CANDIDATES, self.custom_g8_reclaimed,
+            self.custom_g8_claims, self.custom_claim_g8_var)
+        if tube is None:
+            self._custom_detail('Warm-up Tube: no free reclaimed g[8] slot, no menu row; '
+                                'tube heated')
             return
-        label = self.redefine_fw_string(-1, {0: 'Warm-up Temp (°C)'}, 'warmup_temp_label')
+        label = self.redefine_fw_string(-1, {0: 'Warm-up Tube'}, 'warmup_tube_label')
         dep = self.asf.find_var_table_index(4, 'RGT')
-        units = self.asf.str_id_empty
-        self.redefine_g4_var(var, 0x0007, 0, dep, label, self.warmup_temp,
-                             65, 40, 0, 1, 5, units)
-        if var in ('RDT', 'RTI'):
-            # Not stock members of the storage group.
-            self.custom_storage_add(var)
-        self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS)
-        vid = self.asf.resolve_var_id(var)
-        addr = self._write_payload_u16('warmup_temp', 'warmup_temp_var_id', vid)
-        self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
-                            (var, vid, label, addr))
+        self.redefine_g8_var(tube, 0x0007, 0, dep, label, 1,
+                             2, 0, 0x00000003, self.asf.str_id_off_on_base, 0)
+        if tube == 'RSA':
+            # Not a stock member of the storage group.
+            self.custom_storage_add(tube)
+        self.custom_menu_add('comfort', tube, self.CUSTOM_MENU_MODE_BITS,
+                             after=custom(temp) if temp else None)
+        vid = self.asf.resolve_var_id(tube)
+        addr = self._write_payload_u16('warmup_temp', 'warmup_tube_var_id', vid)
+        self._custom_detail('Warm-up Tube: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (tube, vid, label, addr))
+
+    def _custom_claim_first_free(self, candidates, reclaimed, claims, claim):
+        """Claim the first reclaimed, still unclaimed name of candidates, or return None."""
+        for name in candidates:
+            vid = self.asf.resolve_var_id(name)
+            if vid in reclaimed and vid not in claims:
+                return claim(name, 'warmup_temp')
+        return None
 
     def custom_patch_settings_collect_features(self):
         """Return active custom-settings feature functions."""

@@ -19,3 +19,10 @@ warmup_temp_var_id:
 warmup_temp_fallback_c:
     .short 40
 .size warmup_temp_fallback_c, . - warmup_temp_fallback_c
+
+/* Variable ID of the Warm-up Tube switch, 0xffff for always on. */
+.global warmup_tube_var_id
+.type warmup_tube_var_id, %object
+warmup_tube_var_id:
+    .short 0xffff
+.size warmup_tube_var_id, . - warmup_tube_var_id

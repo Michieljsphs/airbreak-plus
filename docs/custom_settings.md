@@ -44,6 +44,7 @@ Settings are assigned when their corresponding patch or payload is active.
 | [Backlight adaptation](guide/features/backlight.md) | Buttons / High | LBH | g[4] | CSG |
 | [Target humidity](guide/features/general.md#target-humidity) | Target RH (%) | RCH | g[4] | CSG |
 | [Warm-up temperature](guide/features/general.md#warm-up-temperature) | Warm-up Temp (°C) | first free of RCW, RDF, RDM, RDT, RTI | g[4] | CSG |
+| [Warm-up temperature](guide/features/general.md#warm-up-temperature) | Warm-up Tube | first free of RPF, RSA, RPW, RXW | g[8] | CSG |
 
 
 ## Application sequence
