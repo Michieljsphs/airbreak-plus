@@ -8,10 +8,12 @@
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
  *
- * The tube uses the same controller as in therapy and needs a detected,
- * enabled tube. Therapy also needs the mask status clear (it reads 1 in
+ * The tube needs a detected, enabled tube heater, as in therapy.
+ * Therapy also needs the mask status clear (it reads 1 in
  * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
- * skips both. With almost no airflow, the tube is held to half power. The
+ * skips both. With almost no airflow the tube needs little power: it gets a
+ * proportional duty (no integral, so no overshoot), only the heater budget
+ * the plate leaves over, and at most half power. The
  * setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
@@ -23,13 +25,21 @@ struct obj {
     void *const *vptr;
 };
 
+/* The heater output. Stock 0x080D2F1A splits budget_percent (default 100,
+ * set from the humidifier power limit) between plate and tube. */
+struct heater {
+    void *const *vptr;
+    int unknown[2];
+    int budget_percent;
+};
+
 /* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
 struct warmup {
     /* mode: 1 standby, 2 therapy. timer_fired is a padding byte stock never
      * touches (its constructor and methods use only state and mode). */
     u8 state, mode, timer_fired, pad;
     struct obj *sensors;
-    struct obj *heater;
+    struct heater *heater;
     struct obj *inputs;
     struct obj *unused;
     struct obj *plate_pi;
@@ -58,10 +68,10 @@ enum {
 
 typedef float (*getf_t)(struct obj *);
 typedef int (*geti_t)(struct obj *);
-typedef void (*setmode_t)(struct obj *, int);
+typedef void (*setmode_t)(void *, int);
 typedef float (*pi_step_t)(struct obj *, float setpoint, float measured);
 typedef void (*reset_t)(struct obj *);
-typedef void (*duty_t)(struct obj *, float plate, float tube);
+typedef void (*duty_t)(void *, float plate, float tube);
 
 extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int value);
@@ -74,6 +84,8 @@ extern void (*const warmup_update_original)(void *controller);
 
 /* Tube duty limit in Warm-up (0..1): without airflow nothing cools the tube. */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
+/* Tube duty per degC below its setpoint in Warm-up. */
+#define WARMUP_TUBE_GAIN 0.25f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -106,13 +118,23 @@ void start(struct warmup *w)
     int tube_on = warmup_tube_var_id == 0xffffu || variable_get_by_id(warmup_tube_var_id);
     if (tube_on && METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
-        tube = METHOD(w->tube_pi, PI_STEP, pi_step_t)(
-            w->tube_pi, climate_tube_setpoint_get(inputs), measured);
+        /* Proportional only: the stock PI winds up behind the caps below
+         * and then overshoots the setpoint. */
+        tube = (climate_tube_setpoint_get(inputs) - measured) * WARMUP_TUBE_GAIN;
+        /* The plate first: the tube only gets what the shared heater
+         * budget leaves over, at most half power. */
+        float spare = w->heater->budget_percent * 0.01f - plate;
+        if (tube > spare)
+            tube = spare;
         if (tube > WARMUP_TUBE_MAX_DUTY)
             tube = WARMUP_TUBE_MAX_DUTY;
-    } else {
-        METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
+        /* Also catches NaN from a failed tube sensor: the stock duty
+         * function would turn NaN into full power. */
+        if (!(tube >= 0.0f))
+            tube = 0.0f;
     }
+    /* Therapy's tube controller starts fresh after Warm-up. */
+    METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, plate, tube);
 }
 
