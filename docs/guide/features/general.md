@@ -177,6 +177,21 @@ chosen when building applies, and the tube is heated.
 A hotter plate puts more moisture into the air of the water tub. Start with
 50 °C. Warm-up still stops when therapy starts or when you stop it.
 
+### Warm-up Timer
+
+**Warm-up Timer** in clinical **Comfort** starts Warm-up by itself every day
+at the chosen time, in steps of 15 minutes. Off sits in the middle of the
+range, so from Off you can turn back to 23:45, 23:30 ... 12:00, or forward to
+00:00, 00:15 ... 11:45. The time is the device clock.
+
+The timer starts Warm-up only in standby, only with the humidifier in place,
+and not when Warm-up is already running. If therapy is running at that
+moment, it skips that day. The device cannot tell whether there is water in
+the tub, so fill it before the timer goes off. With a 60-minute Warm-up, set
+the timer about an hour before you go to bed.
+
+The timer also needs a spare setting slot; without one there is no timer.
+
 ## Header Clock
 
 Enable **Clock** in clinical **Options** to replace the Home and active

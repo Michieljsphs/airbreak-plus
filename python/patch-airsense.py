@@ -159,6 +159,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     CUSTOM_MENU_MODE_BITS = 0x00000fff
     CUSTOM_MENU_MODE_KEEP_VISIBILITY = 0x80000000
     CUSTOM_MENU_MODE_OFF_BELOW_ZERO = 0x40000000
+    CUSTOM_MENU_MODE_QUARTER_CLOCK = 0x20000000
     CUSTOM_MENU_PAGE_CONTAINER_BASE = 0x80
     CUSTOM_MENU_SECTIONS = {
         'therapy': 0,
@@ -646,11 +647,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def custom_menu_add(self, container_name, var, mode_mask=None, flags=0, *,
                         view=False, packed_time=False, off_below_zero=False,
-                        before=None, after=None):
+                        quarter_clock=False, before=None, after=None):
         """Register one variable in a clinical section or custom page.
 
         off_below_zero: numeric rows show stored 0 as Off and stored n > 0 as
         (n - 10) / 50, so the editor steps Off, 0.0, 0.2, ...
+        quarter_clock: a numeric row of 0..96 shows 12:00 ... 23:45 below 48,
+        Off at 48 and 00:00 ... 11:45 above it, in quarter hours.
         """
         container = self._custom_menu_container_id(container_name)
 
@@ -677,6 +680,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             if table_num != 4 or packed_time:
                 raise ValueError('custom menu Off-below-zero format requires a plain numeric variable')
             mode_mask |= self.CUSTOM_MENU_MODE_OFF_BELOW_ZERO
+        if quarter_clock:
+            if table_num != 4:
+                raise ValueError('custom menu quarter clock requires a numeric variable')
+            mode_mask |= self.CUSTOM_MENU_MODE_QUARTER_CLOCK
         if view:
             flags |= MenuBuilder.VIEW
             mode_mask |= self.CUSTOM_MENU_MODE_KEEP_VISIBILITY
@@ -2057,6 +2064,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                                 (temp, vid, label, addr))
 
+        self._custom_patch_settings_warmup_timer(after=temp)
+
         tube = self._custom_claim_first_free(
             self.WARMUP_TUBE_G8_CANDIDATES, self.custom_g8_reclaimed,
             self.custom_g8_claims, self.custom_claim_g8_var)
@@ -2077,6 +2086,32 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('warmup_temp', 'warmup_tube_var_id', vid)
         self._custom_detail('Warm-up Tube: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (tube, vid, label, addr))
+
+    # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
+    WARMUP_TIMER_G4_CANDIDATES = ('RDM', 'RCW', 'RDF', 'RDT', 'RTI')
+    WARMUP_TIMER_OFF = 48
+
+    def _custom_patch_settings_warmup_timer(self, after=None):
+        """Expose the daily Warm-up start time; without a free slot there is no timer."""
+        var = self._custom_claim_first_free(
+            self.WARMUP_TIMER_G4_CANDIDATES, self.custom_g4_reclaimed,
+            self.custom_g4_claims, self.custom_claim_g4_var)
+        if var is None:
+            self._custom_detail('Warm-up Timer: no free reclaimed g[4] slot, no timer')
+            return
+        label = self.redefine_fw_string(-1, {0: 'Warm-up Timer'}, 'warmup_timer_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, self.WARMUP_TIMER_OFF,
+                             2 * self.WARMUP_TIMER_OFF, 0, 0, 1, 1, self.asf.str_id_empty)
+        if var in ('RDT', 'RTI'):
+            # Not stock members of the storage group.
+            self.custom_storage_add(var)
+        self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS, quarter_clock=True,
+                             after=custom(after) if after else None)
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16('warmup_temp', 'warmup_timer_var_id', vid)
+        self._custom_detail('Warm-up Timer: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
 
     def _custom_claim_first_free(self, candidates, reclaimed, claims, claim):
         """Claim the first reclaimed, still unclaimed name of candidates, or return None."""
@@ -3032,6 +3067,34 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     # Warming plus hold = 60 minutes (stock 20 + 10).
     WARMUP_WARMING_MS = 50 * 60000
 
+    # Humidifier state machine update (SX567-0401 0x080DAE10), reached from the
+    # climate controller vtable through `adds r0, #0xc8; b.w update`.
+    WARMUP_UPDATE = bytes.fromhex('10b5 0446 e068 0168 896b 8847 0146 a068 0268 d268 9047')
+
+    def _find_climate_update_slot(self):
+        """Return (vtable slot offset, stock thunk address) of the climate update, or None."""
+        fw = bytes(self.asf.fw)
+        update = fw.find(self.WARMUP_UPDATE)
+        if update < 0 or fw.find(self.WARMUP_UPDATE, update + 1) >= 0:
+            return None
+        thunks = []
+        for off in range(0, len(fw) - 6, 2):
+            if fw[off:off + 2] == b'\xc8\x30' and \
+                    fw[off + 2:off + 6] == self._encode_b_w(off + 2, self.asf.FLASH_BASE + update):
+                thunks.append(off)
+        if len(thunks) != 1:
+            return None
+        target = struct.pack('<I', (self.asf.FLASH_BASE + thunks[0]) | 1)
+        slots = [off for off in range(0, len(fw) - 4, 4) if fw[off:off + 4] == target]
+        if len(slots) != 1:
+            return None
+        return slots[0], self.asf.FLASH_BASE + thunks[0]
+
+    def _encode_b_w(self, src_off, dst_addr):
+        branch = bytearray(self._encode_thumb_bl(src_off, dst_addr))
+        branch[3] &= ~0x40  # BL -> B.W, same displacement.
+        return bytes(branch)
+
     def _find_warmup_tick(self):
         """Return the file offset of the stock Warm-up tick, or None.
 
@@ -3060,11 +3123,20 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         data, _, elf_path = self._load_versioned_payload('warmup_temp')
         start = self._elf_symbol_addr(elf_path, 'start') & ~1
         flash, _ = self._inject_payload('warmup_temp', data)
+        update = self._find_climate_update_slot()
+        if update is None:
+            return PatchOutcome.skip("climate update not found in %s" % self.asf.cdx_ver)
+        update_slot, update_stock = update
         # Tail-branch: the payload returns straight to the tick's caller.
-        branch = bytearray(self._encode_thumb_bl(tick, start))
-        branch[3] &= ~0x40  # BL -> B.W, same displacement.
-        self._replace_bytes_checked(tick, self.WARMUP_TICK[:4], bytes(branch),
+        self._replace_bytes_checked(tick, self.WARMUP_TICK[:4], self._encode_b_w(tick, start),
                                     'Warm-up tick', accept_existing=True)
+        # The timer runs in front of the climate update.
+        timer = self._elf_symbol_addr(elf_path, 'warmup_timer_update') | 1
+        original = self._elf_symbol_addr(elf_path, 'warmup_update_original')
+        self.asf.patch(struct.pack('<I', update_stock | 1), original - self.asf.FLASH_BASE,
+                       clobber=True)
+        self._replace_bytes_checked(update_slot, struct.pack('<I', update_stock | 1),
+                                    struct.pack('<I', timer), 'climate update')
         addr = self._write_payload_u16('warmup_temp', 'warmup_temp_fallback_c', self.warmup_temp)
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
@@ -3072,6 +3144,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return PatchOutcome.ok(
             None, self._payload_detail('warmup_temp', len(data), flash),
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
+            self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
             'Warm-up Temp default: %d C at 0x%08X' % (self.warmup_temp, addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
                 self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
