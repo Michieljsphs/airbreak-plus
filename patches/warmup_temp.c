@@ -54,10 +54,10 @@ enum {
     HEATER_DUTY = 0x1c / 4,
     SENSOR_PLATE = 0x0c / 4,
     SENSOR_TUBE = 0x18 / 4,
-    SENSOR_AMBIENT_T = 0x10 / 4,
-    SENSOR_AMBIENT_RH = 0x14 / 4,
     INPUT_HUMIDIFIER_ACTIVE = 0x20 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
+    SENSOR_AMBIENT_T = 0x10 / 4,
+    SENSOR_AMBIENT_RH = 0x14 / 4,
     INPUT_CLIMATE_MODE = 0x34 / 4,
     INPUT_TARGET_RH = 0x44 / 4,
     /* Climate Auto with Tube Temp set to a number. */
@@ -117,10 +117,14 @@ extern int (*const warmup_blink)(int once);
  * so a 30 degC tube at 100 % RH in a 22 degC, 50 % room gives 65 degC, the
  * plate Michiel's device settles at in therapy. */
 #define WARMUP_AUTO_PLATE_SCALE (1.0f / 0.306f)
+/* Room temperature Auto assumes for the plate's heat loss: the ambient
+ * sensor sits in the housing and reads warm once the device has run, and the
+ * plate target moves only about 0.5 degC per degC of room. */
+#define WARMUP_AUTO_ROOM_T 20.0f
 
 /* Auto plate target, degC: the plate temperature at which the chamber adds
  * the moisture the target RH needs at the tube reference temperature, from
- * the room's temperature and humidity (the plate bound of humidity_model.h,
+ * the room's moisture and an assumed room temperature (the plate bound of humidity_model.h,
  * scaled to therapy). The reference is the Tube Temp setting, or with Tube
  * Temp Auto the stock table value for the humidity level. Kept to 40-65 degC;
  * a failed sensor (NaN) gives 40.
@@ -130,13 +134,15 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
     struct obj *sensors = w->sensors, *inputs = w->inputs;
     float tube = METHOD(inputs, INPUT_CLIMATE_MODE, geti_t)(inputs) == CLIMATE_AUTO_TUBE_NUMBER ?
                  climate_tube_setpoint_get(inputs) : climate_reference_temperature_get(sensors);
-    float room = METHOD(sensors, SENSOR_AMBIENT_T, getf_t)(sensors);
-    float room_dry = 1.0f - METHOD(sensors, SENSOR_AMBIENT_RH, getf_t)(sensors);
+    /* The room's moisture, RH x saturation at the sensor's own temperature,
+     * stays right while the housing warms the sensor. */
+    float room_ah = METHOD(sensors, SENSOR_AMBIENT_RH, getf_t)(sensors) *
+                    ah_sat(METHOD(sensors, SENSOR_AMBIENT_T, getf_t)(sensors));
     /* The room's saturation humidity plus what the air still needs. */
     float ah = METHOD(inputs, INPUT_TARGET_RH, getf_t)(inputs) * ah_sat(tube) +
-               room_dry * ah_sat(room);
-    float dew = humidity_model_temperature(ah, 1.0f, room, 100.0f);
-    float plate = room + (dew - room) * WARMUP_AUTO_PLATE_SCALE;
+               ah_sat(WARMUP_AUTO_ROOM_T) - room_ah;
+    float dew = humidity_model_temperature(ah, 1.0f, WARMUP_AUTO_ROOM_T, 100.0f);
+    float plate = WARMUP_AUTO_ROOM_T + (dew - WARMUP_AUTO_ROOM_T) * WARMUP_AUTO_PLATE_SCALE;
     if (!(plate >= WARMUP_TEMP_MIN))
         plate = WARMUP_TEMP_MIN;
     if (plate > WARMUP_TEMP_MAX)
