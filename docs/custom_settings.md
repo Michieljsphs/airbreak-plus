@@ -49,6 +49,7 @@ Settings are assigned when their corresponding patch or payload is active.
 | [Warm-up temperature](guide/features/general.md#warm-up-temperature) | Warm-up Temp (°C) | first free of RCW, RDF, RDM, RDT, RTI | g[4] | CSG |
 | [Warm-up temperature](guide/features/general.md#warm-up-temperature) | Warm-up Tube | first free of RPF, RSA, RPW, RXW | g[8] | CSG |
 | [Warm-up temperature](guide/features/general.md#warm-up-timer) | Warm-up Timer | first free of RDM, RCW, RDF, RDT, RTI | g[4] | CSG |
+| [Warm-up temperature](guide/features/general.md#warm-up-timer) | (no row) time kept by the Home hold | first free of RPW, RSA, RXW, RPF | g[8] | CSG |
 
 
 ### Dynamic slot choice

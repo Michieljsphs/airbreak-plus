@@ -1,5 +1,6 @@
 /* Replace Home and on-therapy page titles with the device time, or with a
- * climate readout on Home and the therapy pages.
+ * climate readout on Home and the therapy pages. With the Warm-up Timer on,
+ * Home also shows a small alarm clock after its title.
  */
 #include "s10_vars.h"
 
@@ -19,6 +20,7 @@ typedef unsigned int u32;
 #else
 #define THERAPY_PAGE_FIRST 8
 #define HEADER_CLIMATE 1
+#define TIMER_ICON 1
 #endif
 
 struct root_screen {
@@ -28,7 +30,8 @@ struct root_screen {
     short title;
     /* Stock leaves the two alignment bytes after title unused. */
     u16 clock_time : 12;
-    u16 clock_update_count : 4;
+    u16 clock_update_count : 3;
+    u16 timer_icon : 1;
 };
 
 extern const u16 header_clock_var_id;
@@ -45,27 +48,70 @@ extern int gui_get_string_width(const char *text);
 extern void WM_InvalidateRect(u32 window, const short *rect);
 extern int snprintf(char *buffer, unsigned size, const char *format, ...);
 
+#ifdef TIMER_ICON
+/* The Warm-up Timer row, 0xffff without one: 48 is Off, 0..96 the times. */
+extern const u16 header_warmup_timer_var_id;
+extern unsigned char *gui_context;
+extern void LCD_FillRect(int x0, int y0, int x1, int y1);
+
+#define TIMER_OFF 48u
+#define ICON_SIZE 13
+#define ICON_GAP 4
+/* Top of the icon in the 33-pixel header: level with the title's capitals. */
+#define ICON_TOP 9
+/* Room for title, gap and icon: the title starts at x=10 and the stock
+ * humidifier icon at about x=192. A wider title shows no icon rather than
+ * touching it. */
+#define ICON_ROOM 181
+
+/* 13x13 alarm clock, bit 12 is the left column. */
+static const u16 timer_icon_rows[ICON_SIZE] = {
+    0x0c06, 0x1df7, 0x1a0b, 0x0444, 0x0842, 0x0842, 0x0872,
+    0x0802, 0x0802, 0x0404, 0x060c, 0x01f0, 0x0404,
+};
+
+static int timer_icon_shown(const struct root_screen *root)
+{
+    if (header_warmup_timer_var_id == 0xffffu || root->title != 0 ||
+            variable_get_by_id(VAR_ID_ZML) != 0)
+        return 0;
+    unsigned timer = variable_get_by_id(header_warmup_timer_var_id);
+    return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
+}
+
+/* Drawn in the title's colour, right after the title text. */
+static void timer_icon_draw(int x)
+{
+    x += *(short *)(gui_context + 76);
+    int y = *(short *)(gui_context + 78) + ICON_TOP;
+    for (int row = 0; row < ICON_SIZE; ++row)
+        for (int col = 0; col < ICON_SIZE; ++col)
+            if (timer_icon_rows[row] & (0x1000u >> col))
+                LCD_FillRect(x + col, y + row, x + col, y + row);
+}
+#endif
+
 #ifdef HEADER_CLIMATE
 #include "humidity_model.h"
 
 /* Display temperature in tenths from a raw degC * 10 value, rounded to whole
  * degrees unless the decimal is shown.
  */
-static int display_temp(int raw, int fahrenheit)
+static int display_temp(int raw, int fahrenheit, int decimal)
 {
     if (fahrenheit)
         raw = (raw * 9 + (raw < 0 ? -2 : 2)) / 5 + 320;
-    if (!header_climate_decimal)
+    if (!decimal)
         raw = (raw + (raw < 0 ? -5 : 5)) / 10 * 10;
     return raw;
 }
 
-static void temp_text(char *buffer, int tenths)
+static void temp_text(char *buffer, int tenths, int decimal)
 {
     const char *sign = tenths < 0 ? "-" : "";
     if (tenths < 0)
         tenths = -tenths;
-    if (header_climate_decimal)
+    if (decimal)
         snprintf(buffer, TEMP_LEN, "%s%d.%d", sign, tenths / 10, tenths % 10);
     else
         snprintf(buffer, TEMP_LEN, "%s%d", sign, tenths / 10);
@@ -74,9 +120,10 @@ static void temp_text(char *buffer, int tenths)
 /* Tube and plate temperatures and the estimated RH at the tube temperature,
  * using the same chamber estimate as humid_start (humidity_model.h): the room
  * air plus the smaller of the plate and heater-power bounds on the moisture
- * the chamber adds.
+ * the chamber adds. plate_decimal is off while Home shows the timer icon, so
+ * the decimal readout still leaves it room.
  */
-static u16 current_climate(char *text)
+static u16 current_climate(char *text, int plate_decimal)
 {
     if (!variable_get_by_id(VAR_ID_HUM))
         return CLOCK_HIDDEN;
@@ -98,12 +145,12 @@ static u16 current_climate(char *text)
     if (rh < 0)
         rh = 0;
 
-    int tube = display_temp(tube_raw, fahrenheit);
-    int plate = display_temp(plate_raw, fahrenheit);
+    int tube = display_temp(tube_raw, fahrenheit, header_climate_decimal);
+    int plate = display_temp(plate_raw, fahrenheit, plate_decimal);
     if (text) {
         char tube_text[TEMP_LEN], plate_text[TEMP_LEN];
-        temp_text(tube_text, tube);
-        temp_text(plate_text, plate);
+        temp_text(tube_text, tube, header_climate_decimal);
+        temp_text(plate_text, plate, plate_decimal);
         snprintf(text, TITLE_LEN, "%s\xc2\xb0 %s\xc2\xb0 %d%%",
                  tube_present ? tube_text : "--", plate_text, rh);
     }
@@ -126,7 +173,7 @@ static u16 current_title(const struct root_screen *root, char *text)
     if ((home || therapy || header_climate_always) && header_climate_enabled &&
             (header_clock_var_id == 0xffffu ||
              variable_get_by_id(header_clock_var_id) == HEADER_CHOICE_CLIMATE)) {
-        u16 climate = current_climate(text);
+        u16 climate = current_climate(text, header_climate_decimal && !root->timer_icon);
         if (climate != CLOCK_HIDDEN)
             return climate;
     }
@@ -156,6 +203,14 @@ void start(const char *text, int x, int y)
     if (root->clock_time != CLOCK_HIDDEN)
         text = title;
     gui_disp_string_at_utf8(text, x, y);
+#ifdef TIMER_ICON
+    /* header_clock_update keeps timer_icon current. */
+    if (root->timer_icon) {
+        int width = gui_get_string_width(text);
+        if (width + ICON_GAP + ICON_SIZE <= ICON_ROOM)
+            timer_icon_draw(x + width + ICON_GAP);
+    }
+#endif
 }
 
 #ifdef HEADER_CLIMATE
@@ -186,17 +241,26 @@ struct root_screen *header_clock_init(struct root_screen *root)
     gui_root_screen_init(root);
     root->clock_time = CLOCK_HIDDEN;
     root->clock_update_count = 0;
+    root->timer_icon = 0;
     return root;
 }
 
 void header_clock_update(struct root_screen *root, int changed)
 {
     gui_root_screen_layout_right_widgets(root, changed);
-    if (++root->clock_update_count < 10)
+    /* Every 8th update: the 3-bit count wraps to 0. */
+    if (++root->clock_update_count)
         return;
-    root->clock_update_count = 0;
+#ifdef TIMER_ICON
+    int icon = timer_icon_shown(root);
+    int changed_icon = icon != root->timer_icon;
+    root->timer_icon = icon;
+#else
+    int changed_icon = 0;
+#endif
+    /* The climate value includes the plate decimal the icon turns off. */
     u16 value = current_title(root, 0);
-    if (value != root->clock_time) {
+    if (value != root->clock_time || changed_icon) {
         const short rect[4] = {0, 0, 239, 32};
         root->clock_time = value;
         WM_InvalidateRect(root->window, rect);

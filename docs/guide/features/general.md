@@ -195,6 +195,22 @@ the timer about an hour before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
 
+To switch the timer off and on without the menu, hold Home for two seconds and
+let go. Switching off remembers the time, and the next hold switches the timer
+back on at that time, also after the device has been unplugged. If there is no
+time to go back to, it uses 22:00. The Home and dial lights blink once when the
+timer goes on and twice when it goes off (this needs Keep Backlight, which is
+on by default). The menu row shows the change too.
+
+While the timer is on, the Home screen shows a small alarm clock after the
+title (this needs Header Clock). With the climate readout showing decimals,
+the plate temperature on Home is shown without its decimal while the alarm
+clock is there, so everything fits. The therapy screens keep the decimal.
+
+Holding Home for five seconds or longer is left to other features, such as the
+climate graph's restart. The Home hold needs one more spare setting slot to
+remember the time; without one there is no Home hold.
+
 ## Tube Drying
 
 When you stop therapy with the humidifier on, the blower keeps running for up

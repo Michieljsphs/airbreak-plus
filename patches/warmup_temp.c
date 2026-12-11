@@ -64,6 +64,11 @@ enum {
     MODE_STANDBY = 1,
     /* Warm-up Timer row: 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45. */
     TIMER_OFF = 48,
+    /* 22:00, used when a Home hold switches the timer on without a kept time. */
+    TIMER_DEFAULT = 40,
+    /* The kept time is saved with this added, so a value a reclaimed slot still
+     * holds from its stock use (0 or 1) is not taken for 12:00. */
+    TIMER_KEPT = 0x80,
     /* The humidifier state machine inside the climate controller. */
     CONTROLLER_WARMUP = 0xc8,
 };
@@ -83,6 +88,9 @@ extern const unsigned short warmup_temp_fallback_c;
 extern const unsigned short warmup_tube_var_id;
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
+extern const unsigned short warmup_last_var_id;
+extern const unsigned warmup_hold_max_ms;
+extern int (*const warmup_blink)(int once);
 
 /* Tube duty limit in Warm-up (0..1): without airflow nothing cools the tube. */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
@@ -169,4 +177,33 @@ void warmup_timer_update(void *controller)
         }
     }
     warmup_update_original(controller);
+}
+
+/* Registered with button_hooks for a Home hold, run on release in the GUI
+ * task. It switches the Warm-up Timer off and keeps its time in a hidden saved
+ * slot, or switches it back on at that time (22:00 without a valid one). The
+ * Home and dial lights blink once for on and twice for off (Keep Backlight).
+ * A longer hold that another feature acts on at its threshold
+ * (warmup_hold_max_ms, set by the patcher) is left alone. The patcher
+ * registers this only with both the timer row and the kept slot.
+ */
+int warmup_timer_hold(unsigned event, unsigned held_ms)
+{
+    (void)event;
+    if (held_ms >= warmup_hold_max_ms)
+        return 0;
+    unsigned timer = (unsigned)variable_get_by_id(warmup_timer_var_id);
+    int on = timer == TIMER_OFF;
+    if (on) {
+        timer = (unsigned)variable_get_by_id(warmup_last_var_id) - TIMER_KEPT;
+        if (timer > 2 * TIMER_OFF || timer == TIMER_OFF)
+            timer = TIMER_DEFAULT;
+    } else {
+        variable_set_by_id(warmup_last_var_id, timer + TIMER_KEPT);
+        timer = TIMER_OFF;
+    }
+    variable_set_by_id(warmup_timer_var_id, timer);
+    if (warmup_blink)
+        warmup_blink(on);
+    return 1;
 }
