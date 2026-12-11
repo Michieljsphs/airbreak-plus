@@ -160,7 +160,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     CUSTOM_MENU_MODE_KEEP_VISIBILITY = 0x80000000
     CUSTOM_MENU_MODE_OFF_BELOW_ZERO = 0x40000000
     CUSTOM_MENU_MODE_QUARTER_CLOCK = 0x20000000
-    CUSTOM_MENU_MODE_AUTO_35 = 0x10000000
     CUSTOM_MENU_PAGE_CONTAINER_BASE = 0x80
     CUSTOM_MENU_SECTIONS = {
         'therapy': 0,
@@ -185,14 +184,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, graph_width=60, humid_start_min_tube=16,
-                 vauto_start_ps=-1.0, palette_colors=None, warmup_temp=35):
+                 vauto_start_ps=-1.0, palette_colors=None):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.graph_width_minutes = graph_width  # --graph-width, climate chart width
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.vauto_start_ps = vauto_start_ps
         self.palette_colors = palette_colors or {}
-        self.warmup_temp = warmup_temp  # --warmup-temp, whole degC; 35 = Auto
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -646,14 +644,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def custom_menu_add(self, container_name, var, mode_mask=None, flags=0, *,
                         view=False, packed_time=False, off_below_zero=False,
-                        quarter_clock=False, auto_35=False, before=None, after=None):
+                        quarter_clock=False, before=None, after=None):
         """Register one variable in a clinical section or custom page.
 
         off_below_zero: numeric rows show stored 0 as Off and stored n > 0 as
         (n - 10) / 50, so the editor steps Off, 0.0, 0.2, ...
         quarter_clock: a numeric row of 0..96 shows 12:00 ... 23:45 below 48,
         Off at 48 and 00:00 ... 11:45 above it, in quarter hours.
-        auto_35: a numeric row shows its value 35 as Auto.
         """
         container = self._custom_menu_container_id(container_name)
 
@@ -684,10 +681,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             if table_num != 4:
                 raise ValueError('custom menu quarter clock requires a numeric variable')
             mode_mask |= self.CUSTOM_MENU_MODE_QUARTER_CLOCK
-        if auto_35:
-            if table_num != 4:
-                raise ValueError('custom menu Auto at 35 requires a numeric variable')
-            mode_mask |= self.CUSTOM_MENU_MODE_AUTO_35
         if view:
             flags |= MenuBuilder.VIEW
             mode_mask |= self.CUSTOM_MENU_MODE_KEEP_VISIBILITY
@@ -2010,47 +2003,22 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                                            self.humid_start_min_tube)
         return None
 
-    # Reclaimed g[4] slots Warm-up Temp may use, in order of preference. Each
-    # belongs to an optional feature (Fall Time, AutoEPAP, the climate chart's
-    # Graph Width, Custom VAuto FL Boost); the first one no feature claimed is used.
-    WARMUP_TEMP_G4_CANDIDATES = ('RCW', 'RDF', 'RDM', 'RDT', 'RTI')
-    # The same for the Warm-up Tube switch: Square Wave, AutoEPAP, ASV backup
-    # rate, ST iBR.
+    # Reclaimed g[8] slots the Warm-up Tube switch may use: Square Wave,
+    # AutoEPAP, ASV backup rate, ST iBR. The first one no feature claimed is used.
     WARMUP_TUBE_G8_CANDIDATES = ('RPF', 'RSA', 'RPW', 'RXW')
 
     def custom_patch_settings_warmup_temp(self):
-        """Expose the Warm-up plate temperature and tube switch in free reclaimed slots.
+        """Expose the Warm-up Timer, its Home hold and the tube switch.
 
-        Without a free slot the --warmup-temp value applies, or the tube is
-        heated, and there is no menu row.
+        Each takes a free reclaimed slot; without one the timer is absent, has
+        no Home hold, or the tube is heated.
         """
-        temp = self._custom_claim_first_free(
-            self.WARMUP_TEMP_G4_CANDIDATES, self.custom_g4_reclaimed,
-            self.custom_g4_claims, self.custom_claim_g4_var)
-        if temp is None:
-            self._custom_detail('Warm-up Temp: no free reclaimed g[4] slot, no menu row; '
-                                'using %s' % self._warmup_temp_text())
-        else:
-            label = self.redefine_fw_string(-1, {0: 'Warm-up Temp (°C)'}, 'warmup_temp_label')
-            dep = self.asf.find_var_table_index(4, 'RGT')
-            # 35 is Auto, then 40-65 in steps of 5.
-            self.redefine_g4_var(temp, 0x0007, 0, dep, label, self.warmup_temp,
-                                 65, 35, 0, 1, 5, self.asf.str_id_empty)
-            if temp in ('RDT', 'RTI'):
-                # Not stock members of the storage group.
-                self.custom_storage_add(temp)
-            self.custom_menu_add('comfort', temp, self.CUSTOM_MENU_MODE_BITS, auto_35=True)
-            vid = self.asf.resolve_var_id(temp)
-            addr = self._write_payload_u16('warmup_temp', 'warmup_temp_var_id', vid)
-            self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
-                                (temp, vid, label, addr))
-
-        timer = self._custom_patch_settings_warmup_timer(after=temp)
-        self._custom_patch_settings_warmup_tube(temp)
+        timer = self._custom_patch_settings_warmup_timer()
+        self._custom_patch_settings_warmup_tube(timer)
         if timer is not None:
             self._custom_patch_settings_warmup_hold()
 
-    def _custom_patch_settings_warmup_tube(self, temp):
+    def _custom_patch_settings_warmup_tube(self, after):
         """Expose the Warm-up Tube switch; without a free slot the tube is heated."""
         tube = self._custom_claim_first_free(
             self.WARMUP_TUBE_G8_CANDIDATES, self.custom_g8_reclaimed,
@@ -2067,7 +2035,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             # Not a stock member of the storage group.
             self.custom_storage_add(tube)
         self.custom_menu_add('comfort', tube, self.CUSTOM_MENU_MODE_BITS,
-                             after=custom(temp) if temp else None)
+                             after=custom(after) if after else None)
         vid = self.asf.resolve_var_id(tube)
         addr = self._write_payload_u16('warmup_temp', 'warmup_tube_var_id', vid)
         self._custom_detail('Warm-up Tube: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
@@ -2112,10 +2080,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail('Warm-up Timer: Home held 2 s switches it off and on')
 
     # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
+    # Reclaimed g[4] slots: AutoEPAP, Fall Time, the climate chart's Graph
+    # Width, Custom VAuto FL Boost.
     WARMUP_TIMER_G4_CANDIDATES = ('RDM', 'RCW', 'RDF', 'RDT', 'RTI')
     WARMUP_TIMER_OFF = 48
 
-    def _custom_patch_settings_warmup_timer(self, after=None):
+    def _custom_patch_settings_warmup_timer(self):
         """Expose the daily Warm-up start time; without a free slot there is no timer."""
         var = self._custom_claim_first_free(
             self.WARMUP_TIMER_G4_CANDIDATES, self.custom_g4_reclaimed,
@@ -2130,8 +2100,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         if var in ('RDT', 'RTI'):
             # Not stock members of the storage group.
             self.custom_storage_add(var)
-        self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS, quarter_clock=True,
-                             after=custom(after) if after else None)
+        self.custom_menu_add('comfort', var, self.CUSTOM_MENU_MODE_BITS, quarter_clock=True)
         vid = self.asf.resolve_var_id(var)
         addr = self._write_payload_u16('warmup_temp', 'warmup_timer_var_id', vid)
         self._custom_detail('Warm-up Timer: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
@@ -3134,11 +3103,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return None
         return found
 
-    def _warmup_temp_text(self):
-        return 'Auto' if self.warmup_temp == 35 else '%d C' % self.warmup_temp
-
     def patch_warmup_temp(self):
-        """Warm-up: chosen plate temperature, heated tube, 60 minutes."""
+        """Warm-up: automatic plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payloads() or 'warmup_temp' not in self._load_payload_layout()[1]:
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
@@ -3162,7 +3128,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                        clobber=True)
         self._replace_bytes_checked(update_slot, struct.pack('<I', update_stock | 1),
                                     struct.pack('<I', timer), 'climate update')
-        addr = self._write_payload_u16('warmup_temp', 'warmup_temp_fallback_c', self.warmup_temp)
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
@@ -3170,7 +3135,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             None, self._payload_detail('warmup_temp', len(data), flash),
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
-            'Warm-up Temp default: %s at 0x%08X' % (self._warmup_temp_text(), addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
                 self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
     # End of the stock humidifier rest tick (SX567-0401 0x080DABFC, in the
@@ -4495,8 +4459,7 @@ def run_patcher(args, detail_log=None):
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh, graph_width=args.graph_width,
                                 humid_start_min_tube=args.humid_start_min_tube,
                                 vauto_start_ps=args.vauto_start_ps,
-                                palette_colors=args.palette_colors,
-                                warmup_temp=args.warmup_temp)
+                                palette_colors=args.palette_colors)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 

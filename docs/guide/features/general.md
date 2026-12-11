@@ -158,7 +158,9 @@ therapy. It heats at full power until the heater plate reaches 40 °C and then
 keeps it there, with the heated tube off. This optional patch (SX567 only)
 changes three things:
 
-- You can choose a hotter plate, so the water is warmer when therapy starts.
+- The plate heats to the temperature the water will need during therapy,
+  worked out from your settings (see below), so the water is warmer when
+  therapy starts.
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
   Off, or without a heated tube, the tube stays off as before. **Warm-up
@@ -169,29 +171,22 @@ changes three things:
 - Warm-up lasts 60 minutes instead of 30.
 
 While the tube heats up, it gets priority over the humidifier, so the water
-warms a little slower for the first few minutes.
+warms a little slower for the first few minutes. Warm-up still stops when
+therapy starts or when you stop it. The Warm-up Tube row uses a spare setting
+slot that other optional features may need; without one there is no row and
+the tube is heated.
 
-With custom settings, **Warm-up Temp (°C)** appears in clinical **Comfort**:
-**Auto** (the default), or 40-65 °C in steps of 5. 40 °C is the stock plate
-temperature. The setting is saved across restarts. Both rows use spare setting
-slots that other optional features may need. Without a free slot there is no
-row: the temperature chosen when building applies, and the tube is heated.
+#### Plate temperature
 
-A hotter plate puts more moisture into the air of the water tub. Warm-up still
-stops when therapy starts or when you stop it.
+The device works out how hot the plate should be from your **Tube Temp**,
+your **Target RH** and how humid the room air is (the device measures this).
+The idea is to warm the water to about the temperature it will need during
+therapy, so therapy starts with humid air but the water is not hotter than
+needed. With Tube Temp on Auto it uses the tube temperature the device picks
+for your humidity level. The plate is kept between 40 and 65 °C.
 
-#### Auto
-
-With **Auto**, the device works out how hot the plate should be from your
-**Tube Temp**, your **Target RH** and how humid the room air is (the device
-measures this). The idea is to warm the water to about the temperature it
-will need during therapy, so therapy starts with humid air but the water is
-not hotter than needed. With Tube Temp on Auto it uses the tube temperature
-the device picks for your humidity level. The plate is kept between 40 and
-65 °C.
-
-Auto assumes a room of 20 °C. The device's own room thermometer sits inside
-the housing and reads too warm once the device has been running, and the room
+It assumes a room of 20 °C. The device's own room thermometer sits inside the
+housing and reads too warm once the device has been running, and the room
 temperature matters much less than the room's humidity. With a room at 20 °C
 and 50 % humidity:
 
@@ -205,8 +200,7 @@ and 50 % humidity:
 Drier room air needs a hotter plate and more humid air a cooler one: at 30 °C
 and 100 %, 40 % room humidity would ask for about 70 °C (so it stays at 65)
 and 60 % for about 65 °C. These are estimates, tuned so that a 30 °C tube at
-100 % gives the 65 °C plate a device was seen to settle at during therapy. If
-the water is too hot or not warm enough, choose a fixed temperature instead.
+100 % gives the 65 °C plate a device was seen to settle at during therapy.
 
 ### Warm-up Timer
 
