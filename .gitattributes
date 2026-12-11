@@ -1,1 +1,4 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+docs/adapter_pcbs/**/*.csv -text
 .gitarchive export-subst eol=lf
