@@ -107,6 +107,9 @@ PLATFORM = Platform('air10', categories=(
               True, 'patch_past_date', category='Quality of life'),
         Patch('patch-motor-nagscreen', 'Remove the "Motor life exceeded" nag screen',
               True, 'motor_nagscreen', category='Quality of life'),
+        Patch('patch-cooldown-endcap',
+              'Keep the drying run going when the water tub is swapped for the end cap',
+              False, 'patch_cooldown_endcap', category='Quality of life'),
     )),
 
     Phase('Therapy modifications', (

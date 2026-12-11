@@ -80,6 +80,7 @@ All patches below are **enabled by default** unless noted.
 |-------|-------------|--------|
 | Motor nag removal | Removes the "Motor life exceeded" message that appears after ~20,000 runtime hours | `--patch-motor-nagscreen` |
 | Past date | Allows setting date to past values via menu and UART | `--patch-past-date` |
+| [Drying with the end cap](features/general.md#drying-with-the-end-cap) | Keeps the after-therapy drying run going when you swap the water tub for the end cap. Off by default, SX567 only. | `--patch-cooldown-endcap` |
 | Unlock languages | Enables all built-in languages | `--patch-unlock-languages` |
 | Language fonts | Selects the correct font for each language, including the language selection list | `--patch-language-fonts` |
 | Ukrainian font (opt-in) | Adds missing Ukrainian letters to the standard font; does not add translations or change the language list | `--patch-font-ua Y` |
