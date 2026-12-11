@@ -1,4 +1,6 @@
-/* Replace Home and on-therapy page titles with the device time. */
+/* Replace Home and on-therapy page titles with the device time. With the
+ * Warm-up Timer on, Home also shows a small alarm clock after its title.
+ */
 #include "s10_vars.h"
 
 typedef unsigned short u16;
@@ -11,6 +13,7 @@ typedef unsigned int u32;
 #define THERAPY_PAGE_FIRST 9
 #else
 #define THERAPY_PAGE_FIRST 8
+#define TIMER_ICON 1
 #endif
 
 struct root_screen {
@@ -20,7 +23,8 @@ struct root_screen {
     short title;
     /* Stock leaves the two alignment bytes after title unused. */
     u16 clock_time : 12;
-    u16 clock_update_count : 4;
+    u16 clock_update_count : 3;
+    u16 timer_icon : 1;
 };
 
 extern const u16 header_clock_var_id;
@@ -32,6 +36,49 @@ extern void gui_disp_string_at_utf8(const char *text, int x, int y);
 extern int gui_get_string_width(const char *text);
 extern void WM_InvalidateRect(u32 window, const short *rect);
 extern int snprintf(char *buffer, unsigned size, const char *format, ...);
+
+#ifdef TIMER_ICON
+/* The Warm-up Timer row, 0xffff without one: 48 is Off, 0..96 the times. */
+extern const u16 header_warmup_timer_var_id;
+extern unsigned char *gui_context;
+extern void LCD_FillRect(int x0, int y0, int x1, int y1);
+
+#define TIMER_OFF 48u
+#define ICON_SIZE 13
+#define ICON_GAP 4
+/* Top of the icon in the 33-pixel header: level with the title's capitals. */
+#define ICON_TOP 9
+/* Room for title, gap and icon: the title starts at x=10 and the stock
+ * humidifier icon at about x=192. A wider title (.1 climate at 100 %) shows
+ * no icon rather than touching it. */
+#define ICON_ROOM 181
+
+/* 13x13 alarm clock, bit 12 is the left column. */
+static const u16 timer_icon_rows[ICON_SIZE] = {
+    0x0c06, 0x1df7, 0x1a0b, 0x0444, 0x0842, 0x0842, 0x0872,
+    0x0802, 0x0802, 0x0404, 0x060c, 0x01f0, 0x0404,
+};
+
+static int timer_icon_shown(const struct root_screen *root)
+{
+    if (header_warmup_timer_var_id == 0xffffu || root->title != 0 ||
+            variable_get_by_id(VAR_ID_ZML) != 0)
+        return 0;
+    unsigned timer = variable_get_by_id(header_warmup_timer_var_id);
+    return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
+}
+
+/* Drawn in the title's colour, right after the title text. */
+static void timer_icon_draw(int x)
+{
+    x += *(short *)(gui_context + 76);
+    int y = *(short *)(gui_context + 78) + ICON_TOP;
+    for (int row = 0; row < ICON_SIZE; ++row)
+        for (int col = 0; col < ICON_SIZE; ++col)
+            if (timer_icon_rows[row] & (0x1000u >> col))
+                LCD_FillRect(x + col, y + row, x + col, y + row);
+}
+#endif
 
 static u16 current_clock(const struct root_screen *root)
 {
@@ -69,6 +116,14 @@ void start(const char *text, int x, int y)
         text = clock;
     }
     gui_disp_string_at_utf8(text, x, y);
+#ifdef TIMER_ICON
+    /* header_clock_update keeps timer_icon current. */
+    if (root->timer_icon) {
+        int width = gui_get_string_width(text);
+        if (width + ICON_GAP + ICON_SIZE <= ICON_ROOM)
+            timer_icon_draw(x + width + ICON_GAP);
+    }
+#endif
 }
 
 int header_clock_title_width(const char *text)
@@ -87,17 +142,24 @@ struct root_screen *header_clock_init(struct root_screen *root)
     gui_root_screen_init(root);
     root->clock_time = CLOCK_HIDDEN;
     root->clock_update_count = 0;
+    root->timer_icon = 0;
     return root;
 }
 
 void header_clock_update(struct root_screen *root, int changed)
 {
     gui_root_screen_layout_right_widgets(root, changed);
-    if (++root->clock_update_count < 10)
+    /* Every 8th update: the 3-bit count wraps to 0. */
+    if (++root->clock_update_count)
         return;
-    root->clock_update_count = 0;
     u16 time = current_clock(root);
-    if (time != root->clock_time) {
+    int changed_title = time != root->clock_time;
+#ifdef TIMER_ICON
+    int icon = timer_icon_shown(root);
+    changed_title |= icon != root->timer_icon;
+    root->timer_icon = icon;
+#endif
+    if (changed_title) {
         const short rect[4] = {0, 0, 239, 32};
         root->clock_time = time;
         WM_InvalidateRect(root->window, rect);

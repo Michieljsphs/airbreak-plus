@@ -1872,8 +1872,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                                 (temp, vid, label, addr))
 
-        self._custom_patch_settings_warmup_timer(after=temp)
+        timer = self._custom_patch_settings_warmup_timer(after=temp)
+        self._custom_patch_settings_warmup_tube(temp)
+        if timer is not None:
+            self._custom_patch_settings_warmup_hold()
 
+    def _custom_patch_settings_warmup_tube(self, temp):
+        """Expose the Warm-up Tube switch; without a free slot the tube is heated."""
         tube = self._custom_claim_first_free(
             self.WARMUP_TUBE_G8_CANDIDATES, self.custom_g8_reclaimed,
             self.custom_g8_claims, self.custom_claim_g8_var)
@@ -1895,6 +1900,44 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail('Warm-up Tube: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (tube, vid, label, addr))
 
+    # Hidden saved g[8] slot that keeps the Warm-up Timer time while a Home hold
+    # has switched the timer off. Stored as time + WARMUP_TIMER_KEPT (see
+    # warmup_temp.c), so a slot's stock 0/1 is not taken for a time.
+    WARMUP_KEPT_G8_CANDIDATES = ('RPW', 'RSA', 'RXW', 'RPF')
+    WARMUP_TIMER_KEPT = 0x80
+    WARMUP_TIMER_DEFAULT = 40  # 22:00
+
+    def _custom_patch_settings_warmup_hold(self):
+        """Home held 2 s switches the Warm-up Timer off and on; the time is kept."""
+        if self.asf.cdx_ver not in self.BUTTON_HOOK_SITES:
+            self._custom_detail('Warm-up Timer: no button hooks on %s, no Home hold' %
+                                self.asf.cdx_ver)
+            return
+        kept = self._custom_claim_first_free(
+            self.WARMUP_KEPT_G8_CANDIDATES, self.custom_g8_reclaimed,
+            self.custom_g8_claims, self.custom_claim_g8_var)
+        if kept is None:
+            self._custom_detail('Warm-up Timer: no free reclaimed g[8] slot to keep the time, '
+                                'no Home hold')
+            return
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        # No menu row. Room for every kept time; the default holds 22:00.
+        self.redefine_g8_var(kept, 0x0007, 0, dep, self.asf.str_id_empty,
+                             self.WARMUP_TIMER_KEPT + self.WARMUP_TIMER_DEFAULT,
+                             self.WARMUP_TIMER_KEPT + 2 * self.WARMUP_TIMER_OFF + 1,
+                             0, 0x00000003, self.asf.str_id_empty, 0)
+        if kept == 'RSA':
+            # Not a stock member of the storage group.
+            self.custom_storage_add(kept)
+        vid = self.asf.resolve_var_id(kept)
+        addr = self._write_payload_u16('warmup_temp', 'warmup_last_var_id', vid)
+        self._custom_detail('Warm-up Timer: kept time on %s var_id=0x%04X at 0x%08X' %
+                            (kept, vid, addr))
+        self.button_hook_add('home_hold', 'warmup_temp', 'warmup_timer_hold',
+                             hold_ms=2000, consume=True, on_release=True,
+                             limit_symbol='warmup_hold_max_ms')
+        self._custom_detail('Warm-up Timer: Home held 2 s switches it off and on')
+
     # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
     WARMUP_TIMER_G4_CANDIDATES = ('RDM', 'RCW', 'RDF', 'RDT', 'RTI')
     WARMUP_TIMER_OFF = 48
@@ -1906,7 +1949,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.custom_g4_claims, self.custom_claim_g4_var)
         if var is None:
             self._custom_detail('Warm-up Timer: no free reclaimed g[4] slot, no timer')
-            return
+            return None
         label = self.redefine_fw_string(-1, {0: 'Warm-up Timer'}, 'warmup_timer_label')
         dep = self.asf.find_var_table_index(4, 'RGT')
         self.redefine_g4_var(var, 0x0007, 0, dep, label, self.WARMUP_TIMER_OFF,
@@ -1920,6 +1963,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('warmup_temp', 'warmup_timer_var_id', vid)
         self._custom_detail('Warm-up Timer: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (var, vid, label, addr))
+        if 'header_clock' in self.applied_payloads:
+            addr = self._write_payload_u16('header_clock', 'header_warmup_timer_var_id', vid)
+            self._custom_detail('Warm-up Timer: Home icon reads var_id=0x%04X at 0x%08X' %
+                                (vid, addr))
+        return var
 
     def _custom_claim_first_free(self, candidates, reclaimed, claims, claim):
         """Claim the first reclaimed, still unclaimed name of candidates, or return None."""
@@ -3338,6 +3386,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                 site, self._encode_thumb_bl(site, original), target, 'keep backlight'))
         self.button_hook_add('encoder_hold', name, 'keep_backlight_toggle',
                              consume=True, on_release=False)
+        if 'warmup_temp' in self.applied_payloads:
+            blink = self._elf_symbol_addr(elf_path, 'keep_backlight_blink') | 1
+            addr = self._write_payload_u32('warmup_temp', 'warmup_blink', blink)
+            details.append('Warm-up Timer hold blinks the lights (0x%08X)' % addr)
         return PatchOutcome.ok(None, *details)
 
     def patch_graph_keep_screen_on(self):

@@ -72,18 +72,28 @@ static struct keep_state *get_state(struct pwm *pwm)
         (void *)pwm->methods : 0;
 }
 
-/* button_hooks calls this in the GUI task when a standalone hold reaches 3 s.
- * Let the next backlight tick wake the screen and begin the acknowledgement.
+/* Blink the navigation lights: once for on, twice for off. GUI task only. The
+ * next backlight tick wakes the screen and begins the acknowledgement. Other
+ * payloads reach this through an address the patcher writes for them.
  */
+int keep_backlight_blink(int once)
+{
+    struct keep_state *state = get_state(pwm_controller_get());
+    if (!state)
+        return 0;
+    /* Dark/light phases: one pulse needs one phase, two pulses need three. */
+    state->pending = once ? 1 : 3;
+    return 1;
+}
+
+/* button_hooks calls this in the GUI task when a standalone hold reaches 3 s. */
 int keep_backlight_toggle(unsigned event, unsigned held_ms)
 {
     struct keep_state *state = get_state(pwm_controller_get());
     if (!state)
         return 0;
     state->manual ^= 1;
-    /* Dark/light phases: one pulse needs one phase, two pulses need three. */
-    state->pending = state->manual ? 1 : 3;
-    return 1;
+    return keep_backlight_blink(state->manual);
 }
 
 static void apply_feedback(struct pwm *pwm, struct keep_state *state)
