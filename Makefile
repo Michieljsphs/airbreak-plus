@@ -34,10 +34,10 @@ PAYLOADS_0205 := $(PAYLOADS_0204)
 PAYLOADS_0302 := mop_callback_dispatcher variable_callback_dispatcher button_hooks keep_backlight vid_spoof squarewave asv_task_wrapper \
 	breath_tracking backlight_adapt wrapper_limit_max_pdiff s10_lcd_ili9325 gui_objects custom_menu_hooks \
 	uart_stream_schema language_fonts target_rh header_clock fall_time st_ibr autoepap therapy_screen learn_targets ivaps_preview \
-	humid_start warmup_temp cooldown_tube
+	humid_start warmup_temp cooldown_tube sd_warning
 PAYLOADS_0305 := $(PAYLOADS_0302)
 PAYLOADS_0306 := $(PAYLOADS_0302)
-PAYLOADS_0401 := $(PAYLOADS_0302) sd_warning
+PAYLOADS_0401 := $(PAYLOADS_0302)
 PAYLOADS_0402 := $(PAYLOADS_0401)
 
 payload_versions = $(foreach v,$(PAYLOAD_LAYOUT_VERSIONS),$(if $(filter $(1),$(PAYLOADS_$(v))),$(v)))
