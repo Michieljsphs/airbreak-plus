@@ -167,8 +167,9 @@ is then not forgotten at bedtime. If the card is removed during therapy, the
 message appears when therapy stops; nothing is shown during therapy.
 
 The message follows the stock setting that enables the power-up warning, so a
-device with that warning turned off stays silent. There is no menu setting.
-Supported on SX567-0401.
+device with that warning turned off stays silent. On older firmware that has
+no such setting, the message is always on. There is no menu setting.
+Works on all supported AirSense 10 firmware versions.
 
 ## EDF Recording
 
