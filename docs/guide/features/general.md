@@ -172,13 +172,40 @@ While the tube heats up, it gets priority over the humidifier, so the water
 warms a little slower for the first few minutes.
 
 With custom settings, **Warm-up Temp (°C)** appears in clinical **Comfort**:
-40-65 °C, in steps of 5. 40 °C is the stock plate temperature. The setting is
-saved across restarts. Both rows use spare setting slots that other optional
-features may need. Without a free slot there is no row: the temperature
-chosen when building applies, and the tube is heated.
+**Auto** (the default), or 40-65 °C in steps of 5. 40 °C is the stock plate
+temperature. The setting is saved across restarts. Both rows use spare setting
+slots that other optional features may need. Without a free slot there is no
+row: the temperature chosen when building applies, and the tube is heated.
 
-A hotter plate puts more moisture into the air of the water tub. Start with
-50 °C. Warm-up still stops when therapy starts or when you stop it.
+A hotter plate puts more moisture into the air of the water tub. Warm-up still
+stops when therapy starts or when you stop it.
+
+#### Auto
+
+With **Auto**, the device works out how hot the plate should be from your
+**Tube Temp**, your **Target RH** and the room's temperature and humidity
+(the device measures both). The idea is to warm the water to about the
+temperature it will need during therapy, so therapy starts with humid air but
+the water is not hotter than needed. With Tube Temp on Auto it uses the tube
+temperature the device picks for your humidity level. The plate is kept
+between 40 and 65 °C, and the target follows the room while Warm-up runs.
+
+Roughly, in a 22 °C room at 50 % humidity:
+
+| Tube Temp | Target RH 100 % | Target RH 85 % |
+|---|---|---|
+| 24 °C | 50 °C | 44 °C |
+| 26 °C | 55 °C | 48 °C |
+| 28 °C | 60 °C | 53 °C |
+| 30 °C | 65 °C | 58 °C |
+| 32 °C | 65 °C (would be 70) | 62 °C |
+
+A colder room needs a hotter plate: at 18 °C the same settings need about
+5 °C more (30 °C at 100 % would be about 71 °C, so it stays at 65). A warmer,
+drier room needs a little less. These are estimates, tuned so that a 30 °C
+tube at 100 % gives the 65 °C plate a device was seen to settle at during
+therapy. If the water is too hot or not warm enough, choose a fixed
+temperature instead.
 
 ### Warm-up Timer
 

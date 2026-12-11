@@ -94,7 +94,7 @@ All patches below are **enabled by default** unless noted.
 | [Header climate](features/general.md#header-climate) (opt-in) | Shows tube and plate temperatures and estimated RH in the therapy-screen header; SX567 only | `--patch-header-climate y` |
 | [Custom settings](../custom_settings.md) | Exposes menu settings for active compiled payloads and optional features | `--patch-custom-settings` |
 | [Target humidity](features/general.md#target-humidity) | Adjusts target humidity in Auto and Manual; adds a menu control with custom settings | `--patch-target-rh`, with `--target-rh PERCENT` (default 85; 70-120 where supported) |
-| [Warm-up temperature](features/general.md#warm-up-temperature) | Lets the standby Warm-up heat the humidifier plate to 40-65 °C, heats the tube to its setting, runs Warm-up for 60 minutes, and adds a daily Warm-up Timer that a 2-second Home hold switches off and on; adds a menu control with custom settings; SX567 only; off by default | `--patch-warmup-temp y`, with `--warmup-temp DEGC` (40-65 in steps of 5, default 40) |
+| [Warm-up temperature](features/general.md#warm-up-temperature) | Lets the standby Warm-up heat the humidifier plate to 40-65 °C or to an Auto temperature from the tube setting, target RH and room, heats the tube to its setting, runs Warm-up for 60 minutes, and adds a daily Warm-up Timer that a 2-second Home hold switches off and on; adds a menu control with custom settings; SX567 only; off by default | `--patch-warmup-temp y`, with `--warmup-temp DEGC` (`auto`, or 40-65 in steps of 5; default `auto`) |
 
 
 ### Therapy modifications

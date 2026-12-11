@@ -77,7 +77,7 @@
 # Warm-up: plate temperature for the standby humidifier Warm-up, heated tube
 # during Warm-up, 60-minute warm-up; SX567 only. With custom settings, initializes Warm-up Temp (°C) in Comfort.
 # --patch-warmup-temp n
-# --warmup-temp 40
+# --warmup-temp auto
 
 # Tube Drying: heat the tube while the blower dries it after therapy; SX567 only.
 # --patch-cooldown-tube n

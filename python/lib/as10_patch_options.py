@@ -32,14 +32,24 @@ def graph_width_text(minutes):
     return '%d:%02d' % divmod(minutes, 60)
 
 
+# --warmup-temp auto is stored as 35, the Warm-up Temp row's Auto value.
+WARMUP_TEMP_AUTO = 35
+
+
 def warmup_temperature(value):
+    if str(value).strip().lower() == 'auto':
+        return WARMUP_TEMP_AUTO
     try:
         degrees = int(value)
     except ValueError:
         degrees = None
-    if degrees is None or degrees not in range(40, 66, 5):
-        raise argparse.ArgumentTypeError('40, 45, 50, 55, 60 or 65 degrees C expected.')
+    if degrees is None or degrees not in range(WARMUP_TEMP_AUTO, 66, 5):
+        raise argparse.ArgumentTypeError('auto, or 40, 45, 50, 55, 60 or 65 degrees C expected.')
     return degrees
+
+
+def warmup_temperature_text(degrees):
+    return 'auto' if degrees == WARMUP_TEMP_AUTO else str(degrees)
 
 
 def tube_temperature(value):
@@ -213,9 +223,11 @@ PLATFORM = Platform('air10', categories=(
               'for 60 minutes; custom-settings adds menu control',
               False, 'patch_warmup_temp', category='Quality of life', parameters=(
                   Parameter('warmup-temp',
-                            'Warm-up plate temperature, degC: 40 (stock) to 65 in steps of 5. '
-                            'Default: 40.',
-                            Value(warmup_temperature, 'DEGC'), 40),
+                            'Warm-up plate temperature: auto (from the tube setting, target RH '
+                            'and the room, 40-65 degC), or 40 (stock) to 65 degC in steps of 5. '
+                            'Default: auto.',
+                            Value(warmup_temperature, 'DEGC', format=warmup_temperature_text),
+                            WARMUP_TEMP_AUTO),
               )),
         Patch('patch-cooldown-tube',
               'Heat the tube to its setting while the blower dries it after therapy',
