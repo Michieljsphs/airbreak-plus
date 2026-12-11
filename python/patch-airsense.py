@@ -1837,43 +1837,15 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('target_rh', 'target_rh_var_id', vid)
         self._custom_detail('Target RH: %s var_id=0x%04X at 0x%08X' % (var, vid, addr))
 
-    # Reclaimed g[8] slots the Warm-up Tube switch may use: Square Wave,
-    # AutoEPAP, ASV backup rate, ST iBR. The first one no feature claimed is used.
-    WARMUP_TUBE_G8_CANDIDATES = ('RPF', 'RSA', 'RPW', 'RXW')
-
     def custom_patch_settings_warmup_temp(self):
-        """Expose the Warm-up Timer, its Home hold and the tube switch.
+        """Expose the Warm-up Timer and its Home hold.
 
-        Each takes a free reclaimed slot; without one the timer is absent, has
-        no Home hold, or the tube is heated.
+        Each takes a free reclaimed slot; without one there is no timer or no
+        Home hold.
         """
         timer = self._custom_patch_settings_warmup_timer()
-        self._custom_patch_settings_warmup_tube(timer)
         if timer is not None:
             self._custom_patch_settings_warmup_hold()
-
-    def _custom_patch_settings_warmup_tube(self, after):
-        """Expose the Warm-up Tube switch; without a free slot the tube is heated."""
-        tube = self._custom_claim_first_free(
-            self.WARMUP_TUBE_G8_CANDIDATES, self.custom_g8_reclaimed,
-            self.custom_g8_claims, self.custom_claim_g8_var)
-        if tube is None:
-            self._custom_detail('Warm-up Tube: no free reclaimed g[8] slot, no menu row; '
-                                'tube heated')
-            return
-        label = self.redefine_fw_string(-1, {0: 'Warm-up Tube'}, 'warmup_tube_label')
-        dep = self.asf.find_var_table_index(4, 'RGT')
-        self.redefine_g8_var(tube, 0x0007, 0, dep, label, 1,
-                             2, 0, 0x00000003, self.asf.str_id_off_on_base, 0)
-        if tube == 'RSA':
-            # Not a stock member of the storage group.
-            self.custom_storage_add(tube)
-        self.custom_menu_add('comfort', tube, self.CUSTOM_MENU_MODE_BITS,
-                             after=custom(after) if after else None)
-        vid = self.asf.resolve_var_id(tube)
-        addr = self._write_payload_u16('warmup_temp', 'warmup_tube_var_id', vid)
-        self._custom_detail('Warm-up Tube: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
-                            (tube, vid, label, addr))
 
     # Hidden saved g[8] slot that keeps the Warm-up Timer time while a Home hold
     # has switched the timer off. Stored as time + WARMUP_TIMER_KEPT (see

@@ -3,8 +3,8 @@
  * Stock Warm-up heats the humidifier plate toward a fixed 40 degC (full power
  * until the plate is near it, then holding it) and keeps the tube heater off.
  * The patcher points the stock Warm-up tick at start(), which does the same
- * plate step with warmup_temp_auto() as the setpoint. Unless the
- * Warm-up Tube switch is Off, it also heats the tube to its Tube Temp
+ * plate step with warmup_temp_auto() as the setpoint. It also heats the
+ * tube to its Tube Temp
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
  *
@@ -91,7 +91,6 @@ extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int value);
 extern float climate_tube_setpoint_get(struct obj *inputs);
 extern float climate_reference_temperature_get(struct obj *sensors);
-extern const unsigned short warmup_tube_var_id;
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
 extern const unsigned short warmup_last_var_id;
@@ -156,9 +155,7 @@ void start(struct warmup *w)
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
         w->plate_pi, warmup_temp_auto(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
     float tube = 0.0f;
-    /* The Warm-up Tube switch; on without a menu row. */
-    int tube_on = warmup_tube_var_id == 0xffffu || variable_get_by_id(warmup_tube_var_id);
-    if (tube_on && METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
+    if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
         /* Proportional only: the stock PI winds up behind the caps below
          * and then overshoots the setpoint. */

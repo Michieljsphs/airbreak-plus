@@ -149,8 +149,7 @@ changes three things:
   therapy starts.
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
-  Off, or without a heated tube, the tube stays off as before. **Warm-up
-  Tube** in clinical **Comfort** turns this off (On by default). Because
+  Off, or without a heated tube, the tube stays off as before. Because
   almost no air flows during Warm-up, the tube heats at no more than half
   power. The plate gets the heater power first, but the tube always gets at
   least 20 % while it is below its setting, so it warms from the start.
@@ -158,9 +157,7 @@ changes three things:
 
 While the tube heats up, it gets priority over the humidifier, so the water
 warms a little slower for the first few minutes. Warm-up still stops when
-therapy starts or when you stop it. The Warm-up Tube row uses a spare setting
-slot that other optional features may need; without one there is no row and
-the tube is heated.
+therapy starts or when you stop it.
 
 #### Plate temperature
 

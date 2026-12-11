@@ -52,7 +52,7 @@
 
 # Warm-up: automatic plate temperature for the standby humidifier Warm-up, heated
 # tube during Warm-up, 60-minute warm-up, daily timer; SX567 only. With custom
-# settings, adds Warm-up Timer and Warm-up Tube in Comfort.
+# settings, adds Warm-up Timer in Comfort.
 # --patch-warmup-temp n
 
 # Climate target relative humidity, percent.
