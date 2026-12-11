@@ -4,13 +4,6 @@
 .section .rodata.warmup_temp_abi, "a", %progbits
 .align 1
 
-/* Variable ID of the Warm-up Tube switch, 0xffff for always on. */
-.global warmup_tube_var_id
-.type warmup_tube_var_id, %object
-warmup_tube_var_id:
-    .short 0xffff
-.size warmup_tube_var_id, . - warmup_tube_var_id
-
 /* Variable ID of the Warm-up Timer row, 0xffff without a timer. */
 .global warmup_timer_var_id
 .type warmup_timer_var_id, %object
