@@ -293,6 +293,21 @@ restart at five seconds, that hold is left to it.
 
 Enable it with `--patch-humidifier-hold y`. It is off by default.
 
+## Drying with the End Cap
+
+When you stop therapy with the humidifier on, the blower keeps running for up
+to 30 minutes to dry the tube. In stock firmware, taking the water tub out and
+putting in the end cap (the closed side cover) stops that drying straight away.
+With `--patch-cooldown-endcap y` the drying carries on with the end cap in
+until the 30 minutes are up, so you can empty and clean the tub while the tube
+is still being dried.
+
+- Everything keeps going as it was before the swap. The humidifier plate stays
+  off, as in stock firmware. If Tube Drying is also patched in, the heated tube
+  keeps heating as well.
+- After the 30 minutes the machine goes back to normal standby.
+- There is no menu setting: the patch is the switch. SX567 only.
+
 ## Motor Runtime Warning
 
 The patch removes the "Motor life exceeded" nag screen that stock firmware can

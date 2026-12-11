@@ -229,6 +229,9 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-sd-warning',
               'Show the "No SD card detected" message in Standby when the card is removed, again 5 minutes after each OK',
               True, 'patch_sd_warning', category='Quality of life'),
+        Patch('patch-cooldown-endcap',
+              'Keep the drying run going when the water tub is swapped for the end cap',
+              False, 'patch_cooldown_endcap', category='Quality of life'),
     )),
 
     Phase('Therapy modifications', (

@@ -4354,6 +4354,39 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._payload_detail('sd_warning', len(data), flash),
             hook_detail)
 
+    # Stock humidifier rest (state 4, SX567-0401 handler 0x080DABD8): runs for
+    # 30 minutes after therapy and asks the blower for its drying run. Every
+    # tick it first checks that a humidifier is attached (inputs slot +0x20,
+    # AV9 == 1) and otherwise switches to Off, which ends the drying run.
+    # The handler is found from its position-independent tail (the same bytes
+    # the Tube Drying patch hooks, minus the part that patch replaces).
+    COOLDOWN_REST_TAIL_BODY = bytes.fromhex(
+        'a068 0168 bde8 1040 c969 dfed 650a 9fed 640a 0847')
+    COOLDOWN_REST_HEAD = bytes.fromhex('10b5')
+    # cbz r0, <switch to Off>, 6 bytes into the handler.
+    COOLDOWN_REST_PRESENT_CHECK = bytes.fromhex('e0b1 206a')
+
+    def patch_cooldown_endcap(self):
+        """Keep the drying run going when the water tub is swapped for the end cap."""
+        if not self.asf.cdx_ver.startswith('SX567-'):
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        fw = bytes(self.asf.fw)
+        body = self.COOLDOWN_REST_TAIL_BODY
+        found = fw.find(body)
+        if found < 0x2e or fw.find(body, found + 1) >= 0:
+            return PatchOutcome.skip("humidifier rest code not found in %s" % self.asf.cdx_ver)
+        handler = found - 10 - 0x24
+        check = handler + 6
+        if fw[handler:handler + 2] != self.COOLDOWN_REST_HEAD:
+            return PatchOutcome.skip("humidifier rest code not found in %s" % self.asf.cdx_ver)
+        # nop the cbz: without a humidifier the rest carries on until its
+        # 30 minutes are up (then Standby, which goes to Off as stock).
+        self._replace_bytes_checked(check, self.COOLDOWN_REST_PRESENT_CHECK,
+                                    bytes.fromhex('00bf 206a'),
+                                    'humidifier rest attached check', accept_existing=True)
+        return PatchOutcome.ok('humidifier rest attached check skipped at 0x%08X'
+                               % (self.asf.FLASH_BASE + check))
+
     def patch_edf_merge(self):
         """Merge universal EDF signal superset into CCX"""
         if not self.asf.cdx_ver.startswith(('SX567-', 'SX584-')):
