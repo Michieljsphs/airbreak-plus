@@ -53,7 +53,7 @@
 # Warm-up: plate temperature for the standby humidifier Warm-up, heated tube
 # during Warm-up, 60-minute warm-up; SX567 only. With custom settings, initializes Warm-up Temp (°C) in Comfort.
 # --patch-warmup-temp n
-# --warmup-temp 40
+# --warmup-temp auto
 
 # Climate target relative humidity, percent.
 # With custom settings, initializes Target RH (%) in Accessories (70-100, step 1).

@@ -20,6 +20,7 @@
  * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
  */
 #include "s10_vars.h"
+#include "humidity_model.h"
 
 typedef unsigned char u8;
 
@@ -53,12 +54,21 @@ enum {
     HEATER_DUTY = 0x1c / 4,
     SENSOR_PLATE = 0x0c / 4,
     SENSOR_TUBE = 0x18 / 4,
+    SENSOR_AMBIENT_T = 0x10 / 4,
+    SENSOR_AMBIENT_RH = 0x14 / 4,
     INPUT_HUMIDIFIER_ACTIVE = 0x20 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
+    INPUT_CLIMATE_MODE = 0x34 / 4,
+    INPUT_TARGET_RH = 0x44 / 4,
+    /* Climate Auto with Tube Temp set to a number. */
+    CLIMATE_AUTO_TUBE_NUMBER = 1,
     PI_RESET = 0x0c / 4,
     PI_STEP = 0x14 / 4,
     /* The heater mode stock Warm-up selects every tick. */
     WARMUP_HEATER_MODE = 0xd0,
+    /* The lowest row value, shown as Auto: the plate target follows the
+     * climate settings and the room (warmup_temp_auto). */
+    WARMUP_TEMP_AUTO = 35,
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
     MODE_STANDBY = 1,
@@ -83,6 +93,7 @@ typedef void (*duty_t)(void *, float plate, float tube);
 extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int value);
 extern float climate_tube_setpoint_get(struct obj *inputs);
+extern float climate_reference_temperature_get(struct obj *sensors);
 extern const unsigned short warmup_temp_var_id;
 extern const unsigned short warmup_temp_fallback_c;
 extern const unsigned short warmup_tube_var_id;
@@ -101,17 +112,51 @@ extern int (*const warmup_blink)(int once);
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
+/* Auto: the plate's rise over the room that gives the needed moisture, as a
+ * multiple of the rise of the moisture's own saturation temperature. Chosen
+ * so a 30 degC tube at 100 % RH in a 22 degC, 50 % room gives 65 degC, the
+ * plate Michiel's device settles at in therapy. */
+#define WARMUP_AUTO_PLATE_SCALE (1.0f / 0.306f)
+
+/* Auto plate target, degC: the plate temperature at which the chamber adds
+ * the moisture the target RH needs at the tube reference temperature, from
+ * the room's temperature and humidity (the plate bound of humidity_model.h,
+ * scaled to therapy). The reference is the Tube Temp setting, or with Tube
+ * Temp Auto the stock table value for the humidity level. Kept to 40-65 degC;
+ * a failed sensor (NaN) gives 40.
+ */
+static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
+{
+    struct obj *sensors = w->sensors, *inputs = w->inputs;
+    float tube = METHOD(inputs, INPUT_CLIMATE_MODE, geti_t)(inputs) == CLIMATE_AUTO_TUBE_NUMBER ?
+                 climate_tube_setpoint_get(inputs) : climate_reference_temperature_get(sensors);
+    float room = METHOD(sensors, SENSOR_AMBIENT_T, getf_t)(sensors);
+    float room_dry = 1.0f - METHOD(sensors, SENSOR_AMBIENT_RH, getf_t)(sensors);
+    /* The room's saturation humidity plus what the air still needs. */
+    float ah = METHOD(inputs, INPUT_TARGET_RH, getf_t)(inputs) * ah_sat(tube) +
+               room_dry * ah_sat(room);
+    float dew = humidity_model_temperature(ah, 1.0f, room, 100.0f);
+    float plate = room + (dew - room) * WARMUP_AUTO_PLATE_SCALE;
+    if (!(plate >= WARMUP_TEMP_MIN))
+        plate = WARMUP_TEMP_MIN;
+    if (plate > WARMUP_TEMP_MAX)
+        plate = WARMUP_TEMP_MAX;
+    return plate;
+}
+
 /* Warm-up Temp in degC: the menu value, or the patched default without a menu
  * row or when the reclaimed slot still holds another feature's value.
  */
-static float warmup_temp_get(void)
+static float warmup_temp_get(struct warmup *w)
 {
     int degc = warmup_temp_fallback_c;
     if (warmup_temp_var_id != 0xffffu) {
         int value = variable_get_by_id(warmup_temp_var_id);
-        if (value >= WARMUP_TEMP_MIN && value <= WARMUP_TEMP_MAX)
+        if (value >= WARMUP_TEMP_AUTO && value <= WARMUP_TEMP_MAX)
             degc = value;
     }
+    if (degc < WARMUP_TEMP_MIN)
+        return warmup_temp_auto(w);
     return (float)degc;
 }
 
@@ -124,7 +169,7 @@ void start(struct warmup *w)
     struct obj *inputs = w->inputs;
     METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, WARMUP_HEATER_MODE);
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
-        w->plate_pi, warmup_temp_get(), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
+        w->plate_pi, warmup_temp_get(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
     float tube = 0.0f;
     /* The Warm-up Tube switch; on without a menu row. */
     int tube_on = warmup_tube_var_id == 0xffffu || variable_get_by_id(warmup_tube_var_id);

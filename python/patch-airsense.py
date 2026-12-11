@@ -158,6 +158,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     CUSTOM_MENU_MODE_BITS = 0x00000fff
     CUSTOM_MENU_MODE_KEEP_VISIBILITY = 0x80000000
     CUSTOM_MENU_MODE_QUARTER_CLOCK = 0x20000000
+    CUSTOM_MENU_MODE_AUTO_35 = 0x10000000
     CUSTOM_MENU_PAGE_CONTAINER_BASE = 0x80
     CUSTOM_MENU_SECTIONS = {
         'therapy': 0,
@@ -181,11 +182,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16, warmup_temp=40):
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16, warmup_temp=35):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
-        self.warmup_temp = warmup_temp  # --warmup-temp, whole degC
+        self.warmup_temp = warmup_temp  # --warmup-temp, whole degC; 35 = Auto
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -598,11 +599,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def custom_menu_add(self, container_name, var, mode_mask=None, flags=0, *,
                         view=False, packed_time=False, quarter_clock=False,
-                        before=None, after=None):
+                        auto_35=False, before=None, after=None):
         """Register one variable in a clinical section or custom page.
 
         quarter_clock: a numeric row of 0..96 shows 12:00 ... 23:45 below 48,
         Off at 48 and 00:00 ... 11:45 above it, in quarter hours.
+        auto_35: a numeric row shows its value 35 as Auto.
         """
         container = self._custom_menu_container_id(container_name)
 
@@ -629,6 +631,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             if table_num != 4:
                 raise ValueError('custom menu quarter clock requires a numeric variable')
             mode_mask |= self.CUSTOM_MENU_MODE_QUARTER_CLOCK
+        if auto_35:
+            if table_num != 4:
+                raise ValueError('custom menu Auto at 35 requires a numeric variable')
+            mode_mask |= self.CUSTOM_MENU_MODE_AUTO_35
         if view:
             flags |= MenuBuilder.VIEW
             mode_mask |= self.CUSTOM_MENU_MODE_KEEP_VISIBILITY
@@ -1857,16 +1863,17 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.custom_g4_claims, self.custom_claim_g4_var)
         if temp is None:
             self._custom_detail('Warm-up Temp: no free reclaimed g[4] slot, no menu row; '
-                                'using %d C' % self.warmup_temp)
+                                'using %s' % self._warmup_temp_text())
         else:
             label = self.redefine_fw_string(-1, {0: 'Warm-up Temp (°C)'}, 'warmup_temp_label')
             dep = self.asf.find_var_table_index(4, 'RGT')
+            # 35 is Auto, then 40-65 in steps of 5.
             self.redefine_g4_var(temp, 0x0007, 0, dep, label, self.warmup_temp,
-                                 65, 40, 0, 1, 5, self.asf.str_id_empty)
+                                 65, 35, 0, 1, 5, self.asf.str_id_empty)
             if temp in ('RDT', 'RTI'):
                 # Not stock members of the storage group.
                 self.custom_storage_add(temp)
-            self.custom_menu_add('comfort', temp, self.CUSTOM_MENU_MODE_BITS)
+            self.custom_menu_add('comfort', temp, self.CUSTOM_MENU_MODE_BITS, auto_35=True)
             vid = self.asf.resolve_var_id(temp)
             addr = self._write_payload_u16('warmup_temp', 'warmup_temp_var_id', vid)
             self._custom_detail('Warm-up Temp: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
@@ -2895,6 +2902,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return None
         return found
 
+    def _warmup_temp_text(self):
+        return 'Auto' if self.warmup_temp == 35 else '%d C' % self.warmup_temp
+
     def patch_warmup_temp(self):
         """Warm-up: chosen plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payloads() or 'warmup_temp' not in self._load_payload_layout()[1]:
@@ -2928,7 +2938,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             None, self._payload_detail('warmup_temp', len(data), flash),
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
-            'Warm-up Temp default: %d C at 0x%08X' % (self.warmup_temp, addr),
+            'Warm-up Temp default: %s at 0x%08X' % (self._warmup_temp_text(), addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
                 self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
 
