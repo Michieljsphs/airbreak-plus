@@ -3632,20 +3632,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             details.append("Home held 5 s restarts the climate chart")
         return PatchOutcome.ok(None, *details)
 
-    def patch_humidifier_hold(self):
-        """Holding Home for 2 s toggles the humidifier (HMX)."""
-        if self.asf.cdx_ver in ('SX584-0204', 'SX584-0205') or self.asf.cdx_ver not in self.BUTTON_HOOK_SITES:
-            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
-        name = 'humidifier_hold'
-        data, _, _ = self._load_versioned_payload(name)
-        flash, _ = self._inject_payload(name, data)
-        self.applied_payloads.add(name)
-        self.button_hook_add('home_hold', name, 'humidifier_hold_toggle',
-                             hold_ms=2000, consume=True, on_release=True,
-                             limit_symbol='humidifier_hold_max_ms')
-        return PatchOutcome.ok(None, self._payload_detail(name, len(data), flash),
-                               "Home held 2 s switches the humidifier off and on")
-
     def patch_graph_keep_screen_on(self):
         """Request keep-awake during therapy for the +Graph screen choices."""
         if 'therapy_screen' not in self.applied_payloads:

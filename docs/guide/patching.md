@@ -90,7 +90,6 @@ All patches below are **enabled by default** unless noted.
 | Color palette | Applies custom color scheme; `--palette-colors ROLE=RRGGBB,...` changes single colors (roles: text, secondary, dim, frame, background, accent, accent_dark, grey, light) | `--patch-custom-palette` |
 | [Backlight adaptation](features/backlight.md) | Continuously adjusts LCD and button brightness to ambient light | `--patch-fw-backlight` |
 | [Keep backlight](features/general.md#keep-backlight) | Hold the dial to toggle screen keep-awake | `--patch-keep-backlight` |
-| [Humidifier hold](features/general.md#humidifier-hold) | Hold Home to switch the humidifier off and on; off by default | `--patch-humidifier-hold` |
 | [Header clock](features/general.md#header-clock) | Adds Clock in Configuration to show time on Home and therapy screens | `--patch-header-clock` |
 | [Header climate](features/general.md#header-climate) (opt-in) | Shows tube and plate temperatures and estimated RH in the therapy-screen header; SX567 only | `--patch-header-climate y` |
 | [Custom settings](../custom_settings.md) | Exposes menu settings for active compiled payloads and optional features | `--patch-custom-settings` |
