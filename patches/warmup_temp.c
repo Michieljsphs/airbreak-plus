@@ -1,9 +1,9 @@
-/* Stock standby Warm-up with a chosen plate temperature and a heated tube.
+/* Stock standby Warm-up with an automatic plate temperature and a heated tube.
  *
  * Stock Warm-up heats the humidifier plate toward a fixed 40 degC (full power
  * until the plate is near it, then holding it) and keeps the tube heater off.
  * The patcher points the stock Warm-up tick at start(), which does the same
- * plate step with the Warm-up Temp setting as the setpoint. Unless the
+ * plate step with warmup_temp_auto() as the setpoint. Unless the
  * Warm-up Tube switch is Off, it also heats the tube to its Tube Temp
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
@@ -66,9 +66,6 @@ enum {
     PI_STEP = 0x14 / 4,
     /* The heater mode stock Warm-up selects every tick. */
     WARMUP_HEATER_MODE = 0xd0,
-    /* The lowest row value, shown as Auto: the plate target follows the
-     * climate settings and the room (warmup_temp_auto). */
-    WARMUP_TEMP_AUTO = 35,
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
     MODE_STANDBY = 1,
@@ -94,8 +91,6 @@ extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int value);
 extern float climate_tube_setpoint_get(struct obj *inputs);
 extern float climate_reference_temperature_get(struct obj *sensors);
-extern const unsigned short warmup_temp_var_id;
-extern const unsigned short warmup_temp_fallback_c;
 extern const unsigned short warmup_tube_var_id;
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
@@ -150,22 +145,6 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
     return plate;
 }
 
-/* Warm-up Temp in degC: the menu value, or the patched default without a menu
- * row or when the reclaimed slot still holds another feature's value.
- */
-static float warmup_temp_get(struct warmup *w)
-{
-    int degc = warmup_temp_fallback_c;
-    if (warmup_temp_var_id != 0xffffu) {
-        int value = variable_get_by_id(warmup_temp_var_id);
-        if (value >= WARMUP_TEMP_AUTO && value <= WARMUP_TEMP_MAX)
-            degc = value;
-    }
-    if (degc < WARMUP_TEMP_MIN)
-        return warmup_temp_auto(w);
-    return (float)degc;
-}
-
 /* Replaces the stock Warm-up tick, which runs once per second while warming
  * and holding.
  */
@@ -175,7 +154,7 @@ void start(struct warmup *w)
     struct obj *inputs = w->inputs;
     METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, WARMUP_HEATER_MODE);
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
-        w->plate_pi, warmup_temp_get(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
+        w->plate_pi, warmup_temp_auto(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
     float tube = 0.0f;
     /* The Warm-up Tube switch; on without a menu row. */
     int tube_on = warmup_tube_var_id == 0xffffu || variable_get_by_id(warmup_tube_var_id);

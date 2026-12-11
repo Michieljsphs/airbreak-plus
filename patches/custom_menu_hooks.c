@@ -164,14 +164,6 @@ static void custom_menu_format_quarter_clock(void *item, char *buffer, unsigned 
 	snprintf(buffer, size, "%02u:%02u", quarter / 4, quarter % 4 * 15);
 }
 
-/* 35 = Auto, other values as whole numbers. */
-static void custom_menu_format_auto_35(void *item, char *buffer, unsigned size)
-{
-	unsigned stored = *(u32 *)((u8 *)item + 0x18);
-	if (size)
-		snprintf(buffer, size, stored == 35 ? "Auto" : "%u", stored);
-}
-
 static void *custom_menu_create_item(const custom_menu_entry_t *entry)
 {
 	if (entry->flags & CUSTOM_MENU_FLAG_DECLARATION)
@@ -195,15 +187,13 @@ static void *custom_menu_create_item(const custom_menu_entry_t *entry)
 			storage, entry->item_id,
 			(entry->flags & CUSTOM_MENU_FLAG_SHOW_UNITS) != 0);
 		if ((entry->flags & CUSTOM_MENU_FLAG_PACKED_TIME) ||
-		    (entry->mode_mask & (CUSTOM_MENU_MODE_QUARTER_CLOCK | CUSTOM_MENU_MODE_AUTO_35))) {
+		    (entry->mode_mask & CUSTOM_MENU_MODE_QUARTER_CLOCK)) {
 			u32 *methods = malloc(CUSTOM_MENU_NUMERIC_METHODS * sizeof(u32));
 			if (methods) {
 				memcpy_unrolled(methods, *(void **)item,
 						CUSTOM_MENU_NUMERIC_METHODS * sizeof(u32));
 				methods[CUSTOM_MENU_NUMERIC_FORMAT] = (entry->flags & CUSTOM_MENU_FLAG_PACKED_TIME) ?
-					(u32)custom_menu_format_time :
-					(entry->mode_mask & CUSTOM_MENU_MODE_QUARTER_CLOCK) ?
-					(u32)custom_menu_format_quarter_clock : (u32)custom_menu_format_auto_35;
+					(u32)custom_menu_format_time : (u32)custom_menu_format_quarter_clock;
 				*(u32 **)item = methods;
 			}
 		}
