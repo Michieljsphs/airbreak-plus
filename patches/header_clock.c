@@ -44,8 +44,7 @@ extern const u16 header_warmup_timer_var_id;
  * function next to GUI_Clear: that one is GUI_ClearRect (draw mode REV), which
  * fills in the background colour. */
 extern void GUI_FillRect(int x0, int y0, int x1, int y1);
-/* The root paint sets the title colour through the text renderer only; the
- * fill colour is whatever was drawn last (usually black), so set it here. */
+/* The icon takes the theme's title colour, the one the palette patch edits. */
 extern void GUI_SetColor(unsigned color);
 extern const unsigned *gui_theme_get(void);   /* word 0: title colour */
 extern unsigned char *gui_context;            /* +0x30: current colour */
@@ -133,9 +132,8 @@ void start(const char *text, int x, int y)
         text = clock;
     }
 #ifdef TIMER_ICON
-    /* header_clock_update keeps timer_icon current. Drawn before the title:
-     * the text renderer leaves the colour at its last blended shade and the
-     * clip at the text, so anything after it comes out black and cut off. */
+    /* header_clock_update keeps timer_icon current. Drawn before the title,
+     * while the paint's colour and clip are still its own. */
     if (root->timer_icon) {
         int width = gui_get_string_width(text);
         if (width + ICON_GAP + ICON_SIZE <= ICON_ROOM)
