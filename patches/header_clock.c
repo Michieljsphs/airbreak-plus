@@ -69,7 +69,8 @@ static int timer_icon_shown(const struct root_screen *root)
     return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
 }
 
-/* Drawn in the title's colour, right after the title text, one run of
+/* Drawn in the title's colour (set before the title is drawn), right after
+ * the title text, one run of
  * set pixels at a time. */
 static void timer_icon_draw(int x)
 {
@@ -123,15 +124,17 @@ void start(const char *text, int x, int y)
         format_clock(clock, root->clock_time);
         text = clock;
     }
-    gui_disp_string_at_utf8(text, x, y);
 #ifdef TIMER_ICON
-    /* header_clock_update keeps timer_icon current. */
+    /* header_clock_update keeps timer_icon current. Drawn before the title:
+     * the text renderer leaves the colour at its last blended shade and the
+     * clip at the text, so anything after it comes out black and cut off. */
     if (root->timer_icon) {
         int width = gui_get_string_width(text);
         if (width + ICON_GAP + ICON_SIZE <= ICON_ROOM)
             timer_icon_draw(x + width + ICON_GAP);
     }
 #endif
+    gui_disp_string_at_utf8(text, x, y);
 }
 
 int header_clock_title_width(const char *text)
