@@ -43,6 +43,11 @@ extern const u16 header_warmup_timer_var_id;
 /* Window coordinates; clips to the window's visible parts. LCD_FillRect
  * alone uses whatever clip the last draw left, often just the title text. */
 extern void GUI_FillRect(int x0, int y0, int x1, int y1);
+/* The root paint sets the title colour through the text renderer only; the
+ * fill colour is whatever was drawn last (usually black), so set it here. */
+extern void GUI_SetColor(unsigned color);
+extern const unsigned *gui_theme_get(void);   /* word 0: title colour */
+extern unsigned char *gui_context;            /* +0x30: current colour */
 
 #define TIMER_OFF 48u
 #define ICON_SIZE 13
@@ -69,11 +74,12 @@ static int timer_icon_shown(const struct root_screen *root)
     return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
 }
 
-/* Drawn in the title's colour (set before the title is drawn), right after
- * the title text, one run of
+/* Drawn in the theme's title colour, right after the title text, one run of
  * set pixels at a time. */
 static void timer_icon_draw(int x)
 {
+    unsigned old = *(unsigned *)(gui_context + 0x30);
+    GUI_SetColor(*gui_theme_get());
     for (int row = 0; row < ICON_SIZE; ++row) {
         unsigned bits = timer_icon_rows[row];
         for (int col = 0; col < ICON_SIZE; ++col) {
@@ -86,6 +92,7 @@ static void timer_icon_draw(int x)
             col = end;
         }
     }
+    GUI_SetColor(old);
 }
 #endif
 

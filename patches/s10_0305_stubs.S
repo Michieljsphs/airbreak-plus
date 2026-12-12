@@ -46,6 +46,7 @@ NSTUB_VAR(0x2000E798, therapy_waveform_profile)
 NSTUB(0x0807B5E9, GUI_SetColor)
 NSTUB(0x0807B80D, LCD_FillRect)
 NSTUB(0x08072C23, GUI_FillRect)
+NSTUB(0x0806B255, gui_theme_get)
 
 // Formatting / memory
 NSTUB(0x0806D495, snprintf)
