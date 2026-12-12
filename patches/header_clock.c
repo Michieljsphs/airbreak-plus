@@ -40,8 +40,9 @@ extern int snprintf(char *buffer, unsigned size, const char *format, ...);
 #ifdef TIMER_ICON
 /* The Warm-up Timer row, 0xffff without one: 48 is Off, 0..96 the times. */
 extern const u16 header_warmup_timer_var_id;
-/* Window coordinates; clips to the window's visible parts. LCD_FillRect
- * alone uses whatever clip the last draw left, often just the title text. */
+/* Window coordinates; clips to the window's visible parts. Not the
+ * function next to GUI_Clear: that one is GUI_ClearRect (draw mode REV), which
+ * fills in the background colour. */
 extern void GUI_FillRect(int x0, int y0, int x1, int y1);
 /* The root paint sets the title colour through the text renderer only; the
  * fill colour is whatever was drawn last (usually black), so set it here. */
