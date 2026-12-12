@@ -21,6 +21,11 @@
  * duty is proportional (no integral, so no overshoot).
  * The setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see the rest.
+ *
+ * Every tick also resets therapy's tube controller, as Warm-up does. Therapy
+ * restarted from the rest otherwise picked up the controller's old state: the
+ * tube stayed at 0 % for about 4 minutes and then crept up, where therapy
+ * started after a Warm-up heats it within seconds.
  */
 
 typedef unsigned char u8;
@@ -35,6 +40,9 @@ struct rest {
     struct obj *sensors;
     struct obj *heater;
     struct obj *inputs;
+    struct obj *unused;
+    struct obj *plate_pi;
+    struct obj *tube_pi;
 };
 
 enum {
@@ -44,6 +52,7 @@ enum {
     /* Flow in L/s; therapy multiplies it by 60 and wants at least 8 L/min. */
     SENSOR_FLOW = 0x24 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
+    PI_RESET = 0x0c / 4,
     /* The heater mode the stock rest selects every tick. */
     REST_HEATER_MODE = 0xd0,
 };
@@ -62,6 +71,7 @@ typedef float (*getf_t)(struct obj *);
 typedef int (*geti_t)(struct obj *);
 typedef void (*setmode_t)(struct obj *, int);
 typedef void (*duty_t)(struct obj *, float plate, float tube);
+typedef void (*reset_t)(struct obj *);
 
 extern float climate_tube_setpoint_get(struct obj *inputs);
 
@@ -88,5 +98,7 @@ void start(struct rest *w)
         if (!(tube >= 0.0f))
             tube = 0.0f;
     }
+    /* Therapy's tube controller starts fresh after the rest. */
+    METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, 0.0f, tube);
 }
