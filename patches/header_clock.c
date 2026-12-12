@@ -40,8 +40,9 @@ extern int snprintf(char *buffer, unsigned size, const char *format, ...);
 #ifdef TIMER_ICON
 /* The Warm-up Timer row, 0xffff without one: 48 is Off, 0..96 the times. */
 extern const u16 header_warmup_timer_var_id;
-extern unsigned char *gui_context;
-extern void LCD_FillRect(int x0, int y0, int x1, int y1);
+/* Window coordinates; clips to the window's visible parts. LCD_FillRect
+ * alone uses whatever clip the last draw left, often just the title text. */
+extern void GUI_FillRect(int x0, int y0, int x1, int y1);
 
 #define TIMER_OFF 48u
 #define ICON_SIZE 13
@@ -68,15 +69,22 @@ static int timer_icon_shown(const struct root_screen *root)
     return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
 }
 
-/* Drawn in the title's colour, right after the title text. */
+/* Drawn in the title's colour, right after the title text, one run of
+ * set pixels at a time. */
 static void timer_icon_draw(int x)
 {
-    x += *(short *)(gui_context + 76);
-    int y = *(short *)(gui_context + 78) + ICON_TOP;
-    for (int row = 0; row < ICON_SIZE; ++row)
-        for (int col = 0; col < ICON_SIZE; ++col)
-            if (timer_icon_rows[row] & (0x1000u >> col))
-                LCD_FillRect(x + col, y + row, x + col, y + row);
+    for (int row = 0; row < ICON_SIZE; ++row) {
+        unsigned bits = timer_icon_rows[row];
+        for (int col = 0; col < ICON_SIZE; ++col) {
+            if (!(bits & (0x1000u >> col)))
+                continue;
+            int end = col;
+            while (end + 1 < ICON_SIZE && (bits & (0x1000u >> (end + 1))))
+                ++end;
+            GUI_FillRect(x + col, ICON_TOP + row, x + end, ICON_TOP + row);
+            col = end;
+        }
+    }
 }
 #endif
 
