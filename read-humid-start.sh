@@ -22,6 +22,9 @@
 # inputs and formulas as the payload, with the device's own k0/k1.
 
 # name  address  scale  unit  description (stock variable table 4, 0401)
+# BFF is the flow the climate sensors object returns at vtable +0x24 (the
+# getter 0x080D2BF0 reads table index 0x4E, var 0x6C), which cooldown_tube
+# checks; AFL is a therapy average and reads 0 in standby and the rest.
 VARIABLES='
 HTS 0x2000986C 10 degC tube temperature setting
 HTT 0x200098CC 10 degC tube temperature, measured
@@ -31,7 +34,8 @@ TPM 0x200098B4 1 % tube heater PWM median
 HPT 0x200098BC 10 degC plate temperature
 PPA 0x2000989C 1 % plate heater power applied
 HPM 0x200098E4 1 % plate heater PWM median
-AFL 0x2000987C 100 L/min average blower flow
+AFL 0x2000987C 100 L/min average blower flow (therapy only, 0 otherwise)
+BFF 0x200098FC 8.333333 L/min blower flow, filtered (live, also in rest; raw/500 L/s)
 HAT 0x20009DDC 10 degC ambient temperature (sensor in the case)
 HAH 0x20009DD4 10 % ambient relative humidity
 RCH 0x20009A6C 1 % Target RH setting (custom row)
@@ -197,11 +201,11 @@ read_once() {
                 hdr = (getline line < csv) <= 0
                 close(csv)
                 if (hdr)
-                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est" > csv
-                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f\n", now, \
+                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow" > csv
+                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f\n", now, \
                     v["HTS"], v["HTT"], v["TPA"], v["HPT"], v["PPA"], v["HPM"], v["AFL"], v["HAT"], \
                     v["HAH"], v["RCH"], phase, minutes, cap, (phase == "warm-up: tube capped" ? setp : v["HTS"]), \
-                    100 * ah / ahsat(v["HTT"]) >> csv
+                    100 * ah / ahsat(v["HTT"]), v["BFF"] >> csv
             }
         }
     ' <<< "$output"
