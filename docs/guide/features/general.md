@@ -153,12 +153,14 @@ with decimals on):
 | Field | Source |
 |-------|--------|
 | Tube temperature | Measured `HTT`; `--` without a heated tube |
-| Humidifier plate temperature | Measured `HPT` |
+| Humidifier plate temperature | Measured `HPT`; `--` with the end cap fitted |
 | Relative humidity | Estimated at the tube temperature |
 
-Temperatures follow the device's °C/°F setting. The readout appears only with a
-humidifier attached; without one, the clock shows instead. Outside therapy
-there is no airflow, so the RH value is the room air at the tube temperature.
+Temperatures follow the device's °C/°F setting. With the end cap fitted
+instead of the humidifier the readout stays, for example `29° --° 38%`: the
+chamber adds no moisture, so the RH value is the room air warmed to the tube
+temperature (or the room RH without a heated tube). Outside therapy there is
+no airflow, so the RH value is the room air at the tube temperature.
 Menu screens keep their own titles unless [Always show](#always-show) is on. The
 page counter (for example `1/3`) is hidden while the readout is shown.
 
@@ -174,10 +176,9 @@ and has not been checked against a hygrometer.
 
 With custom settings, the **Clock** row in clinical **Options** becomes
 **Header**, with the choices Off, Clock and Climate (default Climate). Climate
-shows the readout, and the clock while no humidifier is attached. Clock shows
-only the time, and Off keeps the stock titles. A Clock setting saved by an
-earlier build keeps its meaning (Off or Clock). Without custom settings the
-readout is on, with the clock as fallback.
+shows the readout, also with the end cap fitted. Clock shows only the time,
+and Off keeps the stock titles. A Clock setting saved by an earlier build keeps
+its meaning (Off or Clock). Without custom settings the readout is on.
 
 Enable it with `--patch-header-climate y`. It is off by default and needs the
 header clock patch (on by default).
@@ -186,8 +187,7 @@ header clock patch (on by default).
 
 `--patch-header-climate-always y` shows the readout in every screen title, so
 menus such as Settings and My Options show it instead of their names. It needs
-`--patch-header-climate` and follows the **Header** setting. Screens without a
-humidifier keep their stock titles.
+`--patch-header-climate` and follows the **Header** setting.
 
 ### Decimals
 
