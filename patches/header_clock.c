@@ -1,5 +1,5 @@
 /* Replace Home and on-therapy page titles with the device time. With the
- * Warm-up Timer on, Home also shows a small alarm clock after its title.
+ * Warm-up Timer on, every page title is followed by a small alarm clock.
  */
 #include "s10_vars.h"
 
@@ -65,10 +65,9 @@ static const u16 timer_icon_rows[ICON_SIZE] = {
     0x0802, 0x0802, 0x0404, 0x060c, 0x01f0, 0x0404,
 };
 
-static int timer_icon_shown(const struct root_screen *root)
+static int timer_icon_shown(void)
 {
-    if (header_warmup_timer_var_id == 0xffffu || root->title != 0 ||
-            variable_get_by_id(VAR_ID_ZML) != 0)
+    if (header_warmup_timer_var_id == 0xffffu)
         return 0;
     unsigned timer = variable_get_by_id(header_warmup_timer_var_id);
     return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
@@ -172,7 +171,7 @@ void header_clock_update(struct root_screen *root, int changed)
     u16 time = current_clock(root);
     int changed_title = time != root->clock_time;
 #ifdef TIMER_ICON
-    int icon = timer_icon_shown(root);
+    int icon = timer_icon_shown();
     changed_title |= icon != root->timer_icon;
     root->timer_icon = icon;
 #endif

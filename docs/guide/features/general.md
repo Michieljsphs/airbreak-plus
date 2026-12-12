@@ -207,10 +207,10 @@ time to go back to, it uses 22:00. The Home and dial lights blink once when the
 timer goes on and twice when it goes off (this needs Keep Backlight, which is
 on by default). The menu row shows the change too.
 
-While the timer is on, the Home screen shows a small alarm clock after the
-title (this needs Header Clock). With the climate readout showing decimals and
-the humidity at 100 % or more there is no room for it, so it is left out until
-the readout is narrower again.
+While the timer is on, the header shows a small alarm clock after the title
+on every screen (this needs Header Clock). Where the title is too long, such as
+the climate readout with decimals and the humidity at 100 % or more, there is
+no room for it, so it is left out there.
 
 Holding Home for five seconds or longer is left to other features, such as the
 climate graph's restart. The Home hold needs one more spare setting slot to
