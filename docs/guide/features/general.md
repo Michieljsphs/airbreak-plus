@@ -200,8 +200,9 @@ the timer about an hour before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
 
-To switch the timer off and on without the menu, hold Home for two seconds and
-let go. Switching off remembers the time, and the next hold switches the timer
+To switch the timer off and on without the menu, hold Home for two seconds.
+The lights blink as soon as the two seconds are up, so you can let go then.
+This works outside therapy only. Switching off remembers the time, and the next hold switches the timer
 back on at that time, also after the device has been unplugged. If there is no
 time to go back to, it uses 22:00. The Home and dial lights blink once when the
 timer goes on and twice when it goes off (this needs Keep Backlight, which is
@@ -212,8 +213,8 @@ on every screen (this needs Header Clock). Where the title is too long, such as
 the climate readout with decimals and the humidity at 100 % or more, there is
 no room for it, so it is left out there.
 
-Holding Home for five seconds or longer is left to other features, such as the
-climate graph's restart. The Home hold needs one more spare setting slot to
+During therapy a Home hold is left to other features, such as the climate
+graph's restart after five seconds. The Home hold needs one more spare setting slot to
 remember the time; without one there is no Home hold.
 
 ## Header Clock

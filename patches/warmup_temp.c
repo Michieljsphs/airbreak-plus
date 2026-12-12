@@ -94,7 +94,7 @@ extern float climate_reference_temperature_get(struct obj *sensors);
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
 extern const unsigned short warmup_last_var_id;
-extern const unsigned warmup_hold_max_ms;
+extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
 
 /* Tube duty limit in Warm-up (0..1): without airflow nothing cools the tube. */
@@ -206,18 +206,19 @@ void warmup_timer_update(void *controller)
     warmup_update_original(controller);
 }
 
-/* Registered with button_hooks for a Home hold, run on release in the GUI
- * task. It switches the Warm-up Timer off and keeps its time in a hidden saved
- * slot, or switches it back on at that time (22:00 without a valid one). The
- * Home and dial lights blink once for on and twice for off (Keep Backlight).
- * A longer hold that another feature acts on at its threshold
- * (warmup_hold_max_ms, set by the patcher) is left alone. The patcher
- * registers this only with both the timer row and the kept slot.
+/* Registered with button_hooks for a Home hold, run in the GUI task as soon
+ * as Home has been held 2 s, while it is still down. It switches the Warm-up
+ * Timer off and keeps its time in a hidden saved slot, or switches it back on
+ * at that time (22:00 without a valid one). The Home and dial lights blink
+ * once for on and twice for off (Keep Backlight). During therapy it does
+ * nothing, so a longer hold (the climate chart's restart) is left alone. The
+ * patcher registers this only with both the timer row and the kept slot.
  */
 int warmup_timer_hold(unsigned event, unsigned held_ms)
 {
     (void)event;
-    if (held_ms >= warmup_hold_max_ms)
+    (void)held_ms;
+    if (ivars[0x6f])
         return 0;
     unsigned timer = (unsigned)variable_get_by_id(warmup_timer_var_id);
     int on = timer == TIMER_OFF;
