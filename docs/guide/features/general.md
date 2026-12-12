@@ -221,10 +221,11 @@ time to go back to, it uses 22:00. The Home and dial lights blink once when the
 timer goes on and twice when it goes off (this needs Keep Backlight, which is
 on by default). The menu row shows the change too.
 
-While the timer is on, the Home screen shows a small alarm clock after the
-title (this needs Header Clock). With the climate readout showing decimals,
-the plate temperature on Home is shown without its decimal while the alarm
-clock is there, so everything fits. The therapy screens keep the decimal.
+While the timer is on, the header shows a small alarm clock after the title
+on every screen (this needs Header Clock). With the climate readout showing
+decimals, the plate temperature is shown without its decimal while the alarm
+clock is there, so everything fits. Where a title is too long for it, the
+alarm clock is left out.
 
 Holding Home for five seconds or longer is left to other features, such as the
 climate graph's restart. The Home hold needs one more spare setting slot to
