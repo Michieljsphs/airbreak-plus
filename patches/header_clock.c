@@ -51,9 +51,14 @@ extern int snprintf(char *buffer, unsigned size, const char *format, ...);
 #ifdef TIMER_ICON
 /* The Warm-up Timer row, 0xffff without one: 48 is Off, 0..96 the times. */
 extern const u16 header_warmup_timer_var_id;
-/* Window coordinates; clips to the window's visible parts. LCD_FillRect
- * alone uses whatever clip the last draw left, often just the title text. */
+/* Window coordinates; clips to the window's visible parts. Not the
+ * function next to GUI_Clear: that one is GUI_ClearRect (draw mode REV), which
+ * fills in the background colour. */
 extern void GUI_FillRect(int x0, int y0, int x1, int y1);
+/* The icon takes the theme's title colour, the one the palette patch edits. */
+extern void GUI_SetColor(unsigned color);
+extern const unsigned *gui_theme_get(void);   /* word 0: title colour */
+extern unsigned char *gui_context;            /* +0x30: current colour */
 
 #define TIMER_OFF 48u
 #define ICON_SIZE 13
@@ -80,10 +85,12 @@ static int timer_icon_shown(const struct root_screen *root)
     return timer <= 2 * TIMER_OFF && timer != TIMER_OFF;
 }
 
-/* Drawn in the title's colour, right after the title text, one run of
+/* Drawn in the theme's title colour, right after the title text, one run of
  * set pixels at a time. */
 static void timer_icon_draw(int x)
 {
+    unsigned old = *(unsigned *)(gui_context + 0x30);
+    GUI_SetColor(*gui_theme_get());
     for (int row = 0; row < ICON_SIZE; ++row) {
         unsigned bits = timer_icon_rows[row];
         for (int col = 0; col < ICON_SIZE; ++col) {
@@ -96,6 +103,7 @@ static void timer_icon_draw(int x)
             col = end;
         }
     }
+    GUI_SetColor(old);
 }
 #endif
 
@@ -211,15 +219,16 @@ void start(const char *text, int x, int y)
     root->clock_time = current_title(root, title);
     if (root->clock_time != CLOCK_HIDDEN)
         text = title;
-    gui_disp_string_at_utf8(text, x, y);
 #ifdef TIMER_ICON
-    /* header_clock_update keeps timer_icon current. */
+    /* header_clock_update keeps timer_icon current. Drawn before the title,
+     * while the paint's colour and clip are still its own. */
     if (root->timer_icon) {
         int width = gui_get_string_width(text);
         if (width + ICON_GAP + ICON_SIZE <= ICON_ROOM)
             timer_icon_draw(x + width + ICON_GAP);
     }
 #endif
+    gui_disp_string_at_utf8(text, x, y);
 }
 
 #ifdef HEADER_CLIMATE
