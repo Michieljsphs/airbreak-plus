@@ -128,17 +128,18 @@ static void temp_text(char *buffer, int tenths, int decimal)
 /* Tube and plate temperatures and the estimated RH at the tube temperature,
  * using the same chamber estimate as humid_start (humidity_model.h): the room
  * air plus the smaller of the plate and heater-power bounds on the moisture
- * the chamber adds. plate_decimal is off while Home shows the timer icon, so
- * the decimal readout still leaves it room.
+ * the chamber adds. With the end cap fitted the plate shows "--" and counts
+ * as room temperature, so the chamber adds nothing and the RH is the room air
+ * at the tube temperature. plate_decimal is off while Home shows the timer
+ * icon, so the decimal readout still leaves it room.
  */
 static u16 current_climate(char *text, int plate_decimal)
 {
-    if (!variable_get_by_id(VAR_ID_HUM))
-        return CLOCK_HIDDEN;
+    int humidifier = variable_get_by_id(VAR_ID_HUM);
     int tube_present = variable_get_by_id(VAR_ID_HTB);
     int fahrenheit = variable_get_by_id(VAR_ID_TMU);
     int ambient_raw = variable_get_by_id(VAR_ID_HAT);
-    int plate_raw = variable_get_by_id(VAR_ID_HPT);
+    int plate_raw = humidifier ? variable_get_by_id(VAR_ID_HPT) : ambient_raw;
     int tube_raw = tube_present ? variable_get_by_id(VAR_ID_HTT) : ambient_raw;
 
     struct humidity_coeffs coeffs;
@@ -160,7 +161,8 @@ static u16 current_climate(char *text, int plate_decimal)
         temp_text(tube_text, tube, header_climate_decimal);
         temp_text(plate_text, plate, plate_decimal);
         snprintf(text, TITLE_LEN, "%s\xc2\xb0 %s\xc2\xb0 %d%%",
-                 tube_present ? tube_text : "--", plate_text, rh);
+                 tube_present ? tube_text : "--",
+                 humidifier ? plate_text : "--", rh);
     }
     unsigned sum = ((unsigned)tube * 31u + (unsigned)plate * 7u + (unsigned)rh +
                     (tube_present ? 0x400u : 0u)) & 0x7ffu;
@@ -176,8 +178,7 @@ static u16 current_title(const struct root_screen *root, char *text)
     int therapy = page >= THERAPY_PAGE_FIRST && page < THERAPY_PAGE_FIRST + 4 &&
                   (root->title == 7 || root->title == 8);
 #ifdef HEADER_CLIMATE
-    /* Header setting: 0 Off, 1 Clock, 2 Climate (falls back to the clock
-     * without a humidifier). No setting: climate, else clock. */
+    /* Header setting: 0 Off, 1 Clock, 2 Climate. No setting: climate. */
     if ((home || therapy || header_climate_always) && header_climate_enabled &&
             (header_clock_var_id == 0xffffu ||
              variable_get_by_id(header_clock_var_id) == HEADER_CHOICE_CLIMATE)) {
