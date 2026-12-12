@@ -2047,9 +2047,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail('Warm-up Timer: kept time on %s var_id=0x%04X at 0x%08X' %
                             (kept, vid, addr))
         self.button_hook_add('home_hold', 'warmup_temp', 'warmup_timer_hold',
-                             hold_ms=2000, consume=True, on_release=True,
-                             limit_symbol='warmup_hold_max_ms')
-        self._custom_detail('Warm-up Timer: Home held 2 s switches it off and on')
+                             hold_ms=2000, consume=True, on_release=False)
+        self._custom_detail('Warm-up Timer: Home held 2 s switches it off and on '
+                            '(not during therapy)')
 
     # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
     # Reclaimed g[4] slots: AutoEPAP, Fall Time, the climate chart's Graph

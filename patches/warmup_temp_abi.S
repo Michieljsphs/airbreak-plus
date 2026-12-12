@@ -28,15 +28,6 @@ warmup_update_original:
     .word 0
 .size warmup_update_original, . - warmup_update_original
 
-/* Hold time from which another feature consumes the Home hold at its
- * threshold; the timer hold leaves such holds alone. 0xffffffff: none.
- */
-.global warmup_hold_max_ms
-.type warmup_hold_max_ms, %object
-warmup_hold_max_ms:
-    .word 0xffffffff
-.size warmup_hold_max_ms, . - warmup_hold_max_ms
-
 /* Keep Backlight's light blink (keep_backlight_blink), 0 without it. */
 .global warmup_blink
 .type warmup_blink, %object
