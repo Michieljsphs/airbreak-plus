@@ -241,11 +241,12 @@ warms the tube toward its Tube Temperature setting, so the moisture is blown
 out instead of condensing in a cold tube. The humidifier plate stays off, as in
 stock firmware.
 
-- The tube only heats while air flows (at least 3 L/min, on the flow sensor
-  the firmware checks in therapy) and a heated tube is connected and switched
-  on. After a standby Warm-up no air flows, so the tube stays off there.
-- It heats at no more than half power, and less the closer the tube is to its
-  setting.
+- The tube heats whenever a heated tube is connected and switched on. The same
+  30-minute rest follows a standby Warm-up; there the warm tube keeps the
+  moisture from the still warm water from condensing before therapy starts.
+- While air flows (at least 3 L/min, on the flow sensor the firmware checks in
+  therapy) it heats at no more than half power, without airflow at no more
+  than 30 %, and less the closer the tube is to its setting.
 - There is no menu setting: the patch is the switch. SX567 only.
 
 ## Header Clock
