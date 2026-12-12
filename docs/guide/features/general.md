@@ -148,7 +148,8 @@ stock firmware.
 
 - The tube only heats while air flows (at least 3 L/min, on the flow sensor
   the firmware checks in therapy) and a heated tube is connected and switched
-  on. After a standby Warm-up no air flows, so the tube stays off there.
+  on. The same 30-minute rest, with the blower running, follows a standby
+  Warm-up, so the tube heats there too.
 - It heats at no more than half power, and less the closer the tube is to its
   setting.
 - There is no menu setting: the patch is the switch. SX567 only.
