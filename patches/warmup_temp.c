@@ -11,13 +11,19 @@
  * The tube needs a detected, enabled tube heater, as in therapy.
  * Therapy also needs the mask status clear (it reads 1 in
  * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
- * skips both. With almost no airflow the tube needs little power: it gets a
- * proportional duty (no integral, so no overshoot), at most half power. The
- * plate goes first, but the tube always gets up to 20 % of it, so it warms
- * from the start instead of waiting for the plate (a cold start with the tube
- * unpowered condensed once the water steamed, around minute 12). The
- * setpoint comes from the stock getter directly, not through the inputs
- * vtable, so Humid Start (which hooks that slot) does not see Warm-up.
+ * skips both. The blower runs during Warm-up (about 25 L/min with an open
+ * tube). The tube gets a proportional duty (no integral, so no overshoot), at
+ * most half power, toward its Tube Temp with what the plate leaves over.
+ *
+ * The plate aims for its target at once, so the water heats as fast as it
+ * can, but it gets ahead of the tube: the air then carries more moisture
+ * than the cooler tube holds at Target RH. So the tube also has a claim the
+ * plate must give way to: the duty toward the temperature at which the air
+ * leaving the chamber is at Target RH (Humid Start's model, plate bound only),
+ * never above Tube Temp. While the air is dry enough that claim is zero and
+ * the plate has all the power it wants. The setpoint comes from the stock
+ * getter directly, not through the inputs vtable, so Humid Start (which hooks
+ * that slot) does not see Warm-up.
  */
 #include "s10_vars.h"
 #include "humidity_model.h"
@@ -97,12 +103,11 @@ extern const unsigned short warmup_last_var_id;
 extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
 
-/* Tube duty limit in Warm-up (0..1): without airflow nothing cools the tube. */
+/* Tube duty limit in Warm-up (0..1). */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
-/* Tube duty per degC below its setpoint in Warm-up. */
-#define WARMUP_TUBE_GAIN 0.25f
-/* Tube share guaranteed in Warm-up even while the plate wants full power (0..1). */
-#define WARMUP_TUBE_MIN_DUTY 0.2f
+/* Tube duty per degC below its setpoint in Warm-up. A held tube needs about
+ * 25-30 %, so it settles about 0.5 degC below the setpoint (0.25 left 1 degC). */
+#define WARMUP_TUBE_GAIN 0.5f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -155,25 +160,41 @@ void start(struct warmup *w)
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
         w->plate_pi, warmup_temp_auto(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
     float tube = 0.0f;
+    float budget = w->heater->budget_percent * 0.01f;
     if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
+        float set = climate_tube_setpoint_get(inputs);
+        float ambient = METHOD(sensors, SENSOR_AMBIENT_T, getf_t)(sensors);
+        /* The air leaving the chamber, and the tube temperature that holds
+         * it at Target RH, no higher than the setting. */
+        float room = METHOD(sensors, SENSOR_AMBIENT_RH, getf_t)(sensors) * ah_sat(ambient);
+        float added = ah_sat(ambient + HUMIDITY_PLATE_COUPLING *
+                             (METHOD(sensors, SENSOR_PLATE, getf_t)(sensors) - ambient)) -
+                      ah_sat(ambient);
+        if (added < 0.0f)
+            added = 0.0f;
+        float needed = humidity_model_temperature(
+            room + added, METHOD(inputs, INPUT_TARGET_RH, getf_t)(inputs), 16.0f, set);
         /* Proportional only: the stock PI winds up behind the caps below
          * and then overshoots the setpoint. */
-        tube = (climate_tube_setpoint_get(inputs) - measured) * WARMUP_TUBE_GAIN;
-        /* The plate first: beyond its minimum the tube only gets what the
-         * shared heater budget leaves over, at most half power. */
-        float spare = w->heater->budget_percent * 0.01f - plate;
-        if (spare < WARMUP_TUBE_MIN_DUTY)
-            spare = WARMUP_TUBE_MIN_DUTY;
+        tube = (set - measured) * WARMUP_TUBE_GAIN;
+        /* Toward the setting the tube gets what the plate leaves over;
+         * toward the needed temperature the plate gives way. */
+        float spare = budget - plate;
+        float claim = (needed - measured) * WARMUP_TUBE_GAIN;
+        if (spare < claim)
+            spare = claim;
         if (tube > spare)
             tube = spare;
         if (tube > WARMUP_TUBE_MAX_DUTY)
             tube = WARMUP_TUBE_MAX_DUTY;
-        /* Also catches NaN from a failed tube sensor: the stock duty
-         * function would turn NaN into full power. */
+        /* Also catches NaN from a failed sensor: the stock duty function
+         * would turn NaN into full power. */
         if (!(tube >= 0.0f))
             tube = 0.0f;
     }
+    if (plate > budget - tube)
+        plate = budget - tube;
     /* Therapy's tube controller starts fresh after Warm-up. */
     METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, plate, tube);

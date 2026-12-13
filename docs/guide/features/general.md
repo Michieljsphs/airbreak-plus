@@ -149,14 +149,18 @@ changes three things:
   therapy starts.
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
-  Off, or without a heated tube, the tube stays off as before. Because
-  almost no air flows during Warm-up, the tube heats at no more than half
-  power. The plate gets the heater power first, but the tube always gets at
-  least 20 % while it is below its setting, so it warms from the start.
+  Off, or without a heated tube, the tube stays off as before. The blower
+  runs during Warm-up (about 25 L/min), so the plate warms the air too. The
+  tube heats at no more than half power.
+- The plate heats toward its temperature at full power from the start, so
+  the water warms as fast as it can. While the warm water makes the air
+  more humid than the still cooler tube holds at your **Target RH**, the tube
+  gets the power it needs to catch up, and the plate gets a little less.
+  Otherwise the tube only gets what the plate leaves over.
 - Warm-up lasts 60 minutes instead of 30.
 
-While the tube heats up, it gets priority over the humidifier, so the water
-warms a little slower for the first few minutes. Warm-up still stops when
+While the tube catches up with the air, it gets priority over the
+humidifier, so the water warms a little slower for those minutes. Warm-up still stops when
 therapy starts or when you stop it.
 
 #### Plate temperature
