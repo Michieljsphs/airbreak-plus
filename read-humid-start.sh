@@ -188,12 +188,21 @@ read_once() {
             }
             cap = (lo + hi) / 2
             setp = cap
+            # Warm-up (warmup_temp): the tube temperature that holds the air at
+            # Target RH, from the plate bound only, 16 degC up to the setting.
+            wah = room + (plate_bound > 0 ? plate_bound : 0); lo = 16; hi = v["HTS"]
+            for (i = 0; i < 16; i++) {
+                mid = (lo + hi) / 2
+                if (target * ahsat(mid) < wah) lo = mid; else hi = mid
+            }
+            needed = (lo + hi) / 2
             printf "\nEstimate (coupling %.2f, as the payload computes it)\n", coupling
             printf "  plate bound  %6.1f g/m3\n", plate_bound
             if (power >= 0) printf "  power bound  %6.1f g/m3 (PPA)\n", power
             else printf "  power bound       - (needs the state for k0/k1, and flow >= 8 L/min)\n"
             printf "  mask air     %6.1f g/m3, RH at measured tube %.0f%% (target %.0f%%)\n", \
                 ah, 100 * ah / ahsat(v["HTT"]), 100 * target
+            printf "  warm-up tube %6.1f degC needed for the target (plate bound)\n", needed
             printf "  cap          %6.1f degC%s\n", cap, (cap + 0.01 >= v["HTS"] ? " (at the setting: no cap)" : "")
             if (phase == "warm-up: tube capped")
                 printf "  tube setpoint %5.1f degC (= the cap, sent to the tube heater)\n", setp
@@ -201,11 +210,11 @@ read_once() {
                 hdr = (getline line < csv) <= 0
                 close(csv)
                 if (hdr)
-                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow" > csv
-                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f\n", now, \
+                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow,needed_tube" > csv
+                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f\n", now, \
                     v["HTS"], v["HTT"], v["TPA"], v["HPT"], v["PPA"], v["HPM"], v["AFL"], v["HAT"], \
                     v["HAH"], v["RCH"], phase, minutes, cap, (phase == "warm-up: tube capped" ? setp : v["HTS"]), \
-                    100 * ah / ahsat(v["HTT"]), v["BFF"] >> csv
+                    100 * ah / ahsat(v["HTT"]), v["BFF"], needed >> csv
             }
         }
     ' <<< "$output"
