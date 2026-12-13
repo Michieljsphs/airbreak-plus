@@ -187,7 +187,10 @@ read_once() {
                 if (target * ahsat(mid) < ah) lo = mid; else hi = mid
             }
             cap = (lo + hi) / 2
+            # Never below the measured tube (so the stock PI does not wind up
+            # negative), and at most the tube setting.
             setp = cap
+            if (setp < v["HTT"]) setp = v["HTT"] < v["HTS"] ? v["HTT"] : v["HTS"]
             # Warm-up (warmup_temp): the tube temperature at which the air is
             # saturated (100 % RH, not Target RH), from the plate bound only,
             # 16 degC up to the setting.
@@ -206,7 +209,7 @@ read_once() {
             printf "  warm-up tube %6.1f degC needed for 100 %% RH (plate bound)\n", needed
             printf "  cap          %6.1f degC%s\n", cap, (cap + 0.01 >= v["HTS"] ? " (at the setting: no cap)" : "")
             if (phase == "warm-up: tube capped")
-                printf "  tube setpoint %5.1f degC (= the cap, sent to the tube heater)\n", setp
+                printf "  tube setpoint %5.1f degC (the cap, or the tube if warmer)\n", setp
             if (csv != "") {
                 hdr = (getline line < csv) <= 0
                 close(csv)
