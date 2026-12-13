@@ -168,8 +168,10 @@ changes three things:
   tube heats at no more than half power.
 - The plate heats toward its temperature at full power from the start, so
   the water warms as fast as it can. While the warm water makes the air
-  more humid than the still cooler tube holds at your **Target RH**, the tube
+  humid than the still cooler tube can hold (it would condense), the tube
   gets the power it needs to catch up, and the plate gets a little less.
+  This uses 100 % RH, not your **Target RH**: it is only there to prevent
+  condensation.
   Otherwise the tube only gets what the plate leaves over.
 - Warm-up lasts 60 minutes instead of 30.
 
