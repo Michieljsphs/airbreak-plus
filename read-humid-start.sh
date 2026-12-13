@@ -188,12 +188,13 @@ read_once() {
             }
             cap = (lo + hi) / 2
             setp = cap
-            # Warm-up (warmup_temp): the tube temperature that holds the air at
-            # Target RH, from the plate bound only, 16 degC up to the setting.
+            # Warm-up (warmup_temp): the tube temperature at which the air is
+            # saturated (100 % RH, not Target RH), from the plate bound only,
+            # 16 degC up to the setting.
             wah = room + (plate_bound > 0 ? plate_bound : 0); lo = 16; hi = v["HTS"]
             for (i = 0; i < 16; i++) {
                 mid = (lo + hi) / 2
-                if (target * ahsat(mid) < wah) lo = mid; else hi = mid
+                if (ahsat(mid) < wah) lo = mid; else hi = mid
             }
             needed = (lo + hi) / 2
             printf "\nEstimate (coupling %.2f, as the payload computes it)\n", coupling
@@ -202,7 +203,7 @@ read_once() {
             else printf "  power bound       - (needs the state for k0/k1, and flow >= 8 L/min)\n"
             printf "  mask air     %6.1f g/m3, RH at measured tube %.0f%% (target %.0f%%)\n", \
                 ah, 100 * ah / ahsat(v["HTT"]), 100 * target
-            printf "  warm-up tube %6.1f degC needed for the target (plate bound)\n", needed
+            printf "  warm-up tube %6.1f degC needed for 100 %% RH (plate bound)\n", needed
             printf "  cap          %6.1f degC%s\n", cap, (cap + 0.01 >= v["HTS"] ? " (at the setting: no cap)" : "")
             if (phase == "warm-up: tube capped")
                 printf "  tube setpoint %5.1f degC (= the cap, sent to the tube heater)\n", setp
