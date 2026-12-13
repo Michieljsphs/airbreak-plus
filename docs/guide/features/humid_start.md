@@ -47,8 +47,9 @@ there. The third chart adds [Min Tube](#min-tube) at 23 °C: the tube heats to
 the target later.
 
 - The cap is never lower than 16 °C, the lowest tube setting, or the
-  [Min Tube](#min-tube) setting. The tube heater stays off while the measured
-  tube is above the cap.
+  [Min Tube](#min-tube) value. The tube heater stays off while the measured
+  tube is above the cap, for example when it is still warm from an earlier
+  session, and starts heating as soon as the cap passes it.
 - While the tube is held back, the humidifier heats at full power, as it does
   on the highest Manual humidity level, so the water warms sooner. If the tube
   falls more than 1 °C behind the cap, the humidifier goes back to normal power
