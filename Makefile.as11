@@ -6,6 +6,9 @@ AS11_PATCHER_DEPS := \
 	Makefile.as11 \
 	python/patch-airsense-s11.py \
 	python/as11_edf_superset.py \
+	python/lib/as11_firmware.py \
+	python/lib/as11_openfgbl.py \
+	$(wildcard keys/fgbl/*.pem) \
 	python/lib/as11_patch_options.py \
 	python/lib/as11_patch_versions.py \
 	python/lib/as11_conf_discovery.py \
@@ -21,10 +24,12 @@ AS11_PAYLOADS_8_6_0 := $(AS11_PAYLOADS_8_5_0) as11_cellular_download as11_ble_ox
 AS11_PAYLOADS_8_7_0 := $(AS11_PAYLOADS_8_6_0)
 AS11_PAYLOADS_8_8_0 := $(AS11_PAYLOADS_8_7_0)
 
-AS11_FGBL_PAYLOAD_VERSIONS := 1_1_0
+AS11_FGBL_PAYLOAD_VERSIONS := 1_1_0 2_1_0
 AS11_FGBL_PAYLOADS_1_1_0 := as11_fgbl_service_gate as11_fgbl_service_extension
+AS11_FGBL_PAYLOADS_2_1_0 := $(AS11_FGBL_PAYLOADS_1_1_0)
 # FGBL payloads default to fgbl; list copied-to-SRAM payloads here.
 AS11_FGBL_SRAM_PAYLOADS_1_1_0 := as11_fgbl_service_extension
+AS11_FGBL_SRAM_PAYLOADS_2_1_0 := as11_fgbl_service_extension
 
 # Resolve a payload name to its supported versions, binaries, and region.
 as11_appl_payload_versions = $(strip $(foreach v,$(AS11_PAYLOAD_LAYOUT_VERSIONS),$(if $(filter $(1),$(AS11_PAYLOADS_$(v))),$(v))))
