@@ -173,6 +173,9 @@ PLATFORM = Platform('air10', categories=(
               True, 'patch_backlight_adapt', category='Quality of life'),
         Patch('patch-keep-backlight', 'Toggle screen keep-awake by holding the encoder',
               True, 'enable_keep_backlight', category='Quality of life'),
+        Patch('patch-therapy-screen-timeout',
+              'Keep the screen on for 60 seconds after the last touch during therapy',
+              False, 'patch_therapy_screen_timeout', category='Quality of life'),
         Patch('patch-custom-palette', 'Patch the custom color palette',
               True, 'custom_palette', category='Quality of life', parameters=(
                   Parameter('palette-colors',

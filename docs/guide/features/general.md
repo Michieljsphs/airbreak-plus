@@ -352,6 +352,12 @@ is still being dried.
 - After the 30 minutes the machine goes back to normal standby.
 - There is no menu setting: the patch is the switch. SX567 only.
 
+## Therapy Screen Timeout
+
+Off by default. When enabled, the screen stays on for 60 seconds after your
+last touch during therapy, instead of the stock 10 seconds. Standby is
+unchanged.
+
 ## Motor Runtime Warning
 
 The patch removes the "Motor life exceeded" nag screen that stock firmware can

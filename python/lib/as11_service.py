@@ -30,6 +30,9 @@ COMMAND_WRITE = 0x05
 COMMAND_RESET = 0x06
 COMMAND_READ_LZ4 = 0x07
 COMMAND_WRITE_LZ4 = 0x08
+COMMAND_SECURITY_INFO = 0x09
+COMMAND_ENABLE_SECURITY = 0x0D
+COMMAND_DISABLE_SECURITY = 0x0E
 
 STATUS_OK = 0x00
 STATUS_BAD_COMMAND = 0x01
@@ -48,11 +51,14 @@ STATUS_NAMES = {
     0x0B: "EntryTimeout",
     0x0C: "DecodeFailure",
     0x0D: "Busy",
+    0x0E: "SecurityConflict",
 }
 
 TARGET_FGCB = 0x01
 TARGET_SPIN = 0x02
 TARGET_BKPS = 0x03
+TARGET_SRAM = 0x04
+TARGET_RTCB = 0x05
 
 FLASH_BASE = 0x08000000
 FLASH_SIZE = 0x00200000
@@ -61,6 +67,9 @@ FLASH_PROGRAM_SIZE = 32
 NOR_SIZE = 0x01000000
 NOR_ERASE_SIZE = 0x00010000
 BKPSRAM_SIZE = 0x00001000
+AXI_SRAM_BASE = 0x24000000
+AXI_SRAM_SIZE = 0x00080000
+RTC_BKP_COUNT = 32
 
 ISOTP_SINGLE_FRAME = 0x00
 ISOTP_FIRST_FRAME = 0x10
@@ -76,6 +85,9 @@ ISOTP_MAX_PACKET_SIZE = 0xFFF
 _HEADER = struct.Struct("<BBBBHH")
 _CRC = struct.Struct("<H")
 _INFO = struct.Struct("<BBB16s")
+_SECURITY_FLAGS = struct.Struct("<BBBB")
+_SECURITY_VALUES = {0: False, 1: True, 0xFF: None}
+_OTA0006_SIGNATURE_POLICIES = {0: "not_required", 1: "required", 2: "unsupported", 0xFF: "unknown"}
 _READ = struct.Struct("<BIH")
 _ERASE = struct.Struct("<BII")
 _WRITE = struct.Struct("<BI")
@@ -117,6 +129,15 @@ class ServiceInfo:
     fgbl_build_id: str
 
 
+@dataclass(frozen=True)
+class ServiceSecurityInfo:
+    security_enabled: bool | None = None
+    fgbl_secure: bool | None = None
+    boot_signatures_enforced: bool | None = None
+    ota0006_signature_policy: str = "unknown"
+    public_key_sha256: bytes | None = None
+
+
 class _ServiceClient:
     """Common request and response handling for service transports."""
 
@@ -151,6 +172,8 @@ class _ServiceClient:
                 f"received 0x{response.command:02X}"
             )
         if response.status != STATUS_OK:
+            if response.payload:
+                raise FramingError("service error response must not carry a payload")
             raise ServiceResponseError(response.command, response.status)
         return response.payload
 
@@ -173,6 +196,39 @@ class _ServiceClient:
             service_version=(major, minor, patch),
             fgbl_build_id=build_id,
         )
+
+    def security_info(self, *, timeout: float = 5.0) -> ServiceSecurityInfo:
+        try:
+            payload = self.request(COMMAND_SECURITY_INFO, timeout=timeout)
+        except ServiceResponseError as exc:
+            if exc.command == COMMAND_SECURITY_INFO and exc.status == STATUS_BAD_COMMAND:
+                return ServiceSecurityInfo()
+            raise
+
+        if len(payload) not in (_SECURITY_FLAGS.size, _SECURITY_FLAGS.size + 32):
+            raise FramingError(f"service SECURITY_INFO payload has {len(payload)} bytes; expected 4 or 36")
+        flags = _SECURITY_FLAGS.unpack_from(payload)
+        if any(value not in _SECURITY_VALUES for value in flags[:3]) or flags[3] not in _OTA0006_SIGNATURE_POLICIES:
+            raise FramingError(f"invalid service SECURITY_INFO flags: {flags}")
+        return ServiceSecurityInfo(
+            security_enabled=_SECURITY_VALUES[flags[0]],
+            fgbl_secure=_SECURITY_VALUES[flags[1]],
+            boot_signatures_enforced=_SECURITY_VALUES[flags[2]],
+            ota0006_signature_policy=_OTA0006_SIGNATURE_POLICIES[flags[3]],
+            public_key_sha256=payload[_SECURITY_FLAGS.size:] or None,
+        )
+
+    def enable_security(self, *, timeout: float = 5.0) -> None:
+        """Queue FGBL protection for the next reset."""
+        payload = self.request(COMMAND_ENABLE_SECURITY, timeout=timeout)
+        if payload:
+            raise FramingError("service ENABLE_SECURITY response must not carry a payload")
+
+    def disable_security(self, *, timeout: float = 5.0) -> None:
+        """Wait for OpenFGBL to remove protection and verify the result."""
+        payload = self.request(COMMAND_DISABLE_SECURITY, timeout=timeout)
+        if payload:
+            raise FramingError("service DISABLE_SECURITY response must not carry a payload")
 
     def read(self, target: int, offset: int, length: int, *,
              timeout: float = 5.0) -> bytes:
@@ -226,7 +282,8 @@ class _ServiceClient:
                   timeout: float = 5.0):
         done = 0
         while done < length:
-            if self._read_lz4_supported:
+            # The codec scratch buffer resides in AXI SRAM.
+            if target != TARGET_SRAM and self._read_lz4_supported:
                 chunk_length = min(MAX_LZ4_DATA, length - done)
                 try:
                     chunk = self._read_lz4(
@@ -258,7 +315,7 @@ class _ServiceClient:
     def write(self, target: int, offset: int, data: bytes, *,
               timeout: float = 5.0) -> None:
         data = bytes(data)
-        if self._write_lz4_supported and len(data) <= MAX_LZ4_DATA:
+        if target != TARGET_SRAM and self._write_lz4_supported and len(data) <= MAX_LZ4_DATA:
             encoded = _lz4_block.compress(
                 data, mode="fast", acceleration=1, store_size=False
             )

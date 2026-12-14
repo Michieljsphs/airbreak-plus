@@ -22,9 +22,9 @@ import subprocess
 import sys
 
 from lib.as11_conf_discovery import discover_rpc_json_permission_count
-from lib.as11_firmware import S11Firmware
+from lib.as11_firmware import S11Firmware, openfgbl_version
 from lib.as11_patch_versions import AS11_FGBL_PATCH_VERSIONS, AS11_PATCH_VERSIONS
-from lib.compiled_payload import CompiledPayloadMixin
+from lib.compiled_payload import CompiledPayloadMixin, CompiledPayloadUnavailable
 from lib.patch_runner import (
     PatchOutcome, PatchVersionUnavailable, apply_patch_phases, apply_reported_patch, exit_with,
     run_main, run_unreported_step)
@@ -332,6 +332,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 return "_".join(match.groups())
         raise ValueError("cannot derive %s payload version" % region)
 
+    def _payload_version_supported(self, region=None):
+        if region == "FGBL":
+            return self.asf.has_fgbl and any(
+                self.asf.bid == version["bid"] for version in AS11_FGBL_PATCH_VERSIONS.values()
+            )
+        return region in (None, "APPL") and self.asf.appx_version_key() in AS11_PATCH_VERSIONS
+
     def _payload_layout_template(self, region=None):
         region = "APPL" if region is None else region
         if region == "APPL":
@@ -355,39 +362,75 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key() if ver is None else ver
         version = AS11_PATCH_VERSIONS.get(ver)
         if version is None or feature not in version:
-            raise PatchVersionUnavailable(
-                "WARN", "%s is not ported to APPX %s" % (feature, ver)
-            )
+            raise PatchVersionUnavailable("%s is not ported to APPX %s" % (feature, ver))
         data = version[feature]
         if data is None:
-            raise PatchVersionUnavailable(
-                "SKIP", "%s does not apply to APPX %s" % (feature, ver)
-            )
+            raise PatchVersionUnavailable("%s does not apply to APPX %s" % (feature, ver))
         return data
 
     def record_patch_outcome(self, name, outcome):
         """Record the current status of one enabled patch."""
         self.patch_outcomes[name] = outcome.status
 
+    def patch_integrity_check(self):
+        """Allow modified FGBL, CONF, and APPL to boot under FGBL 2.1."""
+        if not self.asf.has_fgbl:
+            return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
+        version = self._payload_version_key("FGBL")
+        version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
+        if (version_data is None or self.asf.bid != version_data["bid"] or
+                "integrity_check" not in version_data):
+            return PatchOutcome.skip(f"integrity check bypass unavailable for bootloader {self.asf.bid}")
+        for address, before, after in version_data["integrity_check"]:
+            self.asf.patch_exact(address, before, after)
+        self.asf.boot_signatures_disabled = True
+        return PatchOutcome.ok()
+
+    def patch_ota_signature_check(self):
+        """Allow OTA 0006 without sig on FGBL 2.1."""
+        if not self.asf.has_fgbl:
+            return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
+        version = self._payload_version_key("FGBL")
+        version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
+        if (version_data is None or self.asf.bid != version_data["bid"] or
+                "ota_signature_check" not in version_data):
+            return PatchOutcome.skip(f"Patch unavailable for bootloader {self.asf.bid}")
+        if not self.asf.boot_signatures_disabled:
+            raise ValueError("patch-ota-signature-check requires patch-integrity-check")
+        self.asf.patch_exact(*version_data["ota_signature_check"])
+        return PatchOutcome.ok()
+
     def patch_fgbl_service(self):
         """Add bootloader support for firmware dump and restore over CAN."""
         if not self.asf.has_fgbl:
             return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
         version = self._payload_version_key("FGBL")
         version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
-        if version_data is None:
-            raise ValueError("FGBL service: unsupported bootloader BID %r" % self.asf.bid)
-        storage = {}
+        if version_data is None or self.asf.bid != version_data["bid"]:
+            return PatchOutcome.skip(f"FGBL service unavailable for bootloader {self.asf.bid}")
+        if "integrity_check" in version_data and not self.asf.boot_signatures_disabled:
+            raise ValueError("FGBL 2.1 service requires patch-integrity-check")
+        prepared = {}
         for role in ("gate", "extension"):
             name = "as11_fgbl_service_" + role
-            data, _ = self._load_versioned_bin(name, region="FGBL")
-            storage[role], _ = self._inject_payload(name, data, region="FGBL")
-        for hook, role in (("selector_hook", "gate"),
-                           ("dispatch_hook_storage", "extension")):
-            # bl stock handler -> bl injected service handler
+            data, _, _ = self._load_versioned_payload(name, region="FGBL")
+            prepared[role] = self._validate_payload(name, data, region="FGBL")
+        for payload in prepared.values():
+            self._install_payload(payload)
+        for hook in version_data["gate_hooks"]:
             self.asf.write_thumb2_bl_target(
-                self.asf.ptr_to_off(version_data[hook]), storage[role]
+                self.asf.ptr_to_off(hook), prepared["gate"].storage
             )
+        self.asf.write_thumb2_bl_target(
+            self.asf.ptr_to_off(version_data["dispatch_hook_storage"]),
+            prepared["extension"].storage
+        )
         return PatchOutcome.ok()
 
     def mop_callback_dispatcher_available(self):
@@ -435,15 +478,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(self.mop_callback_handlers), context["handler_capacity"])
             )
 
-        data = context["data"]
+        payload = context["payload"]
         handler_table = context["handler_table"]
         original = context["original"]
         start = context["start"]
         ver = context["version"]
 
-        flash, _off = self._inject_payload(
-            AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, data
-        )
+        flash, _off = self._install_payload(payload)
         table_off = handler_table - self.asf.FLASH_BASE
         self.asf.write_u32(table_off, original)
         for index, handler in enumerate(self.mop_callback_handlers):
@@ -458,7 +499,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         print(
             "  MOP callback dispatcher: build/%s_%s.bin (%dB) at 0x%08X" %
-            (AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, ver, len(data), flash)
+            (payload.name, ver, len(payload.data), flash)
         )
         print(
             "  EnumDataItem writeback: 0x%08X -> 0x%08X" %
@@ -473,16 +514,12 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         ver = self._payload_version_key()
         try:
-            anchors = self._patch_version_data(
-                "mop_callback_dispatcher", ver
-            )
-        except PatchVersionUnavailable as exc:
-            self.mop_callback_dispatcher_outcome = PatchOutcome(
-                exc.status, str(exc)
-            )
+            anchors = self._patch_version_data("mop_callback_dispatcher", ver)
+            data, _, elf_path = self._load_versioned_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD)
+        except (PatchVersionUnavailable, CompiledPayloadUnavailable) as exc:
+            self.mop_callback_dispatcher_outcome = PatchOutcome.skip(str(exc))
             return self.mop_callback_dispatcher_outcome
 
-        data, _, elf_path = self._load_versioned_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD)
         start = self._elf_symbol_addr(elf_path, "start")
         handler_table = self._elf_symbol_addr(
             elf_path, "mop_callback_handler_table"
@@ -507,7 +544,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             )
 
         self.mop_callback_dispatcher_context = {
-            "data": data,
+            "payload": self._validate_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, data),
             "handler_capacity": handler_table_size // 4 - 2,
             "handler_table": handler_table,
             "original": original,
@@ -563,7 +600,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             return outcome
 
         context = self.rpc_dispatcher_context
-        data = context["data"]
+        payload = context["payload"]
         object_table = context["object_table"]
         object_capacity = context["object_capacity"]
         init_entry = context["init_entry"]
@@ -576,7 +613,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(self.rpc_objects), object_capacity)
             )
 
-        flash, _off = self._inject_payload(AS11_RPC_DISPATCHER_PAYLOAD, data)
+        flash, _off = self._install_payload(payload)
         table_off = object_table - self.asf.FLASH_BASE
         for index, rpc_object in enumerate(self.rpc_objects):
             self.asf.write_u32(table_off + index * 4, rpc_object)
@@ -584,7 +621,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         replacement_entry = ((start | 1) - init_entry) & 0xFFFFFFFF
         self.asf.patch_exact(init_entry, struct.pack("<I", original_entry), struct.pack("<I", replacement_entry))
-        print("  RPC dispatcher: build/%s_%s.bin (%dB) at 0x%08X" % (AS11_RPC_DISPATCHER_PAYLOAD, ver, len(data), flash))
+        print("  RPC dispatcher: build/%s_%s.bin (%dB) at 0x%08X" % (payload.name, ver, len(payload.data), flash))
         return PatchOutcome.ok()
 
     def _prepare_rpc_dispatcher(self):
@@ -595,11 +632,11 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key()
         try:
             anchors = self._patch_version_data("rpc_dispatcher", ver)
-        except PatchVersionUnavailable as exc:
-            self.rpc_dispatcher_outcome = PatchOutcome(exc.status, str(exc))
+            data, _, elf_path = self._load_versioned_payload(AS11_RPC_DISPATCHER_PAYLOAD)
+        except (PatchVersionUnavailable, CompiledPayloadUnavailable) as exc:
+            self.rpc_dispatcher_outcome = PatchOutcome.skip(str(exc))
             return self.rpc_dispatcher_outcome
 
-        data, _, elf_path = self._load_versioned_payload(AS11_RPC_DISPATCHER_PAYLOAD)
         start = self._elf_symbol_addr(elf_path, "start")
         registry_ctor = self._elf_symbol_addr(elf_path, "rpc_profile_json_formatter_registry_ctor")
         object_table = self._elf_symbol_addr(elf_path, "rpc_object_table")
@@ -615,7 +652,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             )
 
         self.rpc_dispatcher_context = {
-            "data": data,
+            "payload": self._validate_payload(AS11_RPC_DISPATCHER_PAYLOAD, data),
             "init_entry": init_entry,
             "object_capacity": object_table_size // 4 - 1,
             "object_table": object_table,
@@ -911,7 +948,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         menu_payload = None
         menu_symbols = None
         if self.custom_menu_entries or removed_rows or self.custom_texts:
-            menu_payload, _payload_ver, elf_path = self._load_versioned_payload(AS11_CUSTOM_SETTINGS_PAYLOAD)
+            data, _payload_ver, elf_path = self._load_versioned_payload(AS11_CUSTOM_SETTINGS_PAYLOAD)
+            menu_payload = self._validate_payload(AS11_CUSTOM_SETTINGS_PAYLOAD, data)
         if self.custom_menu_entries or removed_rows:
             factory_symbols = {
                 name: self._elf_symbol_addr(elf_path, symbol)
@@ -1008,9 +1046,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         # Apply the prepared payload, descriptor, ABI, and reclaim changes.
         menu_flash = None
         if menu_payload is not None:
-            menu_flash, _off = self._inject_payload(
-                AS11_CUSTOM_SETTINGS_PAYLOAD, menu_payload
-            )
+            menu_flash, _off = self._install_payload(menu_payload)
             if self.custom_texts:
                 self._install_custom_texts(layout, elf_path)
 
@@ -1109,7 +1145,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             print(
                 "  custom settings: build/%s_%s.bin (%dB) at 0x%08X" %
                 (AS11_CUSTOM_SETTINGS_PAYLOAD, ver,
-                 len(menu_payload), menu_flash)
+                 len(menu_payload.data), menu_flash)
             )
         return PatchOutcome.ok()
 
@@ -1306,13 +1342,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         if not rows:
             return PatchOutcome.skip("TSS descriptor unavailable")
         row = rows[0]
-        self.asf.update_descriptor_flags(row, {
-            "ACT": True, "VIS": True, "MOD": True, "RPC": True, "RPW": True,
-        })
         menu = AS11_PATCH_VERSIONS.get(self._payload_version_key(), {}).get("therapy_screen_style")
         options = row["n_options"]
         if menu is not None and self._therapy_screen_style_auto(menu):
             options = max(options, TSS_AUTO + 1)
+        self.asf.update_descriptor_flags(row, {
+            "ACT": True, "VIS": True, "MOD": True, "RPC": True, "RPW": True,
+        })
         self.asf.write_descriptor_fields(row, {"n_options": options, "option_mask": (1 << options) - 1})
         self.storage_register_members("HST", "TSS")
         if menu is None:
@@ -1329,7 +1365,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
     def _therapy_screen_style_auto(self, anchors):
         """Add raw TSS 3: Simple in CPAP, AutoSet and AutoSet for Her, otherwise Pressure."""
-        if "pressure_bar_registration_call" not in anchors:
+        if ("pressure_bar_registration_call" not in anchors or
+                not self._supports_compiled_payload(AS11_THERAPY_SCREEN_STYLE_PAYLOAD)):
             return False
         data, _, elf_path = self._load_versioned_payload(AS11_THERAPY_SCREEN_STYLE_PAYLOAD)
         register_call = self.asf.ptr_to_off(anchors["pressure_bar_registration_call"])
@@ -1878,11 +1915,10 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 version["set_state_prologue"]):
             raise ValueError("cellular download: state-machine hook does not match")
 
-        self.rpc_object_register(rpc_object, "AirbreakDownload")
-
         flash, _off = self._inject_payload(
             AS11_CELLULAR_DOWNLOAD_PAYLOAD, data
         )
+        self.rpc_object_register(rpc_object, "AirbreakDownload")
         self.asf.write_u32(
             task_slot_param - self.asf.FLASH_BASE,
             version["task_pointer_slot"],
@@ -2392,9 +2428,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             return outcome
         data, ver, elf_path = self._load_versioned_payload(AS11_VID_SPOOF_PAYLOAD)
         handler = self._elf_symbol_addr(elf_path, "start")
-        self.mop_callback_register_handler(handler, "vid_spoof")
-
         flash, _off = self._inject_payload(AS11_VID_SPOOF_PAYLOAD, data)
+        self.mop_callback_register_handler(handler, "vid_spoof")
         print(
             "Patching runtime VID spoof... build/%s_%s.bin (%dB) at 0x%08X" %
             (AS11_VID_SPOOF_PAYLOAD, ver, len(data), flash)
@@ -2449,6 +2484,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key()
         data, _payload_ver, elf_path = self._load_versioned_payload(AS11_AIRBREAK_INFO_PAYLOAD)
         rpc_object = self._elf_symbol_addr(elf_path, "airbreak_info_rpc_object")
+        version_object = self._elf_symbol_addr(elf_path, "openfgbl_version_rpc_object")
         manifest_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json")
         manifest_capacity = self._elf_symbol_size(elf_path, "airbreak_info_json")
         manifest_length_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json_length")
@@ -2465,9 +2501,9 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(manifest), manifest_capacity)
             )
 
-        self.rpc_object_register(rpc_object, "AirbreakInfo")
-
         flash, _off = self._inject_payload(AS11_AIRBREAK_INFO_PAYLOAD, data)
+        self.rpc_object_register(rpc_object, "AirbreakInfo")
+        self.rpc_object_register(version_object, "OpenFgblVersion")
         self.asf.patch(manifest, addr=manifest_addr - self.asf.FLASH_BASE, verbose=False)
         self.asf.write_u32(manifest_length_addr - self.asf.FLASH_BASE, len(manifest))
 
@@ -2493,9 +2529,21 @@ def run_patcher(args, detail_log=None):
     with open(args.INFILE, "rb") as f:
         asf = S11Firmware(f)
 
+    asf.print_info()
     if args.OPERATION == "INFO":
         return 0
 
+    asf.prepare_for_patching()
+    fgbl_integrity_required = asf.has_fgbl and any(
+        version_data["bid"] == asf.bid and "integrity_check" in version_data
+        for version_data in AS11_FGBL_PATCH_VERSIONS.values()
+    )
+    if fgbl_integrity_required and any(
+            PATCH_OPTIONS.selected(args, PATCH_OPTIONS.patch(name))
+            for name in ("patch-fgbl-service", "patch-ota-signature-check")):
+        if args.patch_integrity_check is False:
+            raise ValueError("selected FGBL 2.1 patches require --patch-integrity-check y")
+        args.patch_integrity_check = True
     rpc_method_permissions = {
         method: dict(vcid_permissions)
         for method, vcid_permissions in DEFAULT_RPC_METHOD_PERMISSIONS.items()
@@ -2524,18 +2572,25 @@ def run_patcher(args, detail_log=None):
         backlight_delay_ms=args.backlight_delay_ms,
     )
 
-    outcomes = apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
+    outcomes = apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log, require_explicit=True)
     for option, outcome in outcomes.items():
         patches.record_patch_outcome(option, outcome)
 
 
     print("\n=== Finalization")
-    custom_settings_outcome = apply_reported_patch("finalize-custom-settings", patches.finalize_custom_settings, args, detail_log)
+    custom_settings_outcome = apply_reported_patch(
+        "finalize-custom-settings", patches.finalize_custom_settings, args, detail_log, switch="patch-custom-settings")
     if "patch-custom-settings" in patches.patch_outcomes:
         patches.record_patch_outcome("patch-custom-settings", custom_settings_outcome)
 
+    applied = {option for option, status in patches.patch_outcomes.items() if status in ("OK", "WARN")}
+    errors = PATCH_OPTIONS.missing_dependencies(applied)
+    if errors:
+        raise ValueError("; ".join(errors))
+
     apply_reported_patch("finalize-storage", patches.finalize_storage, args, detail_log)
-    apply_reported_patch("finalize-enum-labels", patches.finalize_enum_labels, args, detail_log)
+    if custom_settings_outcome.status == "OK":
+        apply_reported_patch("finalize-enum-labels", patches.finalize_enum_labels, args, detail_log)
 
     mop_dispatcher_outcome = apply_reported_patch(
         "patch-mop-callback-dispatcher",
@@ -2550,7 +2605,8 @@ def run_patcher(args, detail_log=None):
         )
 
     if patches.airbreak_info_enabled:
-        airbreak_info_outcome = apply_reported_patch("finalize-airbreak-info", patches.finalize_airbreak_info, args, detail_log)
+        airbreak_info_outcome = apply_reported_patch(
+            "finalize-airbreak-info", patches.finalize_airbreak_info, args, detail_log, switch="patch-airbreak-info")
         patches.record_patch_outcome("patch-airbreak-info", airbreak_info_outcome)
 
     apply_reported_patch("patch-rpc-dispatcher", patches.patch_rpc_dispatcher, args, detail_log)
