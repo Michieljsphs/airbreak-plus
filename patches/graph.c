@@ -2,14 +2,28 @@
 #include "stubs.h"
 #include "common_code.h"
 #include "therapy_screen.h"
-#include "therapy_worker.h"
+
+/* The trace's state in each graph widget: the last column drawn (-1 for
+ * none), its values and y, and the scales and what the sweep has seen.
+ */
+typedef struct {
+	int last_pos_x;
+	int flow_sum;
+	short flow_y, pressure_y;
+	signed char last_flow;
+	uint8 last_pressure;
+	uint8 pressure_min, pressure_max;
+	uint8 flow_scale, pressure_low, pressure_span;
+} graph_trace_t;
 
 typedef struct {
 	uint32 vtable;
 	uint32 hwin;
 	int position;
-	int last_pos_x;
+	graph_trace_t trace;
 } graph_widget_t;
+
+STATIC void trace_init(graph_trace_t *t);
 
 typedef int (*graph_draw_t)(graph_widget_t *obj);
 typedef int (*graph_update_t)(graph_widget_t *obj, int new_position);
@@ -34,7 +48,7 @@ extern void memcpy_unrolled(void *destination, const void *source,
 graph_widget_t *MAIN graph_widget_alloc(void) {
 	graph_widget_t *obj = malloc(sizeof(*obj));
 	if (obj)
-		obj->last_pos_x = -1;
+		trace_init(&obj->trace);
 	return obj;
 }
 
@@ -45,12 +59,13 @@ STATIC bool graph_enabled(void) {
 /* The native round gauge occupies the first 124 bytes. */
 typedef struct {
 	uint8 native[124];
-	int last_pos_x, top;
+	int top;
+	graph_trace_t trace;
 } graph_simple_t;
 
 graph_simple_t *MAIN graph_simple_alloc(void) {
 	graph_simple_t *obj = malloc(sizeof(*obj));
-	if (obj) { obj->last_pos_x = -1; obj->top = -1; }
+	if (obj) { trace_init(&obj->trace); obj->top = -1; }
 	return obj;
 }
 
@@ -96,61 +111,42 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 /* Live flow and pressure trace: a sweep chart over the whole strip, about
  * four breaths wide. Flow is the blue curve with a dim fill to the zero line
  * in the middle; the commanded pressure is the green line on top. Each has
- * its own scale, chosen again each time the pen wraps to the left edge, so
- * small breaths and a small pressure swing still fill the strip.
+ * its own scale, chosen again each time the pen wraps to the left edge from
+ * what the last sweep showed, so small breaths and a small pressure swing
+ * still fill the strip.
  *
- * The therapy task samples one column per 70 ms into a buffer, so the curve
- * has no gaps when the screen redraws more slowly, and a repaint or a new
- * scale redraws the whole strip from the buffer.
+ * Nothing is stored but the last sample: columns the screen skipped are
+ * filled in on a straight line from it. After a menu, or for one sweep after
+ * a new scale, the strip to the right of the pen is blank or at the old scale
+ * until the pen has passed.
  */
 #define TRACE_COLUMNS 240
 /* 70 ms a column, 16.8 s across: about four breaths at 14 a minute. */
 #define TRACE_TICKS_PER_COLUMN 7
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 8
-
-typedef struct {
-	therapy_worker node;
-	/* Flow in 0.5 L/min, commanded pressure in 0.1 cmH2O, per column. */
-	signed char flow[TRACE_COLUMNS];
-	uint8 pressure[TRACE_COLUMNS];
-	/* Column the worker wrote last, and the one the screen drew last. */
-	uint8 head, drawn;
-	/* Flow scale: half the strip height in L/min. Pressure scale: the
-	 * bottom edge and the height in cmH2O.
-	 */
-	uint8 flow_scale, pressure_low, pressure_span;
-	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
-	uint8 running, rescaled;
-	short top, bottom;
-} trace_state_t;
+/* Most columns filled in on a line: one second. */
+#define TRACE_MAX_FILL 14
 
 static const uint8 flow_scales[] = { 15, 20, 25, 30, 40, 50, 60, 80 };
 static const uint8 pressure_spans[] = { 4, 6, 8, 10, 15, 20, 25 };
 
-STATIC void trace_noop(therapy_worker *node) { }
+/* GUI colors are 0xBBGGRR. */
+#define TRACE_FLOW 0xFF8800
+#define TRACE_FLOW_FILL 0x552200
+#define TRACE_PRESSURE 0x00FF88
+#define TRACE_ZERO 0x404040
 
-STATIC void trace_zero(void *p, unsigned size) {
-	uint8 *b = p;
-	while (size--)
-		*b++ = 0;
-}
-STATIC void trace_tick(therapy_worker *node);
-
-/* Slot 6 is the worker pass the therapy task runs at 100 Hz. */
-static const therapy_worker_method trace_methods[7] = {
-	trace_noop, trace_noop, trace_noop, trace_noop,
-	trace_noop, trace_noop, trace_tick
-};
-
-STATIC unsigned irq_save(void) {
-	unsigned saved;
-	__asm__ volatile ("mrs %0, primask\n\tcpsid i" : "=r" (saved) :: "memory");
-	return saved;
-}
-
-STATIC void irq_restore(unsigned saved) {
-	__asm__ volatile ("msr primask, %0" :: "r" (saved) : "memory");
+/* Not inlined: both allocs call it. */
+__attribute__((noinline)) STATIC void trace_init(graph_trace_t *t) {
+	t->last_pos_x = -1;
+	t->flow_y = -1;
+	t->flow_scale = 30;
+	t->pressure_low = 4;
+	t->pressure_span = 15;
+	t->flow_sum = 0;
+	t->pressure_min = 255;
+	t->pressure_max = 0;
 }
 
 /* Flow: the smallest scale of at least 2.4 times the mean |flow| of the last
@@ -158,139 +154,70 @@ STATIC void irq_restore(unsigned saved) {
  * rest. Pressure: from 1 cmH2O below the lowest value to the smallest span
  * that holds the highest.
  */
-STATIC void trace_rescale(trace_state_t *s) {
-	int sum = 0, low = 255, high = 0;
-	for (int x = 0; x < TRACE_COLUMNS; x++) {
-		int f = s->flow[x];
-		sum += f < 0 ? -f : f;
-		low = min(low, (int)s->pressure[x]);
-		high = max(high, (int)s->pressure[x]);
-	}
-	/* sum is in 0.5 L/min over 240 columns: 2.4 x mean = sum / 200. */
+STATIC void trace_rescale(graph_trace_t *t) {
+	/* flow_sum is in 0.5 L/min over 240 columns: 2.4 x mean = sum / 200. */
 	unsigned i = 0;
-	while (i < sizeof(flow_scales) - 1 && flow_scales[i] * 200 < sum)
+	while (i < sizeof(flow_scales) - 1 && flow_scales[i] * 200 < t->flow_sum)
 		i++;
-	low = max(low / 10 - 1, 0);
+	int low = max(t->pressure_min / 10 - 1, 0);
 	unsigned j = 0;
 	while (j < sizeof(pressure_spans) - 1 &&
-	       (low + pressure_spans[j]) * 10 < high + 5)
+	       (low + pressure_spans[j]) * 10 < t->pressure_max + 5)
 		j++;
-	s->flow_scale = flow_scales[i];
-	s->pressure_low = low;
-	s->pressure_span = pressure_spans[j];
-	s->rescaled = 1;
-}
-
-STATIC void trace_tick(therapy_worker *node) {
-	trace_state_t *s = (trace_state_t *)node;
-	if (*therapy_mode == MODE_OFF) {
-		s->running = 0;
-		return;
+	if (t->pressure_max) {
+		t->flow_scale = flow_scales[i];
+		t->pressure_low = low;
+		t->pressure_span = pressure_spans[j];
 	}
-	if (!s->running) {
-		/* A new start: forget the last night's curve. */
-		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
-		s->running = 1;
-		s->rescaled = 1;
-	}
-	unsigned column = (*pap_timer / TRACE_TICKS_PER_COLUMN) % TRACE_COLUMNS;
-	if (column < s->head)
-		trace_rescale(s);
-	s->head = column;
-	s->flow[column] = clamp((int)(*flow_compensated * 2.0f), -127, 127);
-	s->pressure[column] = clamp((int)(p_command * 10.0f), 0, 255);
+	t->flow_sum = 0;
+	t->pressure_min = 255;
+	t->pressure_max = 0;
 }
 
-/* The trace, made on first use; NULL when the heap has no room. */
-STATIC trace_state_t *trace_state(void) {
-	trace_state_t *s = (trace_state_t *)therapy_worker_find(2, trace_methods);
-	if (s)
-		return s;
-	s = malloc(sizeof(*s));
-	if (!s)
-		return 0;
-	trace_zero(s, sizeof(*s));
-	s->flow_scale = 30;
-	s->pressure_low = 4;
-	s->pressure_span = 15;
-	/* The stock append links the node enabled, with the base worker methods,
-	 * whose unimplemented slots abort. This runs in the screen task while the
-	 * therapy task may be walking the list, so the node must not be seen
-	 * before it has the trace's own methods.
-	 */
-	unsigned saved = irq_save();
-	therapy_worker_append(&s->node, 2);
-	s->node.methods = trace_methods;
-	s->node.enabled = 1;
-	irq_restore(saved);
-	return s;
+/* One column: flow f in 0.5 L/min and pressure p in 0.1 cmH2O, joined to
+ * the previous column's values.
+ */
+STATIC void trace_column(graph_trace_t *t, int x, int f, int p, int top,
+			 int bottom) {
+	const int half = (bottom - top) / 2;
+	const int mid = top + half;
+	int y = clamp(mid - f * half / (t->flow_scale * 2), top, bottom);
+	int yp = clamp(bottom - (p - t->pressure_low * 10) * (bottom - top) /
+				(t->pressure_span * 10), top, bottom);
+	/* Join to the previous column unless it is not on screen. */
+	bool join = x && t->flow_y >= 0;
+	int y0 = join ? t->flow_y : y;
+	int yp0 = join ? t->pressure_y : yp;
+	t->flow_y = y;
+	t->pressure_y = yp;
+	t->flow_sum += f < 0 ? -f : f;
+	t->pressure_min = min((int)t->pressure_min, p);
+	t->pressure_max = max((int)t->pressure_max, p);
+
+	GUI_SetColor(0x000000);
+	LCD_FillRect(x, top, x, bottom);
+	GUI_SetColor(TRACE_FLOW_FILL);
+	LCD_FillRect(x, min(y, mid), x, max(y, mid));
+	GUI_SetColor(TRACE_ZERO);
+	LCD_FillRect(x, mid, x, mid);
+	// 2 px lines
+	GUI_SetColor(TRACE_FLOW);
+	LCD_FillRect(x, min(y, y0), x, min(max(y, y0) + 1, bottom));
+	GUI_SetColor(TRACE_PRESSURE);
+	LCD_FillRect(x, min(yp, yp0), x, max(yp, yp0));
 }
 
-/* GUI colors are 0xBBGGRR. */
-#define COLOR_FLOW 0xFF8800
-#define COLOR_FLOW_FILL 0x552200
-#define COLOR_PRESSURE 0x00FF88
-#define COLOR_ZERO 0x404040
-#define COLOR_GRID 0x303030
-
-STATIC int trace_flow_y(const trace_state_t *s, int x) {
-	const int half = (s->bottom - s->top) / 2;
-	return clamp(s->top + half - s->flow[x] * half / (s->flow_scale * 2),
-		     (int)s->top, (int)s->bottom);
-}
-
-STATIC int trace_pressure_y(const trace_state_t *s, int x) {
-	return clamp(s->bottom - (s->pressure[x] - s->pressure_low * 10) *
-				 (s->bottom - s->top) / (s->pressure_span * 10),
-		     (int)s->top, (int)s->bottom);
-}
-
-/* A vertical run from y0 to y1 in column x, in either order. */
-STATIC void trace_run(int x, int y0, int y1, unsigned color) {
-	GUI_SetColor(color);
-	LCD_FillRect(x, min(y0, y1), x, max(y0, y1));
-}
-
-STATIC void trace_draw_column(const trace_state_t *s, int x) {
-	const int mid = (s->top + s->bottom) / 2;
-	const int quarter = (s->bottom - s->top) / 4;
-	const int prev = x > 0 ? x - 1 : x;
-	trace_run(x, s->top, s->bottom, 0x000000);
-	// dotted lines at half the flow scale either way
-	if ((x & 3) == 0) {
-		trace_run(x, mid - quarter, mid - quarter, COLOR_GRID);
-		trace_run(x, mid + quarter, mid + quarter, COLOR_GRID);
-	}
-	int y = trace_flow_y(s, x);
-	trace_run(x, y, mid, COLOR_FLOW_FILL);
-	trace_run(x, mid, mid, COLOR_ZERO);
-	// 2 px lines joined to the previous column
-	int y0 = trace_flow_y(s, prev);
-	trace_run(x, min(y, y0), min(max(y, y0) + 1, (int)s->bottom),
-		  COLOR_FLOW);
-	trace_run(x, trace_pressure_y(s, prev), trace_pressure_y(s, x),
-		  COLOR_PRESSURE);
-}
-
-STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bottom) {
-	trace_state_t *s = trace_state();
+STATIC int graph_draw_column(graph_trace_t *t, bool only_if_new, int top, int bottom) {
 	// don't do anything if we are not in an active therapy mode
-	if (!s || *therapy_mode == MODE_OFF) {
-		*last_pos_x = -1;
+	if (*therapy_mode == MODE_OFF) {
+		t->last_pos_x = -1;
 		return 0;
 	}
-	/* Sample here too while the worker pass has not run yet. */
-	if (!s->running)
-		trace_tick(&s->node);
-	const int head = s->head;
-	if (only_if_new && *last_pos_x == head)
-		return 0;
-	bool all = !only_if_new || *last_pos_x < 0 || s->rescaled ||
-		   top != s->top || bottom != s->bottom;
-	s->rescaled = 0;
-	s->top = top;
-	s->bottom = bottom;
-	*last_pos_x = head;
+
+	const int pos_x = (*pap_timer / TRACE_TICKS_PER_COLUMN) % TRACE_COLUMNS;
+	if (only_if_new && t->last_pos_x == pos_x) return 0;
+	const int f = clamp((int)(*flow_compensated * 2.0f), -127, 127);
+	const int p = clamp((int)(p_command * 10.0f), 0, 255);
 
 	// Draw within the graph strip, outside the native widget's rectangle.
 	unsigned * const color_ptr = (unsigned*)(gui_context + 60);
@@ -308,17 +235,35 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	*xOff = 0;
 	*yOff = 0;
 
-	/* All columns, or those the worker wrote since the last draw. */
-	int x = all ? 0 : (s->drawn + 1) % TRACE_COLUMNS;
-	int count = all ? TRACE_COLUMNS :
-		(head - s->drawn + TRACE_COLUMNS) % TRACE_COLUMNS;
-	while (count-- > 0) {
-		trace_draw_column(s, x);
+	/* The columns since the last one drawn, on a line from its values.
+	 * After a start, or a pause of more than a second (a menu shown), only
+	 * the current column, not joined to the old one.
+	 */
+	int x = t->last_pos_x;
+	int count = (pos_x - x + TRACE_COLUMNS) % TRACE_COLUMNS;
+	if (x < 0 || count > TRACE_MAX_FILL) {
+		count = 1;
+		t->flow_y = -1;
+	}
+	if (count <= 1) {
+		count = 1;
+		t->last_flow = f;
+		t->last_pressure = p;
+	}
+	const int f0 = t->last_flow, p0 = t->last_pressure;
+	x = (pos_x - count + 1 + TRACE_COLUMNS) % TRACE_COLUMNS;
+	for (int i = 1; i <= count; i++) {
+		if (x == 0)
+			trace_rescale(t);
+		trace_column(t, x, f0 + (f - f0) * i / count,
+			     p0 + (p - p0) * i / count, top, bottom);
 		x = (x + 1) % TRACE_COLUMNS;
 	}
-	s->drawn = head;
+	t->last_pos_x = pos_x;
+	t->last_flow = f;
+	t->last_pressure = p;
 	GUI_SetColor(0x000000);
-	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
+	LCD_FillRect(pos_x + 1, top, pos_x + TRACE_GAP, bottom);
 
 	clip[0] = old_clip[0];
 	clip[1] = old_clip[1];
@@ -334,11 +279,11 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 int MAIN graph_widget_draw(graph_widget_t *obj) {
 	int result = ((graph_draw_t)graph_draw_original)(obj);
 	if (!graph_enabled()) {
-		obj->last_pos_x = -1;
+		obj->trace.last_pos_x = -1;
 		return result;
 	}
 	if (graph_widget_is_invalidated())
-		graph_draw_column(&obj->last_pos_x, false, 155, 235);
+		graph_draw_column(&obj->trace, false, 155, 235);
 	return result;
 }
 
@@ -347,21 +292,21 @@ int MAIN graph_widget_draw(graph_widget_t *obj) {
 int MAIN graph_widget_update(graph_widget_t *obj, int new_position) {
 	int result = ((graph_update_t)graph_update_original)(obj, new_position);
 	if (!graph_enabled()) {
-		obj->last_pos_x = -1;
+		obj->trace.last_pos_x = -1;
 		return result;
 	}
-	graph_draw_column(&obj->last_pos_x, true, 155, 235);
+	graph_draw_column(&obj->trace, true, 155, 235);
 	return result;
 }
 
 STATIC void graph_simple_column(graph_simple_t *obj, bool only_if_new) {
-	if (!graph_enabled()) { obj->last_pos_x = -1; return; }
+	if (!graph_enabled()) { obj->trace.last_pos_x = -1; return; }
 	/* Use the gap below the round gauge; leave the 41-pixel footer intact. */
 	int top = gui_base_window_y0(obj) + gui_base_window_height(obj) + 1;
 	if (top < 198) top = 198;
 	if (top >= 276) return;
-	if (top != obj->top) { obj->top = top; obj->last_pos_x = -1; }
-	graph_draw_column(&obj->last_pos_x, only_if_new, top, 277);
+	if (top != obj->top) { obj->top = top; obj->trace.last_pos_x = -1; }
+	graph_draw_column(&obj->trace, only_if_new, top, 277);
 }
 
 void MAIN graph_simple_draw(graph_simple_t *obj) {

@@ -143,6 +143,8 @@ indicator. Bar is the default.
   big breath, like a sigh, runs off the edge rather than shrinking the rest.
   There are no numbers on the graph, so it shows the shape of your breathing
   rather than exact values.
+- **After a menu:** the graph is not kept in memory, so after a menu or
+  message has covered it, it fills in again as it is drawn from left to right.
 
 ## Humid Start
 
