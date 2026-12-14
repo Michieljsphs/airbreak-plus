@@ -1,20 +1,18 @@
 # Climate Graph
 
-The therapy-screen graph can show the humidifier climate instead of the flow
-and pressure trace. It is meant for checking [Humid Start](humid_start.md): it
-records the first hour of therapy (or the width you choose) and then stops, so
-in the morning that stretch is still on the screen.
+The climate graph shows the humidifier climate on the **Graph** choice of the
+**Therapy scr.** setting. It is meant for checking [Humid Start](humid_start.md):
+it records the first hour of therapy (or the width you choose) and then stops,
+so in the morning that stretch is still on the screen.
 
 Enable it with `--patch-graph-climate y`. It requires `--patch-therapy-screen`
-(on by default). You can't switch between the two graphs on the device: with
-`--patch-graph-climate` every **+Graph** choice of the **Therapy scr.** setting
-shows the climate chart, and the other choices show no graph, as before.
+(on by default). The **+Graph** choices keep the live breathing graph; the
+climate chart is recorded all through therapy either way, so you can switch to
+**Graph** at any time and see the whole stretch.
 
 ## What it shows
 
-The chart fills the strip below the gauge where the trace is drawn, on both the
-bar and the simple therapy screen. The **Graph** choice of **Therapy scr.**
-gives it most of the screen instead: from below the title bar down to the
+The chart covers most of the screen: from below the title bar down to the
 bottom divider, over the mode and pressure readouts and the pressure bar,
 which are not drawn while it is shown. Time runs from left to right: 240 pixel
 columns, each covering the chart width divided by 240, which is 15 seconds for
@@ -90,7 +88,7 @@ settings.
   therapy runs rebuilds the page, which does not clear the chart.
 
 `--patch-graph-keep-screen-on` keeps the screen on during therapy for the
-**+Graph** choices.
+**Graph** and **+Graph** choices.
 
 ## Not yet checked on a device
 

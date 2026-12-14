@@ -3631,7 +3631,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return PatchOutcome.ok(None, *details)
 
     def patch_graph_climate(self):
-        """Draw the climate chart instead of the flow and pressure trace."""
+        """Draw the climate chart on the Graph therapy screen."""
         if 'therapy_screen' not in self.applied_payloads:
             return PatchOutcome.skip("therapy-screen payload not installed")
         address = self._write_payload_u8('therapy_screen', 'graph_climate', 1)

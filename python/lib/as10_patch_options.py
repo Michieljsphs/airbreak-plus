@@ -147,7 +147,7 @@ PLATFORM = Platform('air10', categories=(
               'Add a choice of therapy screen styles, with optional flow and pressure graph',
               True, 'patch_therapy_screen', category='Quality of life'),
         Patch('patch-graph-climate',
-              'Show the climate chart instead of the flow and pressure trace: plate and tube temperatures '
+              'Show the climate chart on the Graph therapy screen: plate and tube temperatures '
               'and estimated RH over --graph-width.',
               False, 'patch_graph_climate', category='Quality of life',
               requires=('patch-therapy-screen',), parameters=(
