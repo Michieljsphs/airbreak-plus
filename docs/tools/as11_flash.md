@@ -92,17 +92,37 @@ bridge, default port `39011`. See [connection syntax](as11_config.md#connection)
 | `--fingerprint-preset NAME` | `build`, `flash` | Default `auto`: live `flash` queries `ApplicationIdentifier`; for FGBL-only updates, a missing application preset falls back to `BootloaderIdentifier`. Offline `build` requires an explicit preset or fingerprint overrides when needed |
 | `--conf-appl-fingerprint U32` | `build`, `flash` | Override CONF/APPL compatibility fingerprint |
 | `--fgbl-appl-fingerprint U32` | `build`, `flash` | Override FGBL/APPL compatibility fingerprint |
-| `--fg-security-fingerprint U32` | `build`, `flash` | Override security fingerprint; queried live, zero offline |
+| `--fg-security-fingerprint U32` | `build`, `flash` | Select the FGBL public-key digest by `_SKF`; queried live, zero offline |
 | `--fix-crc` | `build`, `flash` | Repair input CRC footers in memory |
-| `--force` | `build`, `flash`, `upload` | Override local validation failures |
+| `--force` | `build`, `flash`, `upload`, `apply ABC` | Allow the local validation failures listed below |
 | `--dry-run` | `flash`, `upload` | Validate and preview the plan offline; `flash` requires explicit fingerprints when automatic discovery would need the device |
 | `--verify-timeout SECONDS` | `flash`, `upload` | `CheckUpgradeFile` and apply timeout; default `120` |
 
 `build --help` lists fingerprint presets. Individual fingerprint options
 override preset values.
 
+| Commands | Accepted with `--force` |
+|----------|-------------------------|
+| `build`, `flash`, `upload`, `apply ABC` | A block CRC16 mismatch, with any bootloader |
+| `flash`, `upload`, `apply ABC` | A `CONF` or `APPL` signature that fails verification when the device reports FGBL 2.1.0 and the update leaves the device's FGBL in place |
+| `upload`, `apply ABC` | Selected container errors, including descriptor and payload CRC32 mismatches |
+
+The bootloader determines which checks a block must pass; see
+[resmed_image validation](resmed_image.md#validation). For live OTA, the
+client uses the incoming FGBL if the update includes one, and otherwise the
+device's `BootloaderIdentifier`.
+
+If `upload` requires `--force`, repeat it for a separate `apply ABC`.
+To repair the CRC16 before creating the container, use `build --fix-crc`
+or `flash --fix-crc`.
+
+> **Stock FGBL 2.1.0 checks block signatures after programming.** A block with
+> an invalid signature can leave the device unable to boot.
+
 For the security fingerprint, live `flash` reads `_SBA` and `_SKF` unless
-overridden. When `_SBA` is `No`, it uses zero.
+overridden. When `_SBA` is `No`, it uses zero. An offline `build` for a device
+with FGBL 2.1.0 requires `--fg-security-fingerprint`; the full digest is
+derived from the matching public key in `keys/fgbl/`.
 
 Input options and target selection are listed under [Firmware inputs](#firmware-inputs).
 Apply options are listed under [Apply modes](#apply-modes).
@@ -237,6 +257,7 @@ Apply a previously uploaded and verified container without repeating
 |--------|---------|
 | `--hash HEX64` | Successful upload's SHA-256 instead of a host `ABC` file |
 | `--authentication HEX64` | Precomputed HMAC instead of an OTA key |
+| `--force` | With a host `ABC` file, allow the same [local validation failures](#container-options) as `upload` |
 
 Default apply mode and key sources are listed under [Apply modes](#apply-modes).
 The host file must be the same container that was uploaded.
@@ -325,8 +346,8 @@ Encrypted-BLE selectors are listed in
 ## Bootloader service
 
 The `service` command accesses bootloader storage over CAN or an AirCANnect
-TCP bridge. It requires `patch-fgbl-service`; see the
-[installation and entry guide](../guide/as11/service_dump.md).
+TCP bridge. OpenFGBL provides the service directly. Stock FGBL requires
+`patch-fgbl-service`; see the [installation and entry guide](../guide/as11/service_dump.md).
 
 | Command | Operation |
 |---------|-----------|
@@ -336,7 +357,10 @@ TCP bridge. It requires `patch-fgbl-service`; see the
 | `flash` | Program selected firmware regions and reset |
 | `read-flash` / `write-flash` | Read/write internal flash |
 | `read-nor` / `write-nor` | Read/write physical NOR |
+| `ota-key` | Save the device-specific OTA key as 64 hexadecimal characters |
 | `read-bkpsram` / `write-bkpsram` | Read/write backup SRAM |
+| `read-sram` / `write-sram` | Read/write AXI SRAM |
+| `read-rtc-bkp` / `write-rtc-bkp` | Read/write RTC backup registers |
 
 ### enter
 
@@ -356,8 +380,9 @@ Direct CAN sends a continuous 1 Mbit/s entry burst with `INFO` probes every
 sequence at the bridge; its response handling is specified in the
 [TCP service protocol](../as11/bootloader_service_protocol.md#aircannect-tcp-transport).
 
-Manual entry holds Start/Stop during reset or power-on, or supplies the CAN
-burst; release the button or stop the burst when the status LED blinks.
+For manual entry, hold Start/Stop or send the CAN entry burst during reset
+or power-on. Release the button or stop the burst when the status LED starts
+alternating between white and green.
 
 ```sh
 as11_flash.py -d can:/dev/ttyACM0 service enter
@@ -371,7 +396,7 @@ service reset [--timeout SECONDS]
 ```
 
 `info` reports the service version and bootloader build ID without accessing
-storage; `reset` starts the normal application once Start/Stop is released.
+storage. Release Start/Stop before `reset` to request a normal boot.
 
 | Option | Meaning | Default |
 |--------|---------|---------|
@@ -394,7 +419,7 @@ verify each fragment by readback, and reset.
 | Option | Meaning | Default |
 |--------|---------|---------|
 | `--fix-crc` | Repair input CRC footers in memory before programming | Off |
-| `--force` | Permit programming despite local validation failures | Off |
+| `--force` | Allow a block CRC16 mismatch, with any bootloader | Off |
 
 [Firmware inputs](#firmware-inputs) and [Transport options](#transport-options)
 apply. CRC checks run before connecting. An already-running service is reused
@@ -411,16 +436,21 @@ as11_flash.py -d can:/dev/ttyACM0 service flash --conf conf.bin --appl appl.bin
 service read-flash FILE [REGION | OFFSET LENGTH] [--enter] [OPTIONS]
 service read-nor FILE [VOLUME | OFFSET LENGTH] [--enter] [OPTIONS]
 service read-bkpsram FILE [OFFSET LENGTH] [--enter] [OPTIONS]
+service read-sram FILE [OFFSET LENGTH] [--enter] [OPTIONS]
+service ota-key FILE [--enter] [OPTIONS]
 ```
 
 `read-flash` reads internal STM32 flash, `read-nor` reads the physical SPI NOR,
-and `read-bkpsram` reads the 4 KiB battery-backed SRAM. All commands require an
-output file `FILE`; the default range is the complete target. `--enter` first
+`read-bkpsram` reads the 4 KiB battery-backed SRAM, and `read-sram` reads the
+512 KiB AXI SRAM. Their default range is the complete target. `ota-key` reads
+just the key and writes a hex file for `--key-file`. All read commands require
+an output file `FILE`. `--enter` first
 enters service mode as [enter](#enter) does, within a 30-second entry window;
 the service stays active after the read.
 `REGION` selects a named flash region. `OFFSET` and `LENGTH` select a byte
 range: flash uses absolute addresses from `0x08000000`; NOR and backup SRAM
-use zero-based offsets. Backup-SRAM offset zero corresponds to `0x38800000`.
+use zero-based offsets. Backup-SRAM offset zero corresponds to `0x38800000`;
+AXI SRAM uses absolute addresses starting at `0x24000000`.
 
 `VOLUME` selects `settings`, `datalog`, or `upgrade` (also `nor:0`, `nor:1`,
 or `nor:2`). The file contains only that physical volume, starting at file
@@ -428,8 +458,8 @@ offset zero. Volume sizes and NOR offsets are listed in the
 [NOR layout](as11_nor_tool.md#layout).
 
 Flash reads accept the named regions `FGBL`, `CONF`, `APPL`, `APCX`, and
-`FGCB`, together with their normal `as11_flash.py` aliases. The output file is
-opened directly; a failed transfer leaves the bytes received before the
+`FGCB`, together with their normal `as11_flash.py` aliases. For the raw
+`read-*` commands, a failed transfer leaves the bytes received before the
 failure in that file.
 
 Complete NOR and single-volume dumps can be inspected and extracted with
@@ -448,6 +478,7 @@ as11_flash.py -d can:/dev/ttyACM0 service read-nor settings.bin settings
 service write-flash FILE [REGION | OFFSET LENGTH] [OPTIONS]
 service write-nor FILE [OFFSET LENGTH] [OPTIONS]
 service write-bkpsram FILE [OFFSET LENGTH] [OPTIONS]
+service write-sram FILE OFFSET LENGTH [OPTIONS]
 ```
 
 `write-flash` and `write-nor` erase the selected storage units, program them,
@@ -459,6 +490,9 @@ Ranges must align to the storage erase unit: 128 KiB for internal flash and
 
 `write-bkpsram` writes backup SRAM directly and verifies it without erase. Its
 offset is relative to `0x38800000`; without a range it writes all 4096 bytes.
+`write-sram` writes the selected AXI SRAM range directly and verifies it without
+erase. The range is required. Writing memory used by the running service can
+interrupt the connection before verification completes.
 
 For a named flash region or numeric range, the input may contain either that
 range alone or the complete 2 MiB internal-flash image. A numeric SPI-NOR range
@@ -469,10 +503,25 @@ as11_flash.py -d can:/dev/ttyACM0 service write-flash flash.bin APPL
 as11_flash.py -d can:/dev/ttyACM0 service write-bkpsram bkpsram.bin
 ```
 
+### RTC backup registers
+
+```text
+service read-rtc-bkp [INDEX] [--enter] [OPTIONS]
+service write-rtc-bkp INDEX VALUE [OPTIONS]
+```
+
+`INDEX` is `0..31` or a register name such as `BKP3R`. Without an index,
+`read-rtc-bkp` prints all 32 values. `VALUE` is an unsigned 32-bit integer in
+decimal or `0x`-prefixed hexadecimal. Writes are verified by the service.
+
+```sh
+as11_flash.py -d can:/dev/ttyACM0 service read-rtc-bkp BKP3R
+```
+
 ### Transport options
 
-Reads and writes use LZ4 compression automatically when the Python `lz4`
-module and service support it; other transfers use uncompressed blocks.
+Storage reads and writes use LZ4 compression when the Python `lz4` module and
+service support it. AXI SRAM transfers use uncompressed blocks.
 
 | Option | Meaning | Default |
 |--------|---------|---------|
@@ -486,8 +535,8 @@ block size. Device flow control and framing are specified in the
 ## Output
 
 Text identity, container, validation, and transfer reports. Transport logs and
-errors go to stderr. `build`, `--save-abc`, and `service read-*` write binary
-files; failed service reads leave partial output at the requested path.
+errors go to stderr. `build`, `--save-abc`, and service storage reads write binary
+files; failed storage reads leave partial output at the requested path.
 
 ## Environment
 

@@ -114,6 +114,16 @@ Device dumps so far indicate the OTA key can vary per device.
 
 ## Retrieving the local OTA key
 
+With the [bootloader service](../guide/as11/service_dump.md) installed, save
+the key directly to a file over CAN:
+
+```sh
+python3 python/as11_flash.py -d can:/dev/ttyACM0 service ota-key ota-key.hex --enter
+```
+
+The device stays in service mode after the read. Use `service reset` to return
+to the application.
+
 For a device connected over SWD/OpenOCD, the repository includes a small
 read-only helper:
 
@@ -196,7 +206,7 @@ Secondary descriptor:
 | `0x04` | 4 | target code: `CONF`, `APPL`, `APCX`, `FGBL`, or `FGCB` |
 | `0x08` | 4 | CONF/APPL compatibility fingerprint |
 | `0x0c` | 4 | FGBL/APPL compatibility fingerprint |
-| `0x10` | 4 | flow-generator security fingerprint; checked against `_SKF` when `_SBA` is `Yes` |
+| `0x10` | 32 | FGBL public-key SHA-256 digest for 2.1.0; zero for 1.1.0. The first 4 bytes are the little-endian `_SKF` value |
 | `0x40` | 4 | rest length |
 | `0x44` | 4 | CRC32 over rest |
 | `0x48` | 4 | segment count, required `1..0xff` for apply |
@@ -264,11 +274,10 @@ The boundary fingerprints are compared with constants compiled into the
 running APPL. They are independent of the payload and descriptor CRCs. The
 SRAM updater does not repeat these checks.
 
-The flow-generator security fingerprint at descriptor offset `0x10` is checked
-separately. When `_SBA` is `Yes`, it must equal `_SKF`; a mismatch rejects the
-container and emits `FgUpgradeFileFingerprintMismatch`. When `_SBA` is `No`,
-the field is ignored. `_SBE` is populated from the same firmware security
-record but does not participate in this comparison.
+The APPL compares the first four digest bytes with `_SKF` when `_SBA`
+is `Yes`; a mismatch emits `FgUpgradeFileFingerprintMismatch`.
+FGBL 2.1.0 also compares the complete 32-byte digest with its public key during apply.
+FGBL 1.1.0 does not check this digest.
 
 Known values:
 

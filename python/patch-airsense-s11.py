@@ -12,7 +12,6 @@
 # See LICENSE in main repository for distribution license and additional restrictions.
 
 import argparse
-import binascii
 import datetime
 import fnmatch
 import json
@@ -22,22 +21,15 @@ import struct
 import subprocess
 import sys
 
-from lib.as11_conf_discovery import (
-    discover_conf_global_count,
-    discover_dataitem_layout,
-    discover_rpc_json_permission_count,
-)
+from lib.as11_conf_discovery import discover_rpc_json_permission_count
+from lib.as11_firmware import S11Firmware, openfgbl_version
 from lib.as11_patch_versions import AS11_FGBL_PATCH_VERSIONS, AS11_PATCH_VERSIONS
-from lib.compiled_payload import CompiledPayloadMixin
+from lib.compiled_payload import CompiledPayloadMixin, CompiledPayloadOccupied, CompiledPayloadUnavailable
 from lib.patch_runner import (
     PatchOutcome, PatchVersionUnavailable, apply_patch_phases, apply_reported_patch, exit_with,
     run_main, run_unreported_step)
 from lib import patch_options
 from lib.as11_patch_options import RPC_DATAITEM_PERMISSION_FLAGS
-
-
-def crc16_ccitt_false(data, crc=0xFFFF):
-    return binascii.crc_hqx(data, crc)
 
 
 def airbreak_version():
@@ -156,21 +148,6 @@ DEFAULT_RPC_DATAITEM_PERMISSIONS = {
     },
 }
 
-DATAITEM_FLAG_MASKS = {
-    "ACT": 0x0001,
-    "VIS": 0x0002,
-    "MOD": 0x0004,
-    "SGN": 0x0008,
-    "INH": 0x0010,
-    "VAL": 0x0020,
-    "ULK": 0x0040,
-    "RAW": 0x0080,
-    "MON": 0x0100,
-    "RPC": 0x0200,
-    "RPW": 0x0400,
-    "PST": 0x0800,
-}
-
 # Known RPC permission selector values
 KNOWN_RPC_PERMISSION_VCIDS = (
     0x0380,  # CAN small JSON-RPC lane, 600-byte buffer; paired with host 0x0381
@@ -281,687 +258,6 @@ AS11_THERAPY_SCREEN_STYLE_PAYLOAD = "as11_therapy_screen_style"
 TSS_AUTO = 3
 
 
-class S11Firmware(object):
-
-    FLASH_BASE = 0x08000000
-
-    FGBL_OFF = 0x00000
-    FGBL_SIZE = 0x20000
-    CONF_OFF = 0x20000
-    CONF_SIZE = 0x20000
-    APPL_OFF = 0x40000
-    APPL_SIZE = 0x1C0000
-
-    GLOBALS_REL = 0x104
-    BID_OFFSET = FGBL_OFF + 0x4000
-
-    G1_STRIDE = 10
-    G2_STRIDE = 32
-    G3_STRIDE = 20
-    G5_STRIDE = 16
-    G10_STRIDE = 14
-
-    DESCRIPTOR_FIELDS = {
-        "g1": {
-            "flags": (0x00, 2),
-            "data_rule_id": (0x02, 1),
-            "linked_counter_index": (0x04, 2),
-            "change_event_queue_index": (0x06, 1),
-            "buffer_capacity": (0x08, 2),
-        },
-        "g2": {
-            "flags": (0x00, 2),
-            "data_rule_id": (0x02, 1),
-            "linked_counter_index": (0x04, 2),
-            "change_event_queue_index": (0x06, 1),
-            "default": (0x08, 4),
-            "max": (0x0C, 4),
-            "min": (0x10, 4),
-            "decimal_places": (0x14, 1),
-            "scale": (0x16, 2),
-            "step": (0x18, 2),
-            "bounds_slot": (0x1A, 1),
-            "sample_block_signal_id": (0x1B, 1),
-            "quantity_class": (0x1C, 1),
-        },
-        "g3": {
-            "flags": (0x00, 2),
-            "data_rule_id": (0x02, 1),
-            "linked_counter_index": (0x04, 2),
-            "change_event_queue_index": (0x06, 1),
-            "default_mask": (0x08, 4),
-            "editable_mask": (0x0C, 4),
-            "bit_count": (0x10, 1),
-            "selection_order_offset": (0x12, 2),
-        },
-        "g5": {
-            "flags": (0x00, 2),
-            "data_rule_id": (0x02, 1),
-            "linked_counter_index": (0x04, 2),
-            "change_event_queue_index": (0x06, 1),
-            "default_option": (0x08, 1),
-            "n_options": (0x09, 1),
-            "reserved": (0x0A, 2),
-            "option_mask": (0x0C, 4),
-        },
-    }
-
-    def __init__(self, fileobj):
-        self.fw = bytearray(fileobj.read())
-        self.crcfunc = crc16_ccitt_false
-        self._rpc_json_index = None
-        self._conf_free = None
-
-        self.validate()
-        self.setup_arrays()
-        self.short_names = self.build_short_names()
-        self.appl_nodes = self.build_appl_nodes()
-
-    def validate(self):
-        if len(self.fw) < self.APPL_OFF + self.APPL_SIZE:
-            raise IOError("Input is too small for an S11 full firmware image")
-
-        self.data_version = self.u32(self.CONF_OFF)
-        self.bid = self.read_str(self.BID_OFFSET, 16)
-        self.platform = self.read_str(self.CONF_OFF + 0x18, 16)
-        self.model = self.read_str(self.CONF_OFF + 0x28, 16)
-        self.codename = self.read_str(self.CONF_OFF + 0x38, 16)
-        self.appl_ver = self.find_app_version() or "unknown"
-
-        if self.platform != "SIMPLICITY":
-            raise IOError("Not an AS11 firmware (platform='%s')" % self.platform)
-
-        print("Firmware Info:")
-        print("  Bootloader       " + self.bid)
-        print("  Application      " + self.appl_ver)
-        print("  Platform         %s / %s / %s" % (self.platform, self.model, self.codename))
-
-        bad_crcs = []
-        for name, off, size in self.blocks():
-            crc_off = off + size - 2
-            stored = (self.fw[crc_off] << 8) | self.fw[crc_off + 1]
-            computed = self.crcfunc(bytes(self.fw[off:crc_off]))
-            if stored != computed:
-                bad_crcs.append("%s stored=0x%04X computed=0x%04X" %
-                                (name, stored, computed))
-        if bad_crcs:
-            raise ValueError("invalid input firmware CRC: %s" %
-                             ", ".join(bad_crcs))
-
-    def blocks(self):
-        return (
-            ("FGBL", self.FGBL_OFF, self.FGBL_SIZE),
-            ("CONF", self.CONF_OFF, self.CONF_SIZE),
-            ("APPL", self.APPL_OFF, self.APPL_SIZE),
-        )
-
-    def find_app_version(self):
-        last = None
-        appl = bytes(self.fw[self.APPL_OFF:self.APPL_OFF + self.APPL_SIZE])
-        for match in re.finditer(rb"(\d+\.\d+\.\d+\.[0-9a-f]{7,40})", appl):
-            last = match.group(1).decode("ascii", errors="replace")
-        if last:
-            return last
-
-        text = appl.decode("latin1", errors="ignore")
-        last = None
-        for match in re.finditer(r"SW\d+\.(\d+\.\d+\.\d+\.\d+(?:\.[0-9a-f]{7,40})?)", text):
-            last = match.group(1)
-        if last:
-            return last
-        for match in re.finditer(r"(?<!\d)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?!\d)", text):
-            last = match.group(1)
-        return last
-
-    def appx_version_key(self):
-        match = re.match(r"^(\d+)\.(\d+)\.(\d+)(?:\.|$)", self.appl_ver)
-        if match is None:
-            raise ValueError("cannot derive APPX payload version from %r" % self.appl_ver)
-        return "_".join(match.groups())
-
-    def read_str(self, off, length):
-        return bytes(self.fw[off:off + length]).decode("ascii", errors="replace").split("\x00")[0]
-
-    def u8(self, off):
-        return self.fw[off]
-
-    def u16(self, off):
-        return struct.unpack_from("<H", self.fw, off)[0]
-
-    def u32(self, off):
-        return struct.unpack_from("<I", self.fw, off)[0]
-
-    def write_u8(self, off, value):
-        self.fw[off] = value & 0xFF
-
-    def write_u16(self, off, value):
-        struct.pack_into("<H", self.fw, off, value & 0xFFFF)
-
-    def write_u32(self, off, value):
-        struct.pack_into("<I", self.fw, off, value & 0xFFFFFFFF)
-
-    def ptr_to_off(self, ptr):
-        off = ptr - self.FLASH_BASE
-        if 0 <= off < len(self.fw):
-            return off
-        return None
-
-    def off_to_addr(self, off):
-        return self.FLASH_BASE + off
-
-    def string_at_ptr(self, ptr, max_len=120, allow_empty=False):
-        off = self.ptr_to_off(ptr)
-        if off is None:
-            return None
-        end_limit = min(len(self.fw), off + max_len + 1)
-        end = self.fw.find(b"\x00", off, end_limit)
-        if end < 0:
-            return None
-        if end == off and not allow_empty:
-            return None
-        raw = bytes(self.fw[off:end])
-        if any(byte < 0x20 or byte > 0x7E for byte in raw):
-            return None
-        return raw.decode("ascii")
-
-    def find_bytes(self, dataseq, start=0, unique=True):
-        if isinstance(dataseq, str):
-            dataseq = bytes.fromhex(dataseq)
-        needle = tuple(dataseq)
-
-        def find_from(pos):
-            end = len(self.fw) - len(needle) + 1
-            for off in range(pos, end):
-                for idx, byte in enumerate(needle):
-                    if byte is not None and self.fw[off + idx] != byte:
-                        break
-                else:
-                    return off
-            return -1
-
-        i1 = find_from(start)
-        if i1 < 0:
-            raise ValueError("Passed sequence not found")
-        if not unique:
-            return i1
-        i2 = find_from(i1 + 1)
-        if i2 >= 0:
-            raise ValueError("Passed sequence is not unique! Found at 0x%x and 0x%x" % (i1, i2))
-        return i1
-
-    def read_thumb2_bl_target(self, off):
-        # Decode the target of a Thumb-2 immediate BL instruction.
-        first = self.u16(off)
-        second = self.u16(off + 2)
-        if (first & 0xF800) != 0xF000 or (second & 0xD000) != 0xD000:
-            raise ValueError("instruction at 0x%08X is not Thumb-2 BL" % self.off_to_addr(off))
-
-        sign = (first >> 10) & 1
-        j1 = (second >> 13) & 1
-        j2 = (second >> 11) & 1
-        i1 = (~(j1 ^ sign)) & 1
-        i2 = (~(j2 ^ sign)) & 1
-        immediate = (
-            (sign << 24)
-            | (i1 << 23)
-            | (i2 << 22)
-            | ((first & 0x03FF) << 12)
-            | ((second & 0x07FF) << 1)
-        )
-        if immediate & (1 << 24):
-            immediate -= 1 << 25
-        return self.off_to_addr(off) + 4 + immediate
-
-    def write_thumb2_bl_target(self, off, target):
-        """Replace a Thumb-2 BL target while preserving the call site."""
-        source = self.off_to_addr(off)
-        immediate = (target & ~1) - (source + 4)
-        if immediate & 1 or not -(1 << 24) <= immediate < (1 << 24):
-            raise ValueError(
-                "Thumb-2 BL from 0x%08X cannot reach 0x%08X" %
-                (source, target)
-            )
-
-        encoded = immediate & ((1 << 25) - 1)
-        sign = (encoded >> 24) & 1
-        i1 = (encoded >> 23) & 1
-        i2 = (encoded >> 22) & 1
-        j1 = ((~i1) & 1) ^ sign
-        j2 = ((~i2) & 1) ^ sign
-        first = 0xF000 | (sign << 10) | ((encoded >> 12) & 0x03FF)
-        second = (
-            0xD000 | (j1 << 13) | (j2 << 11) |
-            ((encoded >> 1) & 0x07FF)
-        )
-        self.write_u16(off, first)
-        self.write_u16(off + 2, second)
-
-    def thumb2_bw_bytes(self, off, target):
-        """Encode an unconditional Thumb-2 B.W from an image offset."""
-        source = self.off_to_addr(off)
-        immediate = (target & ~1) - (source + 4)
-        if immediate & 1 or not -(1 << 24) <= immediate < (1 << 24):
-            raise ValueError(
-                "Thumb-2 B.W from 0x%08X cannot reach 0x%08X" %
-                (source, target)
-            )
-
-        encoded = immediate & ((1 << 25) - 1)
-        sign = (encoded >> 24) & 1
-        i1 = (encoded >> 23) & 1
-        i2 = (encoded >> 22) & 1
-        j1 = ((~i1) & 1) ^ sign
-        j2 = ((~i2) & 1) ^ sign
-        first = 0xF000 | (sign << 10) | ((encoded >> 12) & 0x03FF)
-        second = (
-            0x9000 | (j1 << 13) | (j2 << 11) |
-            ((encoded >> 1) & 0x07FF)
-        )
-        return struct.pack("<HH", first, second)
-
-    def patch(self, patchdata, addr=None, dataseq=None, verbose=True,
-              checkempty=False, clobber=False):
-        patchdata = bytes(patchdata)
-        if addr is None:
-            if dataseq is None:
-                raise ValueError("Need addr or dataseq")
-            addr = self.find_bytes(dataseq)
-        if verbose:
-            print("Patching %d bytes at 0x%x" % (len(patchdata), addr))
-        if checkempty and not clobber and bytes(self.fw[addr:addr + len(patchdata)]) != b"\xFF" * len(patchdata):
-            raise ValueError("Appears data in section you want me to patch! Bailing out...")
-        self.fw[addr:addr + len(patchdata)] = patchdata
-
-    def patch_exact(self, address, before, after):
-        """Replace one fixed-size site when its current bytes are known."""
-        before = bytes.fromhex(before) if isinstance(before, str) else bytes(before)
-        after = bytes.fromhex(after) if isinstance(after, str) else bytes(after)
-        off = address - self.FLASH_BASE
-        current = bytes(self.fw[off:off + len(before)])
-        if current not in (before, after):
-            raise ValueError(
-                "patch site 0x%08X contains %s, expected %s" %
-                (address, current.hex(), before.hex())
-            )
-        if current == before:
-            self.fw[off:off + len(after)] = after
-            return True
-        return False
-
-    def globals_addr(self):
-        # Master table: trampoline at CONF+0x100, pointer at CONF+0x104.
-        ptr = self.u32(self.CONF_OFF + self.GLOBALS_REL)
-        off = self.ptr_to_off(ptr)
-        if off is None:
-            raise ValueError("globals pointer 0x%08X is outside image" % ptr)
-        return off
-
-    def read_globals(self):
-        out = []
-        base = self.globals_addr()
-        count = discover_conf_global_count(self.fw, base)
-        for idx in range(count):
-            value = self.u32(base + idx * 4)
-            off = self.ptr_to_off(value)
-            out.append({
-                "index": idx,
-                "value": value,
-                "offset": off,
-            })
-        return out
-
-    def globals_offset(self, idx):
-        row = self.globals[idx]
-        if row["offset"] is None:
-            raise ValueError(
-                "globals[%d] value 0x%08X is not a flash pointer" %
-                (idx, row["value"])
-            )
-        return row["offset"]
-
-    def allocate_conf(self, size, alignment=4):
-        """Reserve bytes from the high end of the main erased CONF area."""
-        if self._conf_free is None:
-            # Use the large gap between the tables and footer, not small FF
-            # fields inside descriptors. Keep reservations even before writing.
-            runs = list(re.finditer(rb"\xff+", self.fw[self.CONF_OFF:self.APPL_OFF]))
-            if not runs:
-                raise ValueError("CONF has no erased allocation space")
-            gap = max(runs, key=lambda run: run.end() - run.start())
-            self._conf_free = (self.CONF_OFF + gap.start(), self.CONF_OFF + gap.end())
-        start, end = self._conf_free
-        off = (end - size) // alignment * alignment
-        if off < start:
-            raise ValueError("CONF allocation exhausted: need %d bytes" % size)
-        self._conf_free = (start, off)
-        return off
-
-    def find_storage_group(self, name):
-        """Return the g[6] header for a three-letter settings filename stem."""
-        base = self.globals_offset(6)
-        for index in range(7):
-            off = base + index * 16
-            if self.read_str(off, 4) == name.upper():
-                return off
-        raise ValueError("unknown settings storage group %s" % name)
-
-    def extend_storage_group(self, name, identifiers):
-        """Append DataItems to a settings group and bind its update counter."""
-        header = self.find_storage_group(name)
-        counter = self.u16(header + 4)
-        old_off = self.ptr_to_off(self.u32(header + 8))
-        old_count = self.u8(header + 12)
-        members = [self.u16(old_off + index * 2) for index in range(old_count)]
-        rows = []
-        for identifier in identifiers:
-            matches = self.find_descriptors(identifier)
-            if not matches:
-                raise ValueError("unknown storage DataItem %s" % identifier)
-            rows.extend(matches)
-        for row in rows:
-            if row["var_id"] not in members:
-                members.append(row["var_id"])
-
-        if len(members) > 255:
-            raise ValueError("storage group %s exceeds 255 members" % name)
-        if len(members) != old_count:
-            data = struct.pack("<%dH" % len(members), *members)
-            off = self.allocate_conf(len(data))
-            self.fw[off:off + len(data)] = data
-            # Only the member list moves; the header and original list stay put.
-            self.write_u32(header + 8, self.FLASH_BASE + off)
-            self.write_u8(header + 12, len(members))
-            print("Extending %s storage: %d -> %d members at 0x%08X" %
-                  (name, old_count, len(members), self.FLASH_BASE + off))
-
-        # Membership controls serialization; the counter makes a Set schedule
-        # a write even when no other member of this group has changed.
-        for row in rows:
-            self.write_descriptor_fields(row, {"linked_counter_index": counter})
-
-    def setup_arrays(self):
-        self.globals = self.read_globals()
-        self.perm_table = self.globals_offset(18)
-
-        item_layout = discover_dataitem_layout(self.fw, self.APPL_OFF)
-        self.arrays = {
-            "g1": dict(base=self.globals_offset(1), stride=self.G1_STRIDE,
-                       count=item_layout.g1_count, id_base=item_layout.g1_base),
-            "g2": dict(base=self.globals_offset(2), stride=self.G2_STRIDE,
-                       count=item_layout.g2_count, id_base=item_layout.g2_base),
-            "g3": dict(base=self.globals_offset(3), stride=self.G3_STRIDE,
-                       count=item_layout.g3_count, id_base=item_layout.g3_base),
-            "g5": dict(base=self.globals_offset(5), stride=self.G5_STRIDE,
-                       count=item_layout.g5_count, id_base=item_layout.g5_base),
-        }
-
-        print("Arrays:    g1=%d g2=%d g3=%d g5=%d" % (
-            item_layout.g1_count, item_layout.g2_count,
-            item_layout.g3_count, item_layout.g5_count,
-        ))
-        print("Globals:   %d known entries, g11=%d" % (
-            len(self.globals), self.globals[11]["value"]
-        ))
-
-    def build_short_names(self):
-        base = self.globals_offset(9)
-        g5 = self.arrays["g5"]
-        count = g5["id_base"] + g5["count"]
-        return {
-            vid: bytes(self.fw[base + vid * 3:base + vid * 3 + 3]).decode("ascii")
-            for vid in range(count)
-        }
-
-    def valid_appl_name_entry(self, off):
-        if off + 8 > len(self.fw):
-            return False
-        ptr = self.u32(off)
-        vid = self.u16(off + 4)
-        pad = self.u16(off + 6)
-        if pad != 0 or not (vid < 0x1000 or vid == 0x7FFF):
-            return False
-        return self.string_at_ptr(ptr, allow_empty=True) is not None
-
-    def build_appl_nodes(self):
-        # APPL has a large [name pointer, var_id] metadata table. This gives
-        # long setting names such as ActiveTherapyProfile and TherapyLEDAlwaysOn.
-        appl_end = self.APPL_OFF + self.APPL_SIZE
-        best_named = 0
-        best_count = 0
-        best_start = None
-        for start in range(self.APPL_OFF, appl_end - 8, 4):
-            if not self.valid_appl_name_entry(start):
-                continue
-            if start > self.APPL_OFF and self.valid_appl_name_entry(start - 8):
-                continue
-            count = 0
-            named = 0
-            off = start
-            while off + 8 <= appl_end and self.valid_appl_name_entry(off):
-                name = self.string_at_ptr(self.u32(off), allow_empty=True)
-                if name:
-                    named += 1
-                count += 1
-                off += 8
-            if count >= 100 and named >= 50 and (named, count) > (best_named, best_count):
-                best_named = named
-                best_count = count
-                best_start = start
-        if best_start is None:
-            return {}
-
-        out = {}
-        for idx in range(best_count):
-            off = best_start + idx * 8
-            vid = self.u16(off + 4)
-            if vid >= 0x1000:
-                continue
-            name = self.string_at_ptr(self.u32(off), allow_empty=True)
-            if name:
-                out[vid] = name
-        return out
-
-    def var_name(self, vid):
-        return self.appl_nodes.get(vid, "") or self.short_names.get(vid, "")
-
-    def descriptor(self, array, idx):
-        spec = self.arrays[array]
-        if idx < 0 or idx >= spec["count"]:
-            raise IndexError("%s[%d] outside table" % (array, idx))
-        off = spec["base"] + idx * spec["stride"]
-        vid = spec["id_base"] + idx
-        short_name = self.short_names.get(vid, "")
-        long_name = self.appl_nodes.get(vid, "")
-        row = {
-            "array": array,
-            "index": idx,
-            "offset": off,
-            "address": self.off_to_addr(off),
-            "var_id": vid,
-            "short_name": short_name,
-            "long_name": long_name,
-            "name": long_name or short_name,
-            "flags": self.u16(off),
-            "active": bool(self.u16(off) & 1),
-        }
-        if array == "g5":
-            row.update({
-                "default_option": self.u8(off + 8),
-                "n_options": self.u8(off + 9),
-                "reserved": self.u16(off + 10),
-                "option_mask": self.u32(off + 12),
-            })
-        elif array == "g3":
-            row.update({
-                "default_mask": self.u32(off + 8),
-                "editable_mask": self.u32(off + 12),
-                "bit_count": self.u8(off + 16),
-                "selection_order_offset": self.u16(off + 18),
-            })
-        return row
-
-    def iter_descriptors(self, array):
-        for idx in range(self.arrays[array]["count"]):
-            yield self.descriptor(array, idx)
-
-    def find_descriptors(self, identifier, arrays=("g1", "g2", "g3", "g5")):
-        rows = []
-        if isinstance(identifier, int):
-            for array in arrays:
-                spec = self.arrays[array]
-                idx = identifier - spec["id_base"]
-                if 0 <= idx < spec["count"]:
-                    rows.append(self.descriptor(array, idx))
-        else:
-            wanted_short = identifier.upper().lstrip("_")
-            for array in arrays:
-                for row in self.iter_descriptors(array):
-                    short_name = row["short_name"]
-                    if ((short_name and short_name.upper().lstrip("_") == wanted_short) or
-                            row["long_name"] == identifier):
-                        rows.append(row)
-        return rows
-
-    def update_descriptor_flags(self, row, values):
-        """Set selected DataItem flags while preserving all other bits."""
-        flags = self.u16(row["offset"])
-        updated = flags
-        for name, enabled in values.items():
-            flag = name.upper()
-            if flag not in DATAITEM_FLAG_MASKS:
-                raise ValueError("unknown DataItem flag %s" % name)
-            mask = DATAITEM_FLAG_MASKS[flag]
-            updated = updated | mask if enabled else updated & ~mask
-        if updated != flags:
-            self.write_u16(row["offset"], updated)
-        return flags, updated
-
-    def _descriptor_field_layout(self, row, fields):
-        layout = self.DESCRIPTOR_FIELDS[row["array"]]
-        unknown = set(fields) - set(layout)
-        if unknown:
-            raise ValueError(
-                "unknown %s descriptor field(s): %s" %
-                (row["array"], ", ".join(sorted(unknown)))
-            )
-        return [(field,) + layout[field] for field in fields]
-
-    def write_descriptor_fields(self, row, fields):
-        """Update named fields in an existing DataItem descriptor."""
-        writers = {
-            1: self.write_u8,
-            2: self.write_u16,
-            4: self.write_u32,
-        }
-        for field, field_off, width in self._descriptor_field_layout(row, fields):
-            writers[width](row["offset"] + field_off, fields[field])
-
-    def read_descriptor_fields(self, row, fields):
-        """Read named fields from an existing DataItem descriptor."""
-        readers = {
-            1: self.u8,
-            2: self.u16,
-            4: self.u32,
-        }
-        return {
-            field: readers[width](row["offset"] + field_off)
-            for field, field_off, width in self._descriptor_field_layout(row, fields)
-        }
-
-    def enum_rpc_symbols(self, row, table):
-        """Map raw g[5] values to their firmware RPC names."""
-        if row["array"] != "g5":
-            raise ValueError("enum RPC values require a g5 descriptor")
-
-        table_off = self.ptr_to_off(table["rpc_enum_symbols"])
-        symbols = {}
-        for index in range(table["rpc_enum_symbol_count"]):
-            off = table_off + index * 12
-            enum_index = self.u32(off)
-            raw_value = self.u32(off + 4)
-            if enum_index == row["index"]:
-                symbol = self.string_at_ptr(self.u32(off + 8))
-                if symbol is not None:
-                    symbols[raw_value] = symbol
-        return symbols
-
-    def enum_rpc_values(self, row, table):
-        """Return enabled RPC symbols from a final g[5] descriptor."""
-        symbols = self.enum_rpc_symbols(row, table)
-        enabled = [
-            option for option in range(row["n_options"])
-            if option >= 32 or row["option_mask"] & (1 << option)
-        ]
-        missing = [option for option in enabled if option not in symbols]
-        if missing:
-            raise ValueError(
-                "missing RPC enum symbols for %s option(s) %s" %
-                (row["short_name"], ", ".join(map(str, missing)))
-            )
-        return [symbols[option] for option in enabled]
-
-    def rpc_json_index(self):
-        if self._rpc_json_index is None:
-            rows = {}
-            nodes = {}
-            for off in range(self.APPL_OFF, len(self.fw) - 12, 4):
-                if self.u32(off + 8) != 0x00007FFF:
-                    continue
-                name = self.string_at_ptr(self.u32(off))
-                value = self.string_at_ptr(self.u32(off + 4))
-                if not name or not value:
-                    continue
-                rows[off] = (name, value)
-                if value.startswith("!") and value[1:].isdigit():
-                    nodes[name] = int(value[1:])
-            self._rpc_json_index = rows, nodes
-        return self._rpc_json_index
-
-    def find_rpc_feature_setting_names(self):
-        rows, _ = self.rpc_json_index()
-        feature_offsets = [
-            off for off, (name, value) in rows.items()
-            if (name.endswith("Feature") and
-                value.startswith("!") and value[1:].isdigit())
-        ]
-        if not feature_offsets:
-            return []
-
-        # In the APPL JSON model, feature profile nodes are followed by their
-        # backing settings. The next therapy profile node ends the feature area.
-        names = []
-        seen = set()
-        off = max(feature_offsets) + 12
-        while True:
-            row = rows.get(off)
-            if row is None:
-                break
-            name, value = row
-            if value.startswith("!") and value[1:].isdigit():
-                if name.endswith("Profile"):
-                    break
-            elif value not in seen:
-                seen.add(value)
-                names.append(value)
-            off += 12
-        return names
-
-    def fix_crcs(self):
-        print("Updating checksums")
-        for _, off, size in self.blocks():
-            crc_off = off + size - 2
-            new_crc = self.crcfunc(bytes(self.fw[off:crc_off]))
-            self.fw[crc_off] = (new_crc >> 8) & 0xFF
-            self.fw[crc_off + 1] = new_crc & 0xFF
-            print("  block @0x%05X (%d bytes) -> CRC %04X" % (off, size, new_crc))
-
-    def write_output(self, filename, overwrite=False):
-        if os.path.exists(filename) and not overwrite:
-            raise IOError("File " + filename + " exists already.")
-        with open(filename, "wb") as f:
-            f.write(bytes(self.fw))
-
-
 class S11FirmwarePatches(CompiledPayloadMixin):
     """Patch methods for S11 firmware."""
 
@@ -1036,6 +332,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 return "_".join(match.groups())
         raise ValueError("cannot derive %s payload version" % region)
 
+    def _payload_version_supported(self, region=None):
+        if region == "FGBL":
+            return self.asf.has_fgbl and any(
+                self.asf.bid == version["bid"] for version in AS11_FGBL_PATCH_VERSIONS.values()
+            )
+        return region in (None, "APPL") and self.asf.appx_version_key() in AS11_PATCH_VERSIONS
+
     def _payload_layout_template(self, region=None):
         region = "APPL" if region is None else region
         if region == "APPL":
@@ -1059,37 +362,82 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key() if ver is None else ver
         version = AS11_PATCH_VERSIONS.get(ver)
         if version is None or feature not in version:
-            raise PatchVersionUnavailable(
-                "WARN", "%s is not ported to APPX %s" % (feature, ver)
-            )
+            raise PatchVersionUnavailable("%s is not ported to APPX %s" % (feature, ver))
         data = version[feature]
         if data is None:
-            raise PatchVersionUnavailable(
-                "SKIP", "%s does not apply to APPX %s" % (feature, ver)
-            )
+            raise PatchVersionUnavailable("%s does not apply to APPX %s" % (feature, ver))
         return data
 
     def record_patch_outcome(self, name, outcome):
         """Record the current status of one enabled patch."""
         self.patch_outcomes[name] = outcome.status
 
-    def patch_fgbl_service(self):
-        """Add bootloader support for firmware dump and restore over CAN."""
+    def patch_integrity_check(self):
+        """Allow modified FGBL, CONF, and APPL to boot under FGBL 2.1."""
+        if not self.asf.has_fgbl:
+            return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
         version = self._payload_version_key("FGBL")
         version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
-        if version_data is None:
-            raise ValueError("FGBL service: unsupported bootloader BID %r" % self.asf.bid)
-        storage = {}
+        if (version_data is None or self.asf.bid != version_data["bid"] or
+                "integrity_check" not in version_data):
+            return PatchOutcome.skip(f"integrity check bypass unavailable for bootloader {self.asf.bid}")
+        for address, before, after in version_data["integrity_check"]:
+            self.asf.patch_exact(address, before, after)
+        self.asf.boot_signatures_disabled = True
+        return PatchOutcome.ok()
+
+    def patch_ota_signature_check(self):
+        """Allow OTA 0006 without sig on FGBL 2.1."""
+        if not self.asf.has_fgbl:
+            return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
+        version = self._payload_version_key("FGBL")
+        version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
+        if (version_data is None or self.asf.bid != version_data["bid"] or
+                "ota_signature_check" not in version_data):
+            return PatchOutcome.skip(f"Patch unavailable for bootloader {self.asf.bid}")
+        if not self.asf.boot_signatures_disabled:
+            raise ValueError("patch-ota-signature-check requires patch-integrity-check")
+        self.asf.patch_exact(*version_data["ota_signature_check"])
+        return PatchOutcome.ok()
+
+    def patch_fgbl_service(self):
+        """Add bootloader support for firmware dump and restore over CAN."""
+        if not self.asf.has_fgbl:
+            return PatchOutcome.skip("FGBL unavailable in input image")
+        if openfgbl_version(self.asf.bid) is not None:
+            return PatchOutcome.skip("stock bootloader patch does not apply to OpenFGBL")
+        version = self._payload_version_key("FGBL")
+        version_data = AS11_FGBL_PATCH_VERSIONS.get(version)
+        if version_data is None or self.asf.bid != version_data["bid"]:
+            return PatchOutcome.skip(f"FGBL service unavailable for bootloader {self.asf.bid}")
+        if "integrity_check" in version_data and not self.asf.boot_signatures_disabled:
+            raise ValueError("FGBL 2.1 service requires patch-integrity-check")
+        prepared = {}
         for role in ("gate", "extension"):
             name = "as11_fgbl_service_" + role
-            data, _ = self._load_versioned_bin(name, region="FGBL")
-            storage[role], _ = self._inject_payload(name, data, region="FGBL")
-        for hook, role in (("selector_hook", "gate"),
-                           ("dispatch_hook_storage", "extension")):
-            # bl stock handler -> bl injected service handler
+            data, _, _ = self._load_versioned_payload(name, region="FGBL")
+            try:
+                prepared[role] = self._validate_payload(name, data, region="FGBL")
+            except CompiledPayloadOccupied as exc:
+                raise CompiledPayloadOccupied(
+                    f"{exc}.\nRestore the stock FGBL ({self.asf.bid}) in a copy of the dump, "
+                    "then patch the copy.\n"
+                    "  python3 python/resmed_image.py replace device-dump.bin device-original.bin --fgbl reference.bin"
+                ) from exc
+        for payload in prepared.values():
+            self._install_payload(payload)
+        for hook in version_data["gate_hooks"]:
             self.asf.write_thumb2_bl_target(
-                self.asf.ptr_to_off(version_data[hook]), storage[role]
+                self.asf.ptr_to_off(hook), prepared["gate"].storage
             )
+        self.asf.write_thumb2_bl_target(
+            self.asf.ptr_to_off(version_data["dispatch_hook_storage"]),
+            prepared["extension"].storage
+        )
         return PatchOutcome.ok()
 
     def mop_callback_dispatcher_available(self):
@@ -1137,15 +485,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(self.mop_callback_handlers), context["handler_capacity"])
             )
 
-        data = context["data"]
+        payload = context["payload"]
         handler_table = context["handler_table"]
         original = context["original"]
         start = context["start"]
         ver = context["version"]
 
-        flash, _off = self._inject_payload(
-            AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, data
-        )
+        flash, _off = self._install_payload(payload)
         table_off = handler_table - self.asf.FLASH_BASE
         self.asf.write_u32(table_off, original)
         for index, handler in enumerate(self.mop_callback_handlers):
@@ -1160,7 +506,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         print(
             "  MOP callback dispatcher: build/%s_%s.bin (%dB) at 0x%08X" %
-            (AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, ver, len(data), flash)
+            (payload.name, ver, len(payload.data), flash)
         )
         print(
             "  EnumDataItem writeback: 0x%08X -> 0x%08X" %
@@ -1175,16 +521,12 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         ver = self._payload_version_key()
         try:
-            anchors = self._patch_version_data(
-                "mop_callback_dispatcher", ver
-            )
-        except PatchVersionUnavailable as exc:
-            self.mop_callback_dispatcher_outcome = PatchOutcome(
-                exc.status, str(exc)
-            )
+            anchors = self._patch_version_data("mop_callback_dispatcher", ver)
+            data, _, elf_path = self._load_versioned_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD)
+        except (PatchVersionUnavailable, CompiledPayloadUnavailable) as exc:
+            self.mop_callback_dispatcher_outcome = PatchOutcome.skip(str(exc))
             return self.mop_callback_dispatcher_outcome
 
-        data, _, elf_path = self._load_versioned_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD)
         start = self._elf_symbol_addr(elf_path, "start")
         handler_table = self._elf_symbol_addr(
             elf_path, "mop_callback_handler_table"
@@ -1209,7 +551,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             )
 
         self.mop_callback_dispatcher_context = {
-            "data": data,
+            "payload": self._validate_payload(AS11_MOP_CALLBACK_DISPATCHER_PAYLOAD, data),
             "handler_capacity": handler_table_size // 4 - 2,
             "handler_table": handler_table,
             "original": original,
@@ -1265,7 +607,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             return outcome
 
         context = self.rpc_dispatcher_context
-        data = context["data"]
+        payload = context["payload"]
         object_table = context["object_table"]
         object_capacity = context["object_capacity"]
         init_entry = context["init_entry"]
@@ -1278,7 +620,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(self.rpc_objects), object_capacity)
             )
 
-        flash, _off = self._inject_payload(AS11_RPC_DISPATCHER_PAYLOAD, data)
+        flash, _off = self._install_payload(payload)
         table_off = object_table - self.asf.FLASH_BASE
         for index, rpc_object in enumerate(self.rpc_objects):
             self.asf.write_u32(table_off + index * 4, rpc_object)
@@ -1286,7 +628,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
         replacement_entry = ((start | 1) - init_entry) & 0xFFFFFFFF
         self.asf.patch_exact(init_entry, struct.pack("<I", original_entry), struct.pack("<I", replacement_entry))
-        print("  RPC dispatcher: build/%s_%s.bin (%dB) at 0x%08X" % (AS11_RPC_DISPATCHER_PAYLOAD, ver, len(data), flash))
+        print("  RPC dispatcher: build/%s_%s.bin (%dB) at 0x%08X" % (payload.name, ver, len(payload.data), flash))
         return PatchOutcome.ok()
 
     def _prepare_rpc_dispatcher(self):
@@ -1297,11 +639,11 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key()
         try:
             anchors = self._patch_version_data("rpc_dispatcher", ver)
-        except PatchVersionUnavailable as exc:
-            self.rpc_dispatcher_outcome = PatchOutcome(exc.status, str(exc))
+            data, _, elf_path = self._load_versioned_payload(AS11_RPC_DISPATCHER_PAYLOAD)
+        except (PatchVersionUnavailable, CompiledPayloadUnavailable) as exc:
+            self.rpc_dispatcher_outcome = PatchOutcome.skip(str(exc))
             return self.rpc_dispatcher_outcome
 
-        data, _, elf_path = self._load_versioned_payload(AS11_RPC_DISPATCHER_PAYLOAD)
         start = self._elf_symbol_addr(elf_path, "start")
         registry_ctor = self._elf_symbol_addr(elf_path, "rpc_profile_json_formatter_registry_ctor")
         object_table = self._elf_symbol_addr(elf_path, "rpc_object_table")
@@ -1317,7 +659,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             )
 
         self.rpc_dispatcher_context = {
-            "data": data,
+            "payload": self._validate_payload(AS11_RPC_DISPATCHER_PAYLOAD, data),
             "init_entry": init_entry,
             "object_capacity": object_table_size // 4 - 1,
             "object_table": object_table,
@@ -1613,7 +955,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         menu_payload = None
         menu_symbols = None
         if self.custom_menu_entries or removed_rows or self.custom_texts:
-            menu_payload, _payload_ver, elf_path = self._load_versioned_payload(AS11_CUSTOM_SETTINGS_PAYLOAD)
+            data, _payload_ver, elf_path = self._load_versioned_payload(AS11_CUSTOM_SETTINGS_PAYLOAD)
+            menu_payload = self._validate_payload(AS11_CUSTOM_SETTINGS_PAYLOAD, data)
         if self.custom_menu_entries or removed_rows:
             factory_symbols = {
                 name: self._elf_symbol_addr(elf_path, symbol)
@@ -1710,9 +1053,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         # Apply the prepared payload, descriptor, ABI, and reclaim changes.
         menu_flash = None
         if menu_payload is not None:
-            menu_flash, _off = self._inject_payload(
-                AS11_CUSTOM_SETTINGS_PAYLOAD, menu_payload
-            )
+            menu_flash, _off = self._install_payload(menu_payload)
             if self.custom_texts:
                 self._install_custom_texts(layout, elf_path)
 
@@ -1811,7 +1152,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             print(
                 "  custom settings: build/%s_%s.bin (%dB) at 0x%08X" %
                 (AS11_CUSTOM_SETTINGS_PAYLOAD, ver,
-                 len(menu_payload), menu_flash)
+                 len(menu_payload.data), menu_flash)
             )
         return PatchOutcome.ok()
 
@@ -2008,13 +1349,13 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         if not rows:
             return PatchOutcome.skip("TSS descriptor unavailable")
         row = rows[0]
-        self.asf.update_descriptor_flags(row, {
-            "ACT": True, "VIS": True, "MOD": True, "RPC": True, "RPW": True,
-        })
         menu = AS11_PATCH_VERSIONS.get(self._payload_version_key(), {}).get("therapy_screen_style")
         options = row["n_options"]
         if menu is not None and self._therapy_screen_style_auto(menu):
             options = max(options, TSS_AUTO + 1)
+        self.asf.update_descriptor_flags(row, {
+            "ACT": True, "VIS": True, "MOD": True, "RPC": True, "RPW": True,
+        })
         self.asf.write_descriptor_fields(row, {"n_options": options, "option_mask": (1 << options) - 1})
         self.storage_register_members("HST", "TSS")
         if menu is None:
@@ -2031,7 +1372,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
 
     def _therapy_screen_style_auto(self, anchors):
         """Add raw TSS 3: Simple in CPAP, AutoSet and AutoSet for Her, otherwise Pressure."""
-        if "pressure_bar_registration_call" not in anchors:
+        if ("pressure_bar_registration_call" not in anchors or
+                not self._supports_compiled_payload(AS11_THERAPY_SCREEN_STYLE_PAYLOAD)):
             return False
         data, _, elf_path = self._load_versioned_payload(AS11_THERAPY_SCREEN_STYLE_PAYLOAD)
         register_call = self.asf.ptr_to_off(anchors["pressure_bar_registration_call"])
@@ -2580,11 +1922,10 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 version["set_state_prologue"]):
             raise ValueError("cellular download: state-machine hook does not match")
 
-        self.rpc_object_register(rpc_object, "AirbreakDownload")
-
         flash, _off = self._inject_payload(
             AS11_CELLULAR_DOWNLOAD_PAYLOAD, data
         )
+        self.rpc_object_register(rpc_object, "AirbreakDownload")
         self.asf.write_u32(
             task_slot_param - self.asf.FLASH_BASE,
             version["task_pointer_slot"],
@@ -3094,9 +2435,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
             return outcome
         data, ver, elf_path = self._load_versioned_payload(AS11_VID_SPOOF_PAYLOAD)
         handler = self._elf_symbol_addr(elf_path, "start")
-        self.mop_callback_register_handler(handler, "vid_spoof")
-
         flash, _off = self._inject_payload(AS11_VID_SPOOF_PAYLOAD, data)
+        self.mop_callback_register_handler(handler, "vid_spoof")
         print(
             "Patching runtime VID spoof... build/%s_%s.bin (%dB) at 0x%08X" %
             (AS11_VID_SPOOF_PAYLOAD, ver, len(data), flash)
@@ -3141,7 +2481,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         }
 
     def finalize_airbreak_info(self):
-        """Install the AirbreakInfo RPC object with the completed manifest."""
+        """Install AirbreakInfo and the OpenFGBL RPC objects."""
         if not self.airbreak_info_enabled:
             return PatchOutcome.skip("AirbreakInfo disabled")
 
@@ -3151,6 +2491,8 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         ver = self._payload_version_key()
         data, _payload_ver, elf_path = self._load_versioned_payload(AS11_AIRBREAK_INFO_PAYLOAD)
         rpc_object = self._elf_symbol_addr(elf_path, "airbreak_info_rpc_object")
+        version_object = self._elf_symbol_addr(elf_path, "openfgbl_version_rpc_object")
+        policy_object = self._elf_symbol_addr(elf_path, "openfgbl_policy_rpc_object")
         manifest_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json")
         manifest_capacity = self._elf_symbol_size(elf_path, "airbreak_info_json")
         manifest_length_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json_length")
@@ -3167,9 +2509,10 @@ class S11FirmwarePatches(CompiledPayloadMixin):
                 (len(manifest), manifest_capacity)
             )
 
-        self.rpc_object_register(rpc_object, "AirbreakInfo")
-
         flash, _off = self._inject_payload(AS11_AIRBREAK_INFO_PAYLOAD, data)
+        self.rpc_object_register(rpc_object, "AirbreakInfo")
+        self.rpc_object_register(version_object, "OpenFgblVersion")
+        self.rpc_object_register(policy_object, "OpenFgblPolicy")
         self.asf.patch(manifest, addr=manifest_addr - self.asf.FLASH_BASE, verbose=False)
         self.asf.write_u32(manifest_length_addr - self.asf.FLASH_BASE, len(manifest))
 
@@ -3182,7 +2525,7 @@ PATCH_OPTIONS = patch_options.load("air11")
 
 def build_arg_parser():
     parser = argparse.ArgumentParser(description="Patch AirSense/AirCurve 11 firmware.", allow_abbrev=False)
-    parser.add_argument("INFILE", help="Input original binary file")
+    parser.add_argument("INFILE", help="Full 2 MiB firmware dump or raw 1920 KiB APCX (CONF+APPL)")
     parser.add_argument("OUTFILE", help="Output patched file")
     parser.add_argument("OPERATION", choices=["INFO", "PATCH"], help="Operation to perform")
     PATCH_OPTIONS.add_arguments(parser)
@@ -3195,9 +2538,21 @@ def run_patcher(args, detail_log=None):
     with open(args.INFILE, "rb") as f:
         asf = S11Firmware(f)
 
+    asf.print_info()
     if args.OPERATION == "INFO":
         return 0
 
+    asf.prepare_for_patching()
+    fgbl_integrity_required = asf.has_fgbl and any(
+        version_data["bid"] == asf.bid and "integrity_check" in version_data
+        for version_data in AS11_FGBL_PATCH_VERSIONS.values()
+    )
+    if fgbl_integrity_required and any(
+            PATCH_OPTIONS.selected(args, PATCH_OPTIONS.patch(name))
+            for name in ("patch-fgbl-service", "patch-ota-signature-check")):
+        if args.patch_integrity_check is False:
+            raise ValueError("selected FGBL 2.1 patches require --patch-integrity-check y")
+        args.patch_integrity_check = True
     rpc_method_permissions = {
         method: dict(vcid_permissions)
         for method, vcid_permissions in DEFAULT_RPC_METHOD_PERMISSIONS.items()
@@ -3226,18 +2581,25 @@ def run_patcher(args, detail_log=None):
         backlight_delay_ms=args.backlight_delay_ms,
     )
 
-    outcomes = apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
+    outcomes = apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log, require_explicit=True)
     for option, outcome in outcomes.items():
         patches.record_patch_outcome(option, outcome)
 
 
     print("\n=== Finalization")
-    custom_settings_outcome = apply_reported_patch("finalize-custom-settings", patches.finalize_custom_settings, args, detail_log)
+    custom_settings_outcome = apply_reported_patch(
+        "finalize-custom-settings", patches.finalize_custom_settings, args, detail_log, switch="patch-custom-settings")
     if "patch-custom-settings" in patches.patch_outcomes:
         patches.record_patch_outcome("patch-custom-settings", custom_settings_outcome)
 
+    applied = {option for option, status in patches.patch_outcomes.items() if status in ("OK", "WARN")}
+    errors = PATCH_OPTIONS.missing_dependencies(applied)
+    if errors:
+        raise ValueError("; ".join(errors))
+
     apply_reported_patch("finalize-storage", patches.finalize_storage, args, detail_log)
-    apply_reported_patch("finalize-enum-labels", patches.finalize_enum_labels, args, detail_log)
+    if custom_settings_outcome.status == "OK":
+        apply_reported_patch("finalize-enum-labels", patches.finalize_enum_labels, args, detail_log)
 
     mop_dispatcher_outcome = apply_reported_patch(
         "patch-mop-callback-dispatcher",
@@ -3252,7 +2614,8 @@ def run_patcher(args, detail_log=None):
         )
 
     if patches.airbreak_info_enabled:
-        airbreak_info_outcome = apply_reported_patch("finalize-airbreak-info", patches.finalize_airbreak_info, args, detail_log)
+        airbreak_info_outcome = apply_reported_patch(
+            "finalize-airbreak-info", patches.finalize_airbreak_info, args, detail_log, switch="patch-airbreak-info")
         patches.record_patch_outcome("patch-airbreak-info", airbreak_info_outcome)
 
     apply_reported_patch("patch-rpc-dispatcher", patches.patch_rpc_dispatcher, args, detail_log)
