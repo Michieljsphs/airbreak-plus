@@ -142,7 +142,7 @@ optional patch with no menu setting. See [Humid Start](humid_start.md).
 The stock **Warm-up** (run from standby) heats the humidifier water before
 therapy. It heats at full power until the heater plate reaches 40 °C and then
 keeps it there, with the heated tube off. This optional patch (SX567 only)
-changes these things:
+changes three things:
 
 - The plate heats to the temperature the water will need during therapy,
   worked out from your settings (see below), so the water is warmer when
@@ -159,11 +159,7 @@ changes these things:
   This uses 100 % RH, not your **Target RH**: it is only there to prevent
   condensation.
   Otherwise the tube only gets what the plate leaves over.
-- Warm-up lasts 60 minutes instead of 30. When it is done, the device goes
-  straight back to standby. Stock Warm-up then blows air through the tube
-  for 30 minutes to dry it, which also cools the water; that is skipped, so
-  the water stays warm longer if you go to bed later than planned. If you
-  stop Warm-up yourself, the drying still runs as before.
+- Warm-up lasts 60 minutes instead of 30.
 
 While the tube catches up with the air, it gets priority over the
 humidifier, so the water warms a little slower for those minutes. Warm-up still stops when
