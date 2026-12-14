@@ -87,8 +87,10 @@ from lib.as11_firmware import (  # noqa: E402
     AS11_FULL_IMAGE_SIZE as FULL_FLASH_SIZE, AS11_IMAGE_SIZES, AS11_LAYOUT,
     FGBL_KEY_DIR, Air11Integrity, Air11Verifier, as11_boot_id, as11_has_fgbl,
     as11_bootloader, as11_integrity_error, as11_layout_for_fgbl, as11_layout_for_image,
-    as11_standalone_block, fgbl_public_key_sha256, load_fgbl_public_key, openfgbl_version,
+    as11_standalone_block, fgbl_public_key_sha256, fgbl_skf, load_fgbl_public_key,
+    openfgbl_policy, openfgbl_version,
 )
+from lib.as11_openfgbl import OpenFgblPolicy  # noqa: E402
 from lib.as11_patch_versions import (  # noqa: E402
     AS11_FGBL_PATCH_VERSIONS,
     AS11_OTA_COMPATIBILITY_FINGERPRINT_PRESETS,
@@ -102,7 +104,8 @@ log = logging.getLogger("as11.flash")
 
 _FORCE_CRC_HELP = "allow a block CRC16 mismatch"
 _FORCE_OTA_HELP = (
-    _FORCE_CRC_HELP + ". When retaining FGBL, treat local CONF/APPL signature failures as warnings. "
+    _FORCE_CRC_HELP + ". Treat checks against the installed bootloader's OTA policy as warnings. "
+    "The device still enforces its policy. "
     "Stock FGBL 2.1 checks signatures after programming and may fail to boot."
 )
 _FORCE_CONTAINER_HELP = _FORCE_OTA_HELP + " Also treat selected container errors, including CRC32 mismatches, as warnings."
@@ -263,7 +266,8 @@ class CheckedPayload:
             for address, _, after in sites["integrity_check"]
         )
 
-    def checks_for_device(self, bid: str, skf: int | None) -> dict[str, Air11Integrity]:
+    def checks_for_device(self, bid: str, skf: int | None,
+                          apcx_key_digests: tuple[bytes, ...] | None = None) -> dict[str, Air11Integrity]:
         """Select the running bootloader's key only when the update retains it."""
         if "FGBL" in self.checks:
             return self.checks
@@ -274,12 +278,12 @@ class CheckedPayload:
             result = self.checks[name]
             signed = name in boot.signed_blocks
             same_coverage = (result.crc is not None) == (name in boot.crc_blocks)
-            if same_coverage and (not signed or skf in result.signatures):
+            if apcx_key_digests is None and same_coverage and (not signed or skf in result.signatures):
                 signatures = {skf: result.signatures[skf]} if signed else {}
                 checks[name] = replace(result, boot_id=bid, signatures=signatures, signature_errors=())
             else:
                 if verifier is None:
-                    verifier = Air11Verifier(bid, skf=skf)
+                    verifier = Air11Verifier(bid, skf=skf, apcx_key_digests=apcx_key_digests)
                 checks[name] = verifier.check(name, self.data[off:off + size])
         return checks
 
@@ -440,16 +444,19 @@ def fg_security_digest(skf: int) -> bytes:
         raise SystemExit(str(exc)) from exc
 
 
-def fetch_firmware_identifier(t: Transport, name: str) -> str | None:
-    """Read an application or bootloader build identifier."""
+def fetch_firmware_value(t: Transport, name: str) -> object:
+    """Query optional objects separately so an unknown name cannot hide other values."""
     try:
         resp = t.rpc("Get", [name], timeout=10.0)
     except Exception as e:
         log.warning("Get(%s) failed: %s", name, e)
         return None
     result = resp.get("result")
-    if isinstance(result, dict):
-        result = result.get(name)
+    return result.get(name) if isinstance(result, dict) else result
+
+
+def fetch_firmware_identifier(t: Transport, name: str) -> str | None:
+    result = fetch_firmware_value(t, name)
     return result if isinstance(result, str) else None
 
 
@@ -1402,11 +1409,13 @@ def require_integrity(checks: dict[str, Air11Integrity], *, label: str, allow_cr
                                          allow_unsigned=allow_unsigned):
             raise SystemExit(f"{label}: {error}")
         if signatures is SignaturePolicy.WARN and result.signature_failed(name):
-            log.warning("--force: %s signature unverified (%s). Stock FGBL 2.1 checks signatures "
-                        "after programming and may fail to boot.", name, result)
+            warning = ("OpenFGBL checks signatures before installation." if result.require_apcx_signature else
+                       "Stock FGBL 2.1 checks signatures after programming and may fail to boot.")
+            log.warning("--force: %s signature unverified (%s). %s", name, result, warning)
 
 
 def verify_device_payload(bid: str, checked: CheckedPayload, *, skf: int | None = None,
+                          apcx_key_digests: tuple[bytes, ...] | None = None,
                           allow_crc_mismatch: bool = False,
                           signatures: SignaturePolicy = SignaturePolicy.ENFORCE) -> None:
     target = checked.target
@@ -1417,16 +1426,60 @@ def verify_device_payload(bid: str, checked: CheckedPayload, *, skf: int | None 
             raise SystemExit(f"flash layout mismatch: device runs {bid}, image has {image_id}")
         if bid != image_id:
             log.warning("replacing FGBL %s with %s", bid, image_id)
-        if target.code == "FGBL":
-            incoming = as11_bootloader(image_id)
-            installed = [name for name in AS11_APCX_BLOCKS if name in incoming.signed_blocks]
-            if installed:
-                log.warning("FGBL %s requires signed %s. The installed blocks cannot be verified "
-                            "from an FGBL-only image.", image_id, " and ".join(installed))
+        incoming = as11_bootloader(image_id)
+        requires_apcx = bool(incoming.signed_blocks)
+        if openfgbl_version(image_id) is not None:
+            requires_apcx = bool(openfgbl_policy(checked.data) & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES)
+            if requires_apcx and target.code == "FGCB":
+                log.warning("Checking CONF and APPL against local keys. The incoming OpenFGBL manifest "
+                            "does not identify which keys it trusts.")
+        if target.code == "FGBL" and requires_apcx:
+            log.warning("FGBL %s requires signed CONF and APPL. The installed blocks cannot be verified "
+                        "from an FGBL-only image.", image_id)
     elif any(target.layout[name] != boot.layout[name] for name in target.blocks):
         raise SystemExit(f"{target.code}: flash layout mismatch for device bootloader {bid}")
-    require_integrity(checked.checks_for_device(bid, skf), label=target.code,
+    require_integrity(checked.checks_for_device(bid, skf, apcx_key_digests), label=target.code,
                       allow_crc_mismatch=allow_crc_mismatch, signatures=signatures)
+
+
+def verify_openfgbl_ota(t: Transport, bid: str, checked: CheckedPayload, *, force: bool) -> int | None:
+    """Check the installed loader's 0005 policy and return the primary SKF if queried."""
+    raw = fetch_firmware_value(t, "OpenFgblPolicy")
+    if raw is None:
+        log.warning("OpenFgblPolicy unavailable. Cannot check the installed %s OTA policy.", bid)
+        return None
+    try:
+        policy = OpenFgblPolicy.decode(raw)
+    except ValueError as exc:
+        if not force:
+            raise SystemExit(f"invalid OpenFgblPolicy: {exc}") from exc
+        log.warning("--force: invalid OpenFgblPolicy: %s", exc)
+        return None
+    log.info("device reports OpenFgblPolicy=0x%02x", policy)
+    target = checked.target
+    if "FGBL" in target.blocks and policy & OpenFgblPolicy.DISALLOW_OTA0005_FGBL:
+        message = f"{bid} rejects {target.code} in OTA!0005 (DISALLOW_OTA0005_FGBL)"
+        if not force:
+            raise SystemExit(message)
+        log.warning("--force: %s", message)
+    if not policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES or target.code == "FGBL":
+        return None
+
+    # Partial images were checked with all local keys. For FGCB those
+    # results describe the incoming loader, so check APCX independently.
+    checks = checked.checks
+    if target.code == "FGCB":
+        start = target.layout["CONF"][0]
+        checks = check_payload(checked.data[start:], TARGETS["APCX"]).checks
+    checks = {name: replace(result, boot_id=bid, require_apcx_signature=True) for name, result in checks.items()}
+    require_integrity(checks, label=target.code, allow_crc_mismatch=force,
+                      signatures=SignaturePolicy.WARN if force else SignaturePolicy.ENFORCE)
+
+    skf = fetch_fg_security_fingerprint(t, for_descriptor=False)
+    for name, result in checks.items():
+        if result.valid_signature and not result.signatures.get(skf):
+            log.warning("%s signature matches a local key. RPC cannot confirm whether %s trusts it.", name, bid)
+    return skf
 
 
 def verify_device_update(t: Transport, checked: CheckedPayload, *, force: bool = False) -> tuple[str, int | None]:
@@ -1454,6 +1507,8 @@ def verify_device_update(t: Transport, checked: CheckedPayload, *, force: bool =
         if force:
             signatures = SignaturePolicy.WARN
     verify_device_payload(bid, checked, skf=skf, allow_crc_mismatch=force, signatures=signatures)
+    if openfgbl_version(bid) is not None:
+        skf = verify_openfgbl_ota(t, bid, checked, force=force)
     return identifier, skf
 
 
@@ -1566,14 +1621,23 @@ def cmd_service(args) -> int:
             target_region = service_flash.target
             bid = known_boot_id(client.info(timeout=args.timeout).fgbl_build_id)
             enforced = bool(as11_bootloader(bid).signed_blocks)
-            if enforced:
+            apcx_key_digests = None
+            if openfgbl_version(bid) is not None and "FGBL" not in target_region.blocks:
+                security = client.security_info(timeout=args.timeout)
+                enforced = security.apcx_signatures_required
+                if enforced is None:
+                    raise SystemExit("OpenFGBL did not report its CONF/APPL signature policy")
+                if enforced:
+                    apcx_key_digests = security.public_key_digests
+            elif enforced:
                 enforced = client.security_info(timeout=args.timeout).boot_signatures_enforced
             signatures = SignaturePolicy.ENFORCE
             if enforced is False and (
                 "FGBL" not in target_region.blocks or service_flash.has_boot_signature_bypass()
             ):
                 signatures = SignaturePolicy.IGNORE
-            verify_device_payload(bid, service_flash, allow_crc_mismatch=args.force, signatures=signatures)
+            verify_device_payload(bid, service_flash, apcx_key_digests=apcx_key_digests,
+                                  allow_crc_mismatch=args.force, signatures=signatures)
             (service_target, _target_name, target_start, target_size,
              erase_size, program_size) = _service_storage("flash")
             _service_write(
@@ -1672,12 +1736,25 @@ def _print_service_identity(info) -> None:
 
 def _print_service_security(info) -> None:
     state = {True: "yes", False: "no", None: "unknown"}
-    digest = info.public_key_sha256
     print(f"SECURITY enabled:        {state[info.security_enabled]}")
     print(f"FGBL protected:          {state[info.fgbl_secure]}")
-    print(f"Boot signatures enforced: {state[info.boot_signatures_enforced]}")
+    if info.policy is None:
+        print(f"Boot signatures enforced: {state[info.boot_signatures_enforced]}")
+    else:
+        print(f"CONF/APPL signatures:    {'required' if info.apcx_signatures_required else 'not required'}")
     print(f"OTA0006 signature:       {info.ota0006_signature_policy.replace('_', ' ')}")
-    print(f"Public key SHA-256:      {digest.hex() if digest is not None else 'unavailable'}")
+    if info.policy is None:
+        digest = info.public_key_sha256
+        print(f"Public key SHA-256:      {digest.hex() if digest is not None else 'unavailable'}")
+        return
+    print("Bootloader replacement:")
+    for fmt, mask in (("0005", OpenFgblPolicy.DISALLOW_OTA0005_FGBL),
+                      ("0006", OpenFgblPolicy.DISALLOW_OTA0006_FGBL)):
+        print(f"  OTA {fmt}:              {'disallowed' if info.policy & mask else 'allowed'}")
+    print("Trusted keys:" if info.public_key_digests else "Trusted keys:            none")
+    for index, digest in enumerate(info.public_key_digests):
+        print(f"  [{index}] SKF 0x{fgbl_skf(digest):08x}{' (primary)' if index == 0 else ''}")
+        print(f"      SHA-256 {digest.hex()}")
 
 
 def _service_enter(client, transport, *, entry_timeout: float) -> None:
