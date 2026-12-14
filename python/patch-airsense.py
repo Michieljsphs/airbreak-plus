@@ -3116,6 +3116,16 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                              consume=True, on_release=False)
         return PatchOutcome.ok(None, *details)
 
+    def patch_therapy_screen_timeout(self):
+        """Raise the therapy screen-off delay from 10 s to 60 s.
+
+        The backlight timeout update loads the therapy idle time as
+        movw r5,#10000 (ms); only the immediate changes, to 60000.
+        """
+        self.asf.patch(bytes.fromhex('4E F6 60 25 04 E0'),
+                       dataseq=bytes.fromhex('42 F2 10 75 04 E0'))
+        return PatchOutcome.ok("therapy screen stays on 60 s")
+
     def patch_graph_keep_screen_on(self):
         """Request keep-awake during therapy for the +Graph screen choices."""
         if 'therapy_screen' not in self.applied_payloads:

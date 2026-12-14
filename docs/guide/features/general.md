@@ -148,6 +148,12 @@ Hold the dial for three seconds to toggle screen keep-awake.
 Home and dial illumination blink once when enabled and twice when disabled.
 The switch works during therapy and in standby, and starts Off after reboot.
 
+## Therapy Screen Timeout
+
+Off by default. When enabled, the screen stays on for 60 seconds after your
+last touch during therapy, instead of the stock 10 seconds. Standby is
+unchanged.
+
 ## Motor Runtime Warning
 
 The patch removes the "Motor life exceeded" nag screen that stock firmware can
