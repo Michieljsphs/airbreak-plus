@@ -2797,6 +2797,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
     # Warming plus hold = 60 minutes (stock 20 + 10).
     WARMUP_WARMING_MS = 50 * 60000
+    # Hold handler (state 5), relative to the tick: when its timer runs out it
+    # calls the request object's done method and branches to "movs r1, #4"
+    # (rest: the 30-min drying blow). The rest handler's "movs r1, #2; b"
+    # (standby) sits 0x40 further on, so the branch is pointed there instead.
+    WARMUP_HOLD_DONE = -0x436           # ldr r0,[r4,#0x28] ... blx r1; b +4
+    WARMUP_HOLD_DONE_BYTES = bytes.fromhex('a06a01684969884702e0')
+    WARMUP_HOLD_TO_STANDBY = bytes.fromhex('1ee0')   # b to rest's "movs r1, #2"
+    WARMUP_REST_STANDBY = bytes.fromhex('0221')      # movs r1, #2
 
     # Humidifier state machine update (SX567-0401 0x080DAE10), reached from the
     # climate controller vtable through `adds r0, #0xc8; b.w update`.
@@ -2870,13 +2878,24 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                                     struct.pack('<I', timer), 'climate update')
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
+        # At the end of the hour go straight to standby, skipping the drying
+        # blow so the water stays warm. Stopping Warm-up by hand still dries.
+        done = tick + self.WARMUP_HOLD_DONE
+        done_b = done + len(self.WARMUP_HOLD_DONE_BYTES) - 2
+        if self.asf.read_bytes(done, 8) != self.WARMUP_HOLD_DONE_BYTES[:8] or \
+                self.asf.read_bytes(done_b + 0x40, 2) != self.WARMUP_REST_STANDBY:
+            raise ValueError("unexpected Warm-up hold bytes at 0x%X" % done)
+        self._replace_bytes_checked(done_b, self.WARMUP_HOLD_DONE_BYTES[8:],
+                                    self.WARMUP_HOLD_TO_STANDBY, 'Warm-up end',
+                                    accept_existing=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
         return PatchOutcome.ok(
             None, self._payload_detail('warmup_temp', len(data), flash),
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
             'Warm-up time: %d + %d min at 0x%08X' % (
-                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
+                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming),
+            'Warm-up end: standby, no drying blow (0x%08X)' % (self.asf.FLASH_BASE + done_b))
 
     def patch_defaults(self):
         defaults = (
