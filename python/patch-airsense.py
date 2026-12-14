@@ -2672,7 +2672,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def patch_cooldown_tube(self):
         """Heat the tube while the blower dries it after therapy."""
-        if not self._supports_compiled_payloads() or 'cooldown_tube' not in self._load_payload_layout()[1]:
+        if not self._supports_compiled_payload('cooldown_tube'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         fw = bytes(self.asf.fw)
         body = self.COOLDOWN_REST_TAIL[10:]
