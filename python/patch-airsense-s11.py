@@ -24,7 +24,7 @@ import sys
 from lib.as11_conf_discovery import discover_rpc_json_permission_count
 from lib.as11_firmware import S11Firmware, openfgbl_version
 from lib.as11_patch_versions import AS11_FGBL_PATCH_VERSIONS, AS11_PATCH_VERSIONS
-from lib.compiled_payload import CompiledPayloadMixin, CompiledPayloadUnavailable
+from lib.compiled_payload import CompiledPayloadMixin, CompiledPayloadOccupied, CompiledPayloadUnavailable
 from lib.patch_runner import (
     PatchOutcome, PatchVersionUnavailable, apply_patch_phases, apply_reported_patch, exit_with,
     run_main, run_unreported_step)
@@ -420,7 +420,14 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         for role in ("gate", "extension"):
             name = "as11_fgbl_service_" + role
             data, _, _ = self._load_versioned_payload(name, region="FGBL")
-            prepared[role] = self._validate_payload(name, data, region="FGBL")
+            try:
+                prepared[role] = self._validate_payload(name, data, region="FGBL")
+            except CompiledPayloadOccupied as exc:
+                raise CompiledPayloadOccupied(
+                    f"{exc}.\nRestore the stock FGBL ({self.asf.bid}) in a copy of the dump, "
+                    "then patch the copy.\n"
+                    "  python3 python/resmed_image.py replace device-dump.bin device-original.bin --fgbl reference.bin"
+                ) from exc
         for payload in prepared.values():
             self._install_payload(payload)
         for hook in version_data["gate_hooks"]:
@@ -2474,7 +2481,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         }
 
     def finalize_airbreak_info(self):
-        """Install the AirbreakInfo RPC object with the completed manifest."""
+        """Install AirbreakInfo and the OpenFGBL RPC objects."""
         if not self.airbreak_info_enabled:
             return PatchOutcome.skip("AirbreakInfo disabled")
 
@@ -2485,6 +2492,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         data, _payload_ver, elf_path = self._load_versioned_payload(AS11_AIRBREAK_INFO_PAYLOAD)
         rpc_object = self._elf_symbol_addr(elf_path, "airbreak_info_rpc_object")
         version_object = self._elf_symbol_addr(elf_path, "openfgbl_version_rpc_object")
+        policy_object = self._elf_symbol_addr(elf_path, "openfgbl_policy_rpc_object")
         manifest_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json")
         manifest_capacity = self._elf_symbol_size(elf_path, "airbreak_info_json")
         manifest_length_addr = self._elf_symbol_addr(elf_path, "airbreak_info_json_length")
@@ -2504,6 +2512,7 @@ class S11FirmwarePatches(CompiledPayloadMixin):
         flash, _off = self._inject_payload(AS11_AIRBREAK_INFO_PAYLOAD, data)
         self.rpc_object_register(rpc_object, "AirbreakInfo")
         self.rpc_object_register(version_object, "OpenFgblVersion")
+        self.rpc_object_register(policy_object, "OpenFgblPolicy")
         self.asf.patch(manifest, addr=manifest_addr - self.asf.FLASH_BASE, verbose=False)
         self.asf.write_u32(manifest_length_addr - self.asf.FLASH_BASE, len(manifest))
 
