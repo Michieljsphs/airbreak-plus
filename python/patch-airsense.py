@@ -3183,7 +3183,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         graph = self._graph_climate_min_tube()
         if graph is not None:
             details.append("Humid Start Min Tube at 0x%08X" % graph)
-        if self.asf.cdx_ver in self.BUTTON_HOOK_SITES:
+        if 'buttons' in self.cdx_hooks:
             # Holding Home for 5 s clears the chart and starts it again.
             self.button_hook_add('home_hold', 'therapy_screen', 'graph_chart_reset',
                                  hold_ms=5000, consume=True, on_release=False)
