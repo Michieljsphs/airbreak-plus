@@ -3768,7 +3768,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         """Show the stock "No SD card detected" message in Standby when the card is removed, and 5 minutes after each OK."""
         ver = self._payload_version_key()
         hook = self.SD_WARNING_HOOKS.get(ver)
-        if hook is None or not self._supports_compiled_payloads():
+        if hook is None or not self._supports_compiled_payload('sd_warning'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         prefix_off, original, member_set, vtable = hook
         prefix = self.SD_WARNING_CALL_PREFIX
