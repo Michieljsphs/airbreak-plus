@@ -2,6 +2,7 @@
 #include "stubs.h"
 #include "common_code.h"
 #include "therapy_screen.h"
+#include "therapy_worker.h"
 
 typedef struct {
 	uint32 vtable;
@@ -58,17 +59,6 @@ int MAIN graph_keep_backlight_requested(void) {
 	return *therapy_mode != MODE_OFF && graph_enabled();
 }
 
-STATIC void LCD_FillRect2(int x1, int y1, int x2, int y2) {
-	int temp = 0;
-	if (y1 > y2) { temp = y2; y2 = y1; y1 = temp; }
-	if (x1 > x2) { temp = x2; x2 = x1; x1 = temp; }
-	LCD_FillRect(x1, y1, x2, y2);
-}
-
-STATIC void LCD_FillRect_Alt(int x, int y, int w, int h) {
-	LCD_FillRect2(x, y, x+w-1, y+h-1);
-}
-
 // The parent also calls this draw method when only the numeric row is invalidated.
 STATIC bool graph_widget_is_invalidated(void) {
 	const short * const clip = (short*)(gui_context + 8);
@@ -103,86 +93,240 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 	return false;
 }
 
+/* Live flow and pressure trace: a sweep chart over the whole strip, about
+ * four breaths wide. Flow is the blue curve with a dim fill to the zero line
+ * in the middle; the commanded pressure is the green line on top. Each has
+ * its own scale, chosen again each time the pen wraps to the left edge, so
+ * small breaths and a small pressure swing still fill the strip.
+ *
+ * The therapy task samples one column per 70 ms into a buffer, so the curve
+ * has no gaps when the screen redraws more slowly, and a repaint or a new
+ * scale redraws the whole strip from the buffer.
+ */
+#define TRACE_COLUMNS 240
+/* 70 ms a column, 16.8 s across: about four breaths at 14 a minute. */
+#define TRACE_TICKS_PER_COLUMN 7
+/* Blank columns ahead of the pen. */
+#define TRACE_GAP 8
+
+typedef struct {
+	therapy_worker node;
+	/* Flow in 0.5 L/min, commanded pressure in 0.1 cmH2O, per column. */
+	signed char flow[TRACE_COLUMNS];
+	uint8 pressure[TRACE_COLUMNS];
+	/* Column the worker wrote last, and the one the screen drew last. */
+	uint8 head, drawn;
+	/* Flow scale: half the strip height in L/min. Pressure scale: the
+	 * bottom edge and the height in cmH2O.
+	 */
+	uint8 flow_scale, pressure_low, pressure_span;
+	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
+	uint8 running, rescaled;
+	short top, bottom;
+} trace_state_t;
+
+static const uint8 flow_scales[] = { 15, 20, 25, 30, 40, 50, 60, 80 };
+static const uint8 pressure_spans[] = { 4, 6, 8, 10, 15, 20, 25 };
+
+STATIC void trace_noop(therapy_worker *node) { }
+
+STATIC void trace_zero(void *p, unsigned size) {
+	uint8 *b = p;
+	while (size--)
+		*b++ = 0;
+}
+STATIC void trace_tick(therapy_worker *node);
+
+/* Slot 6 is the worker pass the therapy task runs at 100 Hz. */
+static const therapy_worker_method trace_methods[7] = {
+	trace_noop, trace_noop, trace_noop, trace_noop,
+	trace_noop, trace_noop, trace_tick
+};
+
+STATIC unsigned irq_save(void) {
+	unsigned saved;
+	__asm__ volatile ("mrs %0, primask\n\tcpsid i" : "=r" (saved) :: "memory");
+	return saved;
+}
+
+STATIC void irq_restore(unsigned saved) {
+	__asm__ volatile ("msr primask, %0" :: "r" (saved) : "memory");
+}
+
+/* Flow: the smallest scale of at least 2.4 times the mean |flow| of the last
+ * sweep, so a single big breath runs off the edge instead of shrinking the
+ * rest. Pressure: from 1 cmH2O below the lowest value to the smallest span
+ * that holds the highest.
+ */
+STATIC void trace_rescale(trace_state_t *s) {
+	int sum = 0, low = 255, high = 0;
+	for (int x = 0; x < TRACE_COLUMNS; x++) {
+		int f = s->flow[x];
+		sum += f < 0 ? -f : f;
+		low = min(low, (int)s->pressure[x]);
+		high = max(high, (int)s->pressure[x]);
+	}
+	/* sum is in 0.5 L/min over 240 columns: 2.4 x mean = sum / 200. */
+	unsigned i = 0;
+	while (i < sizeof(flow_scales) - 1 && flow_scales[i] * 200 < sum)
+		i++;
+	low = max(low / 10 - 1, 0);
+	unsigned j = 0;
+	while (j < sizeof(pressure_spans) - 1 &&
+	       (low + pressure_spans[j]) * 10 < high + 5)
+		j++;
+	s->flow_scale = flow_scales[i];
+	s->pressure_low = low;
+	s->pressure_span = pressure_spans[j];
+	s->rescaled = 1;
+}
+
+STATIC void trace_tick(therapy_worker *node) {
+	trace_state_t *s = (trace_state_t *)node;
+	if (*therapy_mode == MODE_OFF) {
+		s->running = 0;
+		return;
+	}
+	if (!s->running) {
+		/* A new start: forget the last night's curve. */
+		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
+		s->running = 1;
+		s->rescaled = 1;
+	}
+	unsigned column = (*pap_timer / TRACE_TICKS_PER_COLUMN) % TRACE_COLUMNS;
+	if (column < s->head)
+		trace_rescale(s);
+	s->head = column;
+	s->flow[column] = clamp((int)(*flow_compensated * 2.0f), -127, 127);
+	s->pressure[column] = clamp((int)(p_command * 10.0f), 0, 255);
+}
+
+/* The trace, made on first use; NULL when the heap has no room. */
+STATIC trace_state_t *trace_state(void) {
+	trace_state_t *s = (trace_state_t *)therapy_worker_find(2, trace_methods);
+	if (s)
+		return s;
+	s = malloc(sizeof(*s));
+	if (!s)
+		return 0;
+	trace_zero(s, sizeof(*s));
+	s->flow_scale = 30;
+	s->pressure_low = 4;
+	s->pressure_span = 15;
+	/* The stock append links the node enabled, with the base worker methods,
+	 * whose unimplemented slots abort. This runs in the screen task while the
+	 * therapy task may be walking the list, so the node must not be seen
+	 * before it has the trace's own methods.
+	 */
+	unsigned saved = irq_save();
+	therapy_worker_append(&s->node, 2);
+	s->node.methods = trace_methods;
+	s->node.enabled = 1;
+	irq_restore(saved);
+	return s;
+}
+
+/* GUI colors are 0xBBGGRR. */
+#define COLOR_FLOW 0xFF8800
+#define COLOR_FLOW_FILL 0x552200
+#define COLOR_PRESSURE 0x00FF88
+#define COLOR_ZERO 0x404040
+#define COLOR_GRID 0x303030
+
+STATIC int trace_flow_y(const trace_state_t *s, int x) {
+	const int half = (s->bottom - s->top) / 2;
+	return clamp(s->top + half - s->flow[x] * half / (s->flow_scale * 2),
+		     (int)s->top, (int)s->bottom);
+}
+
+STATIC int trace_pressure_y(const trace_state_t *s, int x) {
+	return clamp(s->bottom - (s->pressure[x] - s->pressure_low * 10) *
+				 (s->bottom - s->top) / (s->pressure_span * 10),
+		     (int)s->top, (int)s->bottom);
+}
+
+/* A vertical run from y0 to y1 in column x, in either order. */
+STATIC void trace_run(int x, int y0, int y1, unsigned color) {
+	GUI_SetColor(color);
+	LCD_FillRect(x, min(y0, y1), x, max(y0, y1));
+}
+
+STATIC void trace_draw_column(const trace_state_t *s, int x) {
+	const int mid = (s->top + s->bottom) / 2;
+	const int quarter = (s->bottom - s->top) / 4;
+	const int prev = x > 0 ? x - 1 : x;
+	trace_run(x, s->top, s->bottom, 0x000000);
+	// dotted lines at half the flow scale either way
+	if ((x & 3) == 0) {
+		trace_run(x, mid - quarter, mid - quarter, COLOR_GRID);
+		trace_run(x, mid + quarter, mid + quarter, COLOR_GRID);
+	}
+	int y = trace_flow_y(s, x);
+	trace_run(x, y, mid, COLOR_FLOW_FILL);
+	trace_run(x, mid, mid, COLOR_ZERO);
+	// 2 px lines joined to the previous column
+	int y0 = trace_flow_y(s, prev);
+	trace_run(x, min(y, y0), min(max(y, y0) + 1, (int)s->bottom),
+		  COLOR_FLOW);
+	trace_run(x, trace_pressure_y(s, prev), trace_pressure_y(s, x),
+		  COLOR_PRESSURE);
+}
+
 STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bottom) {
+	trace_state_t *s = trace_state();
 	// don't do anything if we are not in an active therapy mode
-	if (*therapy_mode == 0) {
+	if (!s || *therapy_mode == MODE_OFF) {
 		*last_pos_x = -1;
 		return 0;
 	}
-
-	const unsigned pos_x = (*pap_timer / 15) % 240; // ~6.66px per second (unit of timer is 10ms)
-	if (only_if_new && *last_pos_x == (int)pos_x) return 0;
-	*last_pos_x = pos_x;
+	/* Sample here too while the worker pass has not run yet. */
+	if (!s->running)
+		trace_tick(&s->node);
+	const int head = s->head;
+	if (only_if_new && *last_pos_x == head)
+		return 0;
+	bool all = !only_if_new || *last_pos_x < 0 || s->rescaled ||
+		   top != s->top || bottom != s->bottom;
+	s->rescaled = 0;
+	s->top = top;
+	s->bottom = bottom;
+	*last_pos_x = head;
 
 	// Draw within the graph strip, outside the native widget's rectangle.
 	unsigned * const color_ptr = (unsigned*)(gui_context + 60);
 	short * const clip = (short*)(gui_context + 8);
 	short * const xOff = (short*)(gui_context + 76);
 	short * const yOff = (short*)(gui_context + 78);
-	const short old_x0 = clip[0];
-	const short old_y0 = clip[1];
-	const short old_x1 = clip[2];
-	const short old_y1 = clip[3];
+	const short old_clip[4] = { clip[0], clip[1], clip[2], clip[3] };
 	const short old_xOff = *xOff;
 	const short old_yOff = *yOff;
 	const unsigned old_color = *color_ptr;
 	clip[0] = 0;
-	clip[1] = top - 1;
-	clip[2] = 239;
-	clip[3] = bottom + 1;
+	clip[1] = top;
+	clip[2] = TRACE_COLUMNS - 1;
+	clip[3] = bottom;
 	*xOff = 0;
 	*yOff = 0;
 
-	// Draw a strip chart
-	const int height_pres = (bottom - top) / 2;
-	const int height_flow = bottom - top - height_pres;
-
-	int command = p_command * height_pres / 20.0f;
-	int error = -p_error * height_pres * 0.15f;
-
-	GUI_SetColor(0x000000);
-	LCD_FillRect(pos_x, top - 1, pos_x + 11, bottom + 1);
-	if (breath_progress > 0.0f && breath_progress <= 0.5f) { // Active inhale
-		GUI_SetColor(0x101010);
-		LCD_FillRect(pos_x, top - 1, pos_x + 1, bottom + 1);
+	/* All columns, or those the worker wrote since the last draw. */
+	int x = all ? 0 : (s->drawn + 1) % TRACE_COLUMNS;
+	int count = all ? TRACE_COLUMNS :
+		(head - s->drawn + TRACE_COLUMNS) % TRACE_COLUMNS;
+	while (count-- > 0) {
+		trace_draw_column(s, x);
+		x = (x + 1) % TRACE_COLUMNS;
 	}
-
-	float g_bottom = bottom;
-
-	GUI_SetColor(0x202020);
-	for(int i=1; i<=4; i++) { // draw 0, 5, 10, 15, 20 very faintly
-		LCD_FillRect_Alt(pos_x, g_bottom - i*height_pres/4, 2, 1);
-	}
-	// draw amplified pressure error with respect to the commanded pressure
-	GUI_SetColor(0x000080);
-	LCD_FillRect2(pos_x, g_bottom - command, pos_x + 1, g_bottom - command + error);
-	// draw the current commanded pressure
-	GUI_SetColor(0x00FF88);
-	LCD_FillRect_Alt(pos_x, g_bottom - command, 2, 1);
-
-	float g_top = top;
-
-	// Draw the leak-compensated flow variable as solid bars
-	GUI_SetColor(0xFF8800);
-	const int g_center = g_top + height_flow/2;
-	LCD_FillRect2(pos_x, g_center, pos_x+1, g_center - clamp(*flow_compensated * height_flow / 80, -height_flow/2, height_flow/2));
+	s->drawn = head;
 	GUI_SetColor(0x000000);
-	LCD_FillRect_Alt(pos_x, g_top + height_flow/2, 2, 1);
+	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
 
-	GUI_SetColor(0x666666);
-	LCD_FillRect_Alt(pos_x, top, 4, 1);
-	LCD_FillRect_Alt(pos_x, top + height_flow, 4, 1);
-	LCD_FillRect_Alt(pos_x, bottom, 4, 1);
-
-	// restore the old clipping rectangle
-	clip[0] = old_x0;
-	clip[1] = old_y0;
-	clip[2] = old_x1;
-	clip[3] = old_y1;
+	clip[0] = old_clip[0];
+	clip[1] = old_clip[1];
+	clip[2] = old_clip[2];
+	clip[3] = old_clip[3];
 	*xOff = old_xOff;
 	*yOff = old_yOff;
 	*color_ptr = old_color;
-
 	return 1;
 }
 

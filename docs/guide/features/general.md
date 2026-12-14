@@ -129,7 +129,20 @@ Choose a round pressure indicator (**Simple**) or a pressure bar (**Bar**) under
 **Therapy scr.** in clinical **Options**. **Auto** selects the style according
 to the therapy mode.
 
-The **+Graph** variants add live flow and pressure traces. Bar is the default.
+The **+Graph** variants add a live graph of your breathing below the pressure
+indicator. Bar is the default.
+
+- **Blue curve:** your breathing (flow). Above the middle line you breathe in,
+  below it you breathe out.
+- **Green line:** the pressure the machine delivers.
+- **Width:** the graph shows the last 17 seconds or so, about four breaths. It
+  is drawn from left to right and starts again at the left edge, with a small
+  black gap where it is drawing now.
+- **Automatic zoom:** each time the graph starts again at the left, it zooms so
+  your normal breaths and the pressure swing fill the height. One unusually
+  big breath, like a sigh, runs off the edge rather than shrinking the rest.
+  There are no numbers on the graph, so it shows the shape of your breathing
+  rather than exact values.
 
 ## Humid Start
 
