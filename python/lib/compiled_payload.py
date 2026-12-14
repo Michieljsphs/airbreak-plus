@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 import os
 import subprocess
 import tempfile
@@ -5,6 +6,19 @@ import tempfile
 
 class CompiledPayloadError(ValueError):
     pass
+
+
+class CompiledPayloadUnavailable(CompiledPayloadError):
+    """The selected firmware has no allocation for an optional payload."""
+
+
+@dataclass(frozen=True)
+class PreparedPayload:
+    name: str
+    storage: int
+    offset: int
+    data: bytes
+    empty_byte: int
 
 
 def _tool_output(args):
@@ -96,6 +110,16 @@ class CompiledPayloadMixin(object):
     def _payload_version_key(self, region=None):
         raise NotImplementedError
 
+    def _payload_version_supported(self, region=None):
+        raise NotImplementedError
+
+    def _supports_compiled_payload(self, name, region=None):
+        """Check the selected build layout, not the presence of individual artifacts."""
+        if not self._payload_version_supported(region):
+            return False
+        _, layout = self._load_payload_layout(region)
+        return name in layout
+
     def _payload_layout_template(self, region=None):
         return self.PAYLOAD_LAYOUT_TEMPLATE
 
@@ -115,7 +139,7 @@ class CompiledPayloadMixin(object):
     def _require_versioned_artifact(self, name, ext, ver=None):
         """Return one versioned build artifact or fail with a build hint."""
         path = self._versioned_artifact_path(name, ext, ver)
-        if not os.path.exists(path):
+        if not os.path.isfile(path):
             raise CompiledPayloadError(
                 "%s: %s not found (run %s)" %
                 (name, os.path.relpath(path, self._payload_repo_dir()),
@@ -123,25 +147,30 @@ class CompiledPayloadMixin(object):
             )
         return path
 
-    def _load_versioned_bin(self, name, region=None):
-        """Load a per-version binary or fail with a build hint."""
+    def _load_versioned_payload(self, name, region=None, *, required=False):
+        """A missing dependency cannot be skipped once its consumers are installed."""
+        if not self._supports_compiled_payload(name, region):
+            error = CompiledPayloadError if required else CompiledPayloadUnavailable
+            raise error(
+                "payload layout: %s not allocated for %s" %
+                (name, self._payload_version_key(region))
+            )
+        return self._load_payload_artifacts(name, region)
+
+    def _load_payload_artifacts(self, name, region=None):
+        """Load the binary and ELF, including standalone modules with a linker script."""
         ver = self._payload_version_key(region)
         bin_path = self._require_versioned_artifact(name, "bin", ver)
-        with open(bin_path, "rb") as f:
-            return f.read(), ver
-
-    def _load_versioned_payload(self, name, region=None):
-        """Load a payload binary and require its matching ELF metadata."""
-        data, ver = self._load_versioned_bin(name, region=region)
         elf_path = self._require_versioned_artifact(name, "elf", ver)
-        return data, ver, elf_path
+        with open(bin_path, "rb") as f:
+            return f.read(), ver, elf_path
 
     def _read_payload_layout(self, template, ver, storage_range):
         """Read one generated layout with separate storage and runtime addresses."""
         path = os.path.join(
             self._payload_repo_dir(), "build", template % ver
         )
-        if not os.path.exists(path):
+        if not os.path.isfile(path):
             raise CompiledPayloadError(
                 "payload layout not found: %s (run %s)" %
                 (os.path.relpath(path, self._payload_repo_dir()), self.PAYLOAD_BUILD_COMMAND)
@@ -202,7 +231,7 @@ class CompiledPayloadMixin(object):
         return elf_symbol_size(elf_path, symbol)
 
     def _validate_payload(self, name, data, region=None, empty_byte=0xff, abi=None):
-        """Check a payload and ABI values; return storage, offset and final bytes."""
+        """Check the build, storage range and ABI values before installation."""
         data = bytes(data)
         ver, layout = self._load_payload_layout(region)
         if name not in layout:
@@ -268,17 +297,24 @@ class CompiledPayloadMixin(object):
             if bytes(self.asf.fw[off:off + len(data)]) != bytes([empty_byte]) * len(data):
                 raise CompiledPayloadError(
                     "%s: payload area at 0x%08X is not empty" % (name, storage))
-        return storage, off, data
+        return PreparedPayload(name, storage, off, data, empty_byte)
 
     def _inject_payload(self, name, data, region=None, empty_byte=0xff, abi=None):
         """Validate and inject one payload at its generated layout address."""
-        data = bytes(data)
-        storage, off, data = self._validate_payload(name, data, region, empty_byte, abi)
-        if bytes(self.asf.fw[off:off + len(data)]) != bytes(data):
-            self.asf.patch(data, off, checkempty=empty_byte == 0xff,
-                           clobber=empty_byte != 0xff, verbose=False)
-        self.applied_payloads.add(name)
-        return storage, off
+        prepared = self._validate_payload(name, data, region, empty_byte, abi)
+        return self._install_payload(prepared)
+
+    def _install_payload(self, payload):
+        """Install a prepared payload after checking all parts of a patch."""
+        off, data = payload.offset, payload.data
+        current = bytes(self.asf.fw[off:off + len(data)])
+        if current != data:
+            if current != bytes([payload.empty_byte]) * len(data):
+                raise CompiledPayloadError(f"{payload.name}: payload area changed after validation")
+            self.asf.patch(data, off, checkempty=payload.empty_byte == 0xff,
+                           clobber=payload.empty_byte != 0xff, verbose=False)
+        self.applied_payloads.add(payload.name)
+        return payload.storage, off
 
     def _write_payload_u16(self, payload, symbol, value):
         """Write one u16 ABI value at a named symbol of an applied payload; return its address."""
@@ -287,7 +323,8 @@ class CompiledPayloadMixin(object):
         if (payload, symbol) in self.written_payload_slots:
             raise ValueError("payload slot %s:%s written twice" % (payload, symbol))
         self.written_payload_slots.add((payload, symbol))
-        elf_path = self._require_versioned_artifact(payload, "elf")
+        # A missing ELF after installation is fatal. The ABI write must complete.
+        elf_path = self._versioned_artifact_path(payload, "elf")
         address = self._elf_symbol_addr(elf_path, symbol)
         self.asf.write_u16(address - self.asf.FLASH_BASE, value)
         return address
