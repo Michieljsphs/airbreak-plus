@@ -2847,7 +2847,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def patch_warmup_temp(self):
         """Warm-up: automatic plate temperature, heated tube, 60 minutes."""
-        if not self._supports_compiled_payloads() or 'warmup_temp' not in self._load_payload_layout()[1]:
+        if not self._supports_compiled_payload('warmup_temp'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
         if tick is None:
