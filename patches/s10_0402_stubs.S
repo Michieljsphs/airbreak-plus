@@ -260,6 +260,7 @@ NSTUB_VAR(0x0807752C, ivaps_calculate_vk_read_height)
 NSTUB_VAR(0x080F4624, climate_inputs_vtable)
 NSTUB_VAR(0x080F6408, climate_sensors_vtable)
 NSTUB(0x080D2DF3, climate_tube_setpoint_get)
+NSTUB(0x080DAC81, humidifier_rest_set_state)
 NSTUB(0x080D2E0B, climate_reference_temperature_get)
 // Stock humidity model calibration k0..k4
 NSTUB(0x080D2AE9, humidity_model_coefficients_get)

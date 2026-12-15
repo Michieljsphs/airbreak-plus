@@ -2669,13 +2669,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'dfed 650a 9fed 640a 0847')
     # mov r0, r4; pop.w {r4, lr}; then b.w to the payload.
     COOLDOWN_REST_ENTRY = bytes.fromhex('2046 bde8 1040')
-    # The rest's length: ldr.w r1, [pc, #imm] 0xa bytes into its handler
-    # (0x24 bytes before the tail) loads the timer limit in ms, 30 minutes
-    # stock. Only this load uses that literal (checked on 0401). With the
-    # tube heated the tube is dry sooner, so the rest is cut to 15 minutes.
-    COOLDOWN_REST_LIMIT_LDR = 0x24 - 0xa
-    COOLDOWN_REST_STOCK_MS = 30 * 60 * 1000
-    COOLDOWN_REST_MS = 15 * 60 * 1000
 
     def patch_cooldown_tube(self):
         """Heat the tube while the blower dries it after therapy."""
@@ -2696,19 +2689,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._replace_bytes_checked(tail, self.COOLDOWN_REST_TAIL[:10], branch,
                                     'humidifier rest tick', accept_existing=True)
         self.applied_payloads.add('cooldown_tube')
-        details = [self._payload_detail('cooldown_tube', len(data), flash),
-                   self._hook_detail('humidifier rest tick', self.asf.FLASH_BASE + tail, start)]
-        ldr = tail - self.COOLDOWN_REST_LIMIT_LDR
-        lo, hi = struct.unpack_from('<HH', fw, ldr)
-        if lo != 0xf8df or hi >> 12 != 1:  # ldr.w r1, [pc, #+imm12]
-            return PatchOutcome.warn("humidifier rest time not found; rest stays 30 min", *details)
-        limit = ((self.asf.FLASH_BASE + ldr + 4) & ~3) + (hi & 0xfff) - self.asf.FLASH_BASE
-        self._replace_bytes_checked(limit, struct.pack('<I', self.COOLDOWN_REST_STOCK_MS),
-                                    struct.pack('<I', self.COOLDOWN_REST_MS),
-                                    'humidifier rest time', accept_existing=True)
-        details.append('rest time: %d min at 0x%08X'
-                       % (self.COOLDOWN_REST_MS // 60000, self.asf.FLASH_BASE + limit))
-        return PatchOutcome.ok(None, *details)
+        return PatchOutcome.ok(
+            None, self._payload_detail('cooldown_tube', len(data), flash),
+            self._hook_detail('humidifier rest tick', self.asf.FLASH_BASE + tail, start))
 
     def patch_defaults(self):
         defaults = (

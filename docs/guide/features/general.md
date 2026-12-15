@@ -143,14 +143,16 @@ When you stop therapy with the humidifier on, the blower keeps running for up
 to 30 minutes to dry the tube, but stock firmware switches the tube heater off.
 With `--patch-cooldown-tube y` the tube heater stays on during that time and
 warms the tube toward its Tube Temperature setting, so the moisture is blown
-out instead of condensing in a cold tube. A warm tube dries faster, so the
-drying run is cut to 15 minutes. The humidifier plate stays off, as in stock
-firmware.
+out instead of condensing in a cold tube. The humidifier plate stays off, as in
+stock firmware.
 
 - The tube only heats while air flows (at least 3 L/min, on the flow sensor
   the firmware checks in therapy) and a heated tube is connected and switched
-  on. The same drying run, with the blower running, follows a standby
-  Warm-up, so the tube heats there too and it also lasts 15 minutes.
+  on. The same 30-minute rest, with the blower running, follows a standby
+  Warm-up, so the tube heats there too.
+- With the water tub in, the drying run lasts the full 30 minutes. Combined with
+  [Drying with the End Cap](#drying-with-the-end-cap), it ends after 15 minutes
+  once the end cap is in.
 - It heats at no more than half power, and less the closer the tube is to its
   setting.
 - There is no menu setting: the patch is the switch. SX567 only.
@@ -178,7 +180,12 @@ is still being dried.
 - Everything keeps going as it was before the swap. The humidifier plate stays
   off, as in stock firmware. If Tube Drying is also patched in, the heated tube
   keeps heating as well.
-- After the 30 minutes the machine goes back to normal standby.
+- After the 30 minutes the machine goes back to normal standby. If Tube Drying
+  is also patched in and a heated tube is connected and switched on, the
+  drying with the end cap in stops after 15 minutes instead, counted from the
+  moment you stopped therapy: the heated tube is dry sooner, and the end cap
+  keeps moisture from being added. With the water tub in, the full 30 minutes
+  still apply.
 - There is no menu setting: the patch is the switch. SX567 only.
 
 ## Motor Runtime Warning

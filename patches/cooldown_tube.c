@@ -1,8 +1,7 @@
 /* Heat the tube during the blower's drying run after therapy.
  *
  * When therapy stops with the humidifier on, the humidifier state machine
- * rests for 30 minutes (the patcher cuts that to 15: a heated tube dries
- * sooner; the same rest follows a standby Warm-up). The blower
+ * rests for 30 minutes (the same rest follows a standby Warm-up). The blower
  * keeps running to dry the tube, but every tick of the rest sets heater mode
  * 0xd0 and both heater duties to 0. The patcher points the end of that tick
  * here: the plate stays off, as stock, and while air flows (at least
@@ -18,6 +17,13 @@
  * duty is proportional (no integral, so no overshoot) and at most half power.
  * The setpoint comes from the stock getter directly, not through the inputs
  * vtable, so Humid Start (which hooks that slot) does not see the rest.
+ *
+ * With the end cap in (no humidifier attached, which the End Cap patch lets
+ * the rest run through) and the tube heated, the tube is dry sooner and no
+ * moisture is added, so the rest ends after 15 minutes instead of 30: the
+ * tick asks the stock timer whether 15 minutes are up and, if so, takes the
+ * same exit as the stock timeout (state 2, then Standby). With the tub in the
+ * rest runs its full 30 minutes, as the blower then also protects the motor.
  *
  * Every tick also resets therapy's tube controller, as Warm-up does. Therapy
  * restarted from the rest otherwise picked up the controller's old state: the
@@ -40,6 +46,8 @@ struct rest {
     struct obj *unused;
     struct obj *plate_pi;
     struct obj *tube_pi;
+    struct obj *unused2;
+    struct obj *timer;
 };
 
 enum {
@@ -48,7 +56,12 @@ enum {
     SENSOR_TUBE = 0x18 / 4,
     /* Flow in L/s; therapy multiplies it by 60 and wants at least 8 L/min. */
     SENSOR_FLOW = 0x24 / 4,
+    INPUT_HUMIDIFIER_ATTACHED = 0x20 / 4,
     INPUT_TUBE_HEAT_ENABLED = 0x24 / 4,
+    /* timer slot 3: has this many milliseconds elapsed since the state began */
+    TIMER_ELAPSED = 0x0c / 4,
+    /* State the stock rest switches to when its 30 minutes are up. */
+    REST_DONE_STATE = 2,
     PI_RESET = 0x0c / 4,
     /* The heater mode the stock rest selects every tick. */
     REST_HEATER_MODE = 0xd0,
@@ -57,6 +70,8 @@ enum {
 /* Least flow that counts as the blower drying the tube, L/min. Lower than
  * therapy's 8 so a slow drying run still counts. */
 #define COOLDOWN_MIN_FLOW 3.0f
+/* Rest length with the end cap in and the tube heated, ms. */
+#define COOLDOWN_ENDCAP_REST_MS 900000
 /* Tube duty limit (0..1). */
 #define COOLDOWN_TUBE_MAX_DUTY 0.5f
 /* Tube duty per degC below its setpoint. */
@@ -67,8 +82,11 @@ typedef int (*geti_t)(struct obj *);
 typedef void (*setmode_t)(struct obj *, int);
 typedef void (*duty_t)(struct obj *, float plate, float tube);
 typedef void (*reset_t)(struct obj *);
+typedef int (*elapsed_t)(struct obj *, unsigned ms);
 
 extern float climate_tube_setpoint_get(struct obj *inputs);
+/* The state machine's state change (the stock rest ends through it). */
+extern void humidifier_rest_set_state(struct rest *w, int state);
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -79,9 +97,15 @@ void start(struct rest *w)
 {
     struct obj *sensors = w->sensors;
     struct obj *inputs = w->inputs;
+    int tube_heat = METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs);
+    if (tube_heat && !METHOD(inputs, INPUT_HUMIDIFIER_ATTACHED, geti_t)(inputs) &&
+            METHOD(w->timer, TIMER_ELAPSED, elapsed_t)(w->timer, COOLDOWN_ENDCAP_REST_MS)) {
+        humidifier_rest_set_state(w, REST_DONE_STATE);
+        return;
+    }
     METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, REST_HEATER_MODE);
     float tube = 0.0f;
-    if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs) &&
+    if (tube_heat &&
             METHOD(sensors, SENSOR_FLOW, getf_t)(sensors) * 60.0f >= COOLDOWN_MIN_FLOW) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
         tube = (climate_tube_setpoint_get(inputs) - measured) * COOLDOWN_TUBE_GAIN;
