@@ -3184,6 +3184,36 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             None, self._payload_detail('cooldown_tube', len(data), flash),
             self._hook_detail('humidifier rest tick', self.asf.FLASH_BASE + tail, start))
 
+    # Tube Temperature is the stock HTS setting (degC) with HTF as its degF
+    # twin; both are g4 numeric descriptors with scale 10 (16-30 degC, 60-86
+    # degF). The therapy tube controller aims the measured tube temperature
+    # (HTT) straight at HTS / 10 with no clamp of its own, so raising the menu
+    # maximum is the whole patch. The tube's 41 degC cut-out is not in this
+    # firmware and stays as it is; plate limits are not touched.
+    TUBE_TEMP_RANGES = (
+        ('HTS', 300, 350),   # 30.0 -> 35.0 degC
+        ('HTF', 860, 950),   # 86.0 -> 95.0 degF
+    )
+
+    def patch_tube_temp_35(self):
+        """Raise the Tube Temperature maximum to 35 degC / 95 degF."""
+        available = self.asf.var_ids_by_name()
+        if any(var not in available for var, _, _ in self.TUBE_TEMP_RANGES):
+            return PatchOutcome.skip("tube temperature settings not found in %s" % self.asf.cdx_ver)
+        recs = []
+        for var, stock, raised in self.TUBE_TEMP_RANGES:
+            if self.asf.find_var_table_number(var) != 4:
+                raise ValueError('%s is not a numeric variable' % var)
+            rec = self.asf.find_var(var)
+            maximum = self.asf.read_u32(rec + self.asf.G4_MAX)
+            if maximum not in (stock, raised):
+                return PatchOutcome.skip("unexpected %s maximum %d in %s"
+                                         % (var, maximum, self.asf.cdx_ver))
+            recs.append((rec, raised))
+        for rec, raised in recs:
+            self.asf.write_u32(rec + self.asf.G4_MAX, raised)
+        return PatchOutcome.ok('Tube Temperature range: 16-35 C (60-95 F)')
+
     def patch_defaults(self):
         defaults = (
             ('LAN', 0),  # English
