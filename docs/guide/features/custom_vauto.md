@@ -41,6 +41,7 @@ pre-trigger assist, and Custom T/C are disabled.
 | ASV Max | `RCM` | 0.0 to 10.0 cmH2O, step 0.2 | 3.0 cmH2O | Therapy | VAuto | Limits adaptive boost above the custom base pressure shape; zero disables adaptive boost | `2 * VAuto PS` |
 | ASV Sens | `RXM` | Very Low, Low, Med, High, Very High | Med | Therapy | VAuto | Scales the adaptive controller response | Med |
 | EPS | `RDH` | 0.0 to 3.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Maximum exhale relief below EPAP; zero disables relief | 1.0 cmH2O |
+| Rise Shape | see [Rise Shape](#rise-shape) | 0 to 7, step 1 | 0 | Therapy, below EPS | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | `--vauto-rise-shape` |
 | Exh. Shape | `RDW` | 0 to 7, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
 | FL Boost | `RTI` | 0.0 to 5.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Adds support during sustained flow limitation; zero disables it | Off |
 | Start PS | see [Start PS](#start-ps) | Off, 0.0 to 10.0 cmH2O, step 0.2 | Off | Comfort, below VAuto Start EPAP | VAuto | PS at the start of the ramp, rising to the set PS | `--vauto-start-ps` |
@@ -99,6 +100,47 @@ base(x) = 0.45 + lerp(e, PS - 0.45, x)
 At full inspiration, `base(1) = PS`. During the transition, the custom curve
 connects the expiratory offset to the configured support. This base shape
 remains active when ASV Max is zero.
+
+### Rise Shape
+
+Stock VAuto raises the support gradually over the whole inhale. The rise
+follows each breath: a short inhale gets a quick rise, a long inhale a slow
+one. Rise Shape keeps that, but brings the support in sooner. It bends the
+stock pressure phase `x` (0 at the start of the inhale, 1 at full support)
+before the shapes above use it:
+
+```text
+x_rise = 1 - (1 - x)^n
+```
+
+| Level | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|-------|---|---|---|---|---|---|---|---|
+| n | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 12 |
+
+Level 0 is the stock rise. Each level still starts at the start of the inhale
+and ends at full support when the stock phase does, so the timing of each
+breath is kept; only the part in between moves forward. FL Boost and the
+adaptive boost use `x_rise` too. The exhale part is not changed.
+
+On one user's recorded stock VAuto breaths, the time from the start of the
+inhale to 90% of the support was about:
+
+| Level | Quick inhale (about 1.1 s) | Slow inhale (about 2.4 s) |
+|-------|---------------------------|---------------------------|
+| 0 | 0.96 s | 1.64 s |
+| 3 | 0.56 s | 0.92 s |
+| 5 | 0.44 s | 0.76 s |
+| 7 | 0.32 s | 0.56 s |
+
+For comparison, S mode with a 350 ms Rise Time took about 0.68 s on that
+user's breaths. Rise Shape cannot be faster than about 0.25 s, because the
+stock phase only starts once VAuto has detected the inhale.
+
+Rise Shape has no fixed variable. Like Start PS, it takes a free reclaimed
+variable (`RCW`, `RDM`, `RDF`, `RCF`, `RCH`, in that order) after Start PS has
+taken its own. Without a free variable there is no menu row and the patched
+`--vauto-rise-shape` level is used. A stored value outside 0 to 7, left by
+another setting in the same variable, counts as level 0.
 
 ### Adaptive boost
 

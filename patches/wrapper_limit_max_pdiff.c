@@ -37,6 +37,9 @@ extern const unsigned short wrapper_limit_max_pdiff_ps_ramp_var_id;
 // Patch-time Start PS in 1/50 cmH2O, used while the var_id slot is 0xFFFF.
 extern const unsigned short wrapper_limit_max_pdiff_ps_ramp_default;
 extern const unsigned short wrapper_limit_max_pdiff_fl_boost_var_id;
+extern const unsigned short wrapper_limit_max_pdiff_rise_shape_var_id;
+// Patch-time Rise Shape level (0-7), used while the var_id slot is 0xFFFF.
+extern const unsigned short wrapper_limit_max_pdiff_rise_shape_default;
 extern const unsigned short wrapper_limit_max_pdiff_ffl_var_id;
 
 STATIC bool custom_g8_toggle(unsigned short var_id, bool fallback) {
@@ -77,6 +80,7 @@ typedef struct {
   float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
   float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
   float fl_ps; // FL Boost support for the current breath (cmH2O)
+  int rise_power; // Rise Shape exponent; 1 keeps the stock inspiratory phase
   bool custom_enabled, custom_tc;
   volatile bool settings_dirty;
   bool reset;
@@ -109,6 +113,12 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   s->start_ps = ps_raw > 0 ? (float)(ps_raw - 10) / 50.0f : -1.0f;
   s->fl_boost_max = wrapper_limit_max_pdiff_ffl_var_id == 0xFFFFu ? 0.0f :
                     custom_var_raw(wrapper_limit_max_pdiff_fl_boost_var_id, 0) / 50.0f;
+  // Rise Shape level 0-7 selects the exponent of 1 - (1 - phase)^n. A value
+  // outside 0-7 (a slot that held another setting before) counts as level 0.
+  // Exponents per level: 1 2 3 4 5 6 8 12.
+  const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_rise_shape_var_id,
+                                                 (int)wrapper_limit_max_pdiff_rise_shape_default);
+  s->rise_power = rise > 7u ? 1 : rise < 6u ? (int)rise + 1 : (int)rise * 4 - 16;
 }
 
 STATIC void init_breath_controller(breath_controller_t *s) {
@@ -299,6 +309,15 @@ STATIC void limit_pressure_stock(const breath_controller_t *s) {
   *cmd_ps = orig_ps;
 }
 
+// 1 - (1 - x)^n on the clamped phase; n = 1 returns x unchanged.
+STATIC float rise_phase(float x, int n) {
+  if (n <= 1) { return x; }
+  const float rest = 1.0f - clamp01(x);
+  float rest_n = rest;
+  while (--n > 0) { rest_n *= rest; }
+  return 1.0f - rest_n;
+}
+
 void MAIN start() {
   breath_controller_t *s = find_breath_controller();
   if (!s || s->vauto_state != VAUTO_ACTIVE || !(vauto_ps > 0.0f)) {
@@ -329,13 +348,17 @@ void MAIN start() {
       feat->peak_ps = vauto_ps;
       update_fl_boost(s);
     }
-    // FL Boost rises with the stock pressure phase, reaching full strength at
+    // Rise Shape bends the stock phase forward: 1 - (1 - phase)^n keeps its
+    // start and end, and so its breath-by-breath timing, but reaches full
+    // support sooner. Level 0 (n = 1) leaves the phase untouched.
+    const float rise1 = rise_phase(ps1, s->rise_power);
+    // FL Boost rises with the pressure phase, reaching full strength at
     // FL_RISE_AT of it so the boost arrives early in the inhale, and adds to the base shape.
-    const float shape_ps = remap(ps1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
-    float base_ps = shape_ps + s->fl_ps * clamp01(ps1 / FL_RISE_AT);
+    const float shape_ps = remap(rise1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
+    float base_ps = shape_ps + s->fl_ps * clamp01(rise1 / FL_RISE_AT);
     new_ps = base_ps;
     if (asv_max > 0.0f) {
-      float new_ps1 = reshape_vauto_ps(ps1, asv->asv_factor);
+      float new_ps1 = reshape_vauto_ps(rise1, asv->asv_factor);
       float boosted_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, vauto_ps - INSTANT_PS) + INSTANT_PS*asv->asv_factor;
       // ASV Max stays relative to the unboosted shape: the larger of the two boosts wins.
       new_ps = max(base_ps, min(boosted_ps, shape_ps + asv_max));

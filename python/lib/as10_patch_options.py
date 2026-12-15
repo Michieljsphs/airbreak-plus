@@ -28,6 +28,16 @@ def cmh2o_start_ps(value):
     return cmh2o
 
 
+def rise_shape_level(value):
+    try:
+        level = int(value)
+    except ValueError:
+        level = None
+    if level is None or not 0 <= level <= 7:
+        raise argparse.ArgumentTypeError('Rise Shape level 0 to 7 expected.')
+    return level
+
+
 def start_ps_text(value):
     return 'off' if value < 0 else str(value)
 
@@ -151,6 +161,12 @@ PLATFORM = Platform('air10', categories=(
                             'reclaimed variable. Default: off.',
                             Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0,
                             off=-1.0, on_default=3.0),
+                  Parameter('vauto-rise-shape',
+                            'Rise Shape: how quickly support rises within each inhale, 0..7. '
+                            '0 is the stock VAuto rise; higher levels reach full PS sooner while '
+                            'still following the breath. Also the menu default; the menu row '
+                            'needs a free reclaimed variable. Default: 0.',
+                            Value(rise_shape_level, 'LEVEL'), 0),
               )),
     )),
 

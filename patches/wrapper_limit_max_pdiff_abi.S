@@ -107,6 +107,21 @@ wrapper_limit_max_pdiff_fl_boost_var_id:
 	.short 0xffff
 	.short 0xffff
 
+.global wrapper_limit_max_pdiff_rise_shape_var_id
+.type wrapper_limit_max_pdiff_rise_shape_var_id, %object
+wrapper_limit_max_pdiff_rise_shape_var_id:
+	.short 0xffff
+	.short 0xffff
+
+/* Rise Shape level (0-7) used while the var_id slot above is 0xffff. Written
+ * by patch-airsense from --vauto-rise-shape.
+ */
+.global wrapper_limit_max_pdiff_rise_shape_default
+.type wrapper_limit_max_pdiff_rise_shape_default, %object
+wrapper_limit_max_pdiff_rise_shape_default:
+	.short 0
+	.short 0
+
 .global wrapper_limit_max_pdiff_ffl_var_id
 .type wrapper_limit_max_pdiff_ffl_var_id, %object
 wrapper_limit_max_pdiff_ffl_var_id:

@@ -49,6 +49,12 @@
 # With custom settings, a menu row is added when a reclaimed variable is free.
 # --vauto-start-ps off
 
+# VAuto Rise Shape, 0..7: how quickly support rises within each inhale.
+# 0 is the stock VAuto rise; higher levels reach full PS sooner while still
+# following the breath. Needs --patch-fw-vauto-wrapper.
+# With custom settings, a menu row is added when a reclaimed variable is free.
+# --vauto-rise-shape 0
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 
