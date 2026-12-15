@@ -202,9 +202,8 @@ PLATFORM = Platform('air10', categories=(
                             Value(tube_temperature, 'DEGC'), 16),
               )),
         Patch('patch-warmup-temp',
-              'Warm-up: heat the humidifier plate to a temperature worked out from the tube '
-              'setting, target RH and room humidity, heat the tube, warm for 60 minutes, and '
-              'add a daily timer; custom-settings adds menu control',
+              'Warm-up: preheat at a higher temperature, heat the tube, warm for 60 minutes '
+              'and add a daily timer; custom-settings adds menu control',
               False, 'patch_warmup_temp', category='Quality of life'),
         Patch('patch-cooldown-tube',
               'Heat the tube to its setting while the blower dries it after therapy',
