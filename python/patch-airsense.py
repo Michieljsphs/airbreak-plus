@@ -175,11 +175,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, vauto_start_ps=-1.0, humid_start_min_tube=16,
-                 vauto_rise_shape=0):
+                 vauto_inhale_shape=0):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.vauto_start_ps = vauto_start_ps
-        self.vauto_rise_shape = vauto_rise_shape  # --vauto-rise-shape, level 0-7
+        self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
@@ -1427,8 +1427,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             previous = self.custom_menu_add(
                 'therapy', var, self.mop_bitmask('VAuto'), after=previous)
             if var == eps_var:
-                # Rise Shape, claimed later from a free slot, goes below EPS.
-                self.vauto_rise_shape_after = previous
+                # Inh. Shape, claimed later from a free slot, goes below EPS.
+                self.vauto_inhale_shape_after = previous
         self.vauto_custom_enable_var = vauto_var
         # Remembered for Start PS, which is registered after all other features.
         self.custom_vauto_last_menu = previous
@@ -1515,43 +1515,43 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail('VAuto Start PS: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (var, vid, label, addr))
 
-    # Reclaimed g[4] variables Rise Shape may use, in order of preference.
+    # Reclaimed g[4] variables Inh. Shape may use, in order of preference.
     # Claimed after Start PS, so Start PS keeps its usual slot.
-    VAUTO_RISE_G4_CANDIDATES = ('RCW', 'RDM', 'RDF', 'RCF', 'RCH')
+    VAUTO_INHALE_G4_CANDIDATES = ('RCW', 'RDM', 'RDF', 'RCF', 'RCH')
 
-    def _vauto_rise_shape_raw(self):
-        level = int(self.vauto_rise_shape)
+    def _vauto_inhale_shape_raw(self):
+        level = int(self.vauto_inhale_shape)
         if not 0 <= level <= 7:
-            raise ValueError('--vauto-rise-shape must be 0..7')
+            raise ValueError('--vauto-inhale-shape must be 0..7')
         return level
 
-    def custom_patch_settings_vauto_rise(self):
-        """Expose Rise Shape in a free reclaimed g[4] slot, if there is one.
+    def custom_patch_settings_vauto_inhale(self):
+        """Expose Inh. Shape in a free reclaimed g[4] slot, if there is one.
 
-        Without a free slot the patched --vauto-rise-shape level is used and
+        Without a free slot the patched --vauto-inhale-shape level is used and
         there is no menu row.
         """
         payload = 'wrapper_limit_max_pdiff'
-        level = self._vauto_rise_shape_raw()
-        slot = self.custom_first_free_g4_var(self.VAUTO_RISE_G4_CANDIDATES)
+        level = self._vauto_inhale_shape_raw()
+        slot = self.custom_first_free_g4_var(self.VAUTO_INHALE_G4_CANDIDATES)
         if slot is None:
-            self._custom_detail('Rise Shape: no free reclaimed g[4] slot, no menu row; '
+            self._custom_detail('Inh. Shape: no free reclaimed g[4] slot, no menu row; '
                                 'using the patched level %d' % level)
             return
-        var = self.custom_claim_g4_var(slot, 'vauto_rise_shape')
-        label = self.redefine_fw_string(-1, {0: 'Rise Shape'}, 'vauto_rise_shape_label')
+        var = self.custom_claim_g4_var(slot, 'vauto_inhale_shape')
+        label = self.redefine_fw_string(-1, {0: 'Inh. Shape'}, 'vauto_inhale_shape_label')
         dep = self.asf.find_var_table_index(4, 'RGT')
         self.redefine_g4_var(var, 0x0007, 0, dep, label, level,
                              7, 0, 0, 1, 1, self.asf.str_id_empty)
         # Every candidate is a stock member of the saved group (CSG).
         self.custom_menu_add('therapy', var, self.mop_bitmask('VAuto'),
-                             after=self.vauto_rise_shape_after)
+                             after=self.vauto_inhale_shape_after)
         self.custom_menu_add_condition(var, self.vauto_custom_enable_var,
                                        self.mop_bitmask('VAuto'))
         vid = self.asf.resolve_var_id(var)
-        addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_rise_shape_var_id', vid)
+        addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_inhale_shape_var_id', vid)
         self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
-        self._custom_detail('VAuto Rise Shape: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+        self._custom_detail('VAuto Inh. Shape: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (var, vid, label, addr))
 
     def custom_patch_settings_ivaps(self):
@@ -1977,7 +1977,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             # Last: picks a free g[4] slot after all other claims.
             ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_ps_ramp),
             # After Start PS: takes the next free g[4] slot.
-            ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_rise),
+            ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_inhale),
         )
         active = self.applied_payloads | self.enabled_custom_settings_features
         return [feature for source, feature in feature_patches if source in active]
@@ -3172,9 +3172,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                        ('off' if self.vauto_start_ps < 0 else '%.1f cmH2O' % self.vauto_start_ps,
                         addr))
         addr = self._write_payload_u16(
-            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_rise_shape_default',
-            self._vauto_rise_shape_raw())
-        details.append('Rise Shape default: level %d at 0x%08X' % (self._vauto_rise_shape_raw(), addr))
+            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
+            self._vauto_inhale_shape_raw())
+        details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -3950,7 +3950,7 @@ def run_patcher(args, detail_log=None):
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
                                 vauto_start_ps=args.vauto_start_ps,
-                                vauto_rise_shape=args.vauto_rise_shape,
+                                vauto_inhale_shape=args.vauto_inhale_shape,
                                 humid_start_min_tube=args.humid_start_min_tube)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
