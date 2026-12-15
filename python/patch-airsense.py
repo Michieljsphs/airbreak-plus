@@ -177,12 +177,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, graph_width=60, humid_start_min_tube=16,
-                 vauto_start_ps=-1.0, palette_colors=None):
+                 vauto_start_ps=-1.0, palette_colors=None,
+                 vauto_inhale_shape=0):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.graph_width_minutes = graph_width  # --graph-width, climate chart width
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.vauto_start_ps = vauto_start_ps
+        self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
         self.palette_colors = palette_colors or {}
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
@@ -1470,6 +1472,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         for var in (vauto_var, max_var, sens_var, eps_var, shape_var, fl_var):
             previous = self.custom_menu_add(
                 'therapy', var, self.mop_bitmask('VAuto'), after=previous)
+            if var == eps_var:
+                # Inh. Shape, claimed later from a free slot, goes below EPS.
+                self.vauto_inhale_shape_after = previous
+        self.vauto_custom_enable_var = vauto_var
         # Remembered for Start PS, which is registered after all other features.
         self.custom_vauto_last_menu = previous
         self.custom_menu_add(
@@ -1553,6 +1559,45 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_ps_ramp_var_id', vid)
         self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
         self._custom_detail('VAuto Start PS: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
+
+    # Reclaimed g[4] variables Inh. Shape may use, in order of preference.
+    # Claimed after Start PS, so Start PS keeps its usual slot.
+    VAUTO_INHALE_G4_CANDIDATES = ('RCW', 'RDM', 'RDF', 'RCF', 'RCH')
+
+    def _vauto_inhale_shape_raw(self):
+        level = int(self.vauto_inhale_shape)
+        if not 0 <= level <= 7:
+            raise ValueError('--vauto-inhale-shape must be 0..7')
+        return level
+
+    def custom_patch_settings_vauto_inhale(self):
+        """Expose Inh. Shape in a free reclaimed g[4] slot, if there is one.
+
+        Without a free slot the patched --vauto-inhale-shape level is used and
+        there is no menu row.
+        """
+        payload = 'wrapper_limit_max_pdiff'
+        level = self._vauto_inhale_shape_raw()
+        slot = self.custom_first_free_g4_var(self.VAUTO_INHALE_G4_CANDIDATES)
+        if slot is None:
+            self._custom_detail('Inh. Shape: no free reclaimed g[4] slot, no menu row; '
+                                'using the patched level %d' % level)
+            return
+        var = self.custom_claim_g4_var(slot, 'vauto_inhale_shape')
+        label = self.redefine_fw_string(-1, {0: 'Inh. Shape'}, 'vauto_inhale_shape_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, level,
+                             7, 0, 0, 1, 1, self.asf.str_id_empty)
+        # Every candidate is a stock member of the saved group (CSG).
+        self.custom_menu_add('therapy', var, self.mop_bitmask('VAuto'),
+                             after=self.vauto_inhale_shape_after)
+        self.custom_menu_add_condition(var, self.vauto_custom_enable_var,
+                                       self.mop_bitmask('VAuto'))
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_inhale_shape_var_id', vid)
+        self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
+        self._custom_detail('VAuto Inh. Shape: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
                             (var, vid, label, addr))
 
     def custom_patch_settings_ivaps(self):
@@ -2112,6 +2157,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
             # Last: picks a free g[4] slot after all other claims.
             ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_ps_ramp),
+            # After Start PS: takes the next free g[4] slot.
+            ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_inhale),
 
             # Last: it takes whichever candidate slot the features above left free.
             ('warmup_temp', self.custom_patch_settings_warmup_temp),
@@ -3496,6 +3543,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         details.append('Start PS default: %s at 0x%08X' %
                        ('off' if self.vauto_start_ps < 0 else '%.1f cmH2O' % self.vauto_start_ps,
                         addr))
+        addr = self._write_payload_u16(
+            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
+            self._vauto_inhale_shape_raw())
+        details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -4432,6 +4483,7 @@ def run_patcher(args, detail_log=None):
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh, graph_width=args.graph_width,
                                 humid_start_min_tube=args.humid_start_min_tube,
                                 vauto_start_ps=args.vauto_start_ps,
+                                vauto_inhale_shape=args.vauto_inhale_shape,
                                 palette_colors=args.palette_colors)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)

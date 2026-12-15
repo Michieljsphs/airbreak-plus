@@ -41,6 +41,7 @@ def tube_temperature(value):
         raise argparse.ArgumentTypeError('Whole degrees C from 16 to 30 expected.')
     return degrees
 
+
 def cmh2o_start_ps(value):
     """Start PS in cmH2O, or -1 for off."""
     if str(value).lower() == 'off':
@@ -54,8 +55,19 @@ def cmh2o_start_ps(value):
     return cmh2o
 
 
+def inhale_shape_level(value):
+    try:
+        level = int(value)
+    except ValueError:
+        level = None
+    if level is None or not 0 <= level <= 7:
+        raise argparse.ArgumentTypeError('Inh. Shape level 0 to 7 expected.')
+    return level
+
+
 def start_ps_text(value):
     return 'off' if value < 0 else str(value)
+
 
 # Air10 GUI palette roles (SX567): groups of palette entries that share one
 # stock color, named after how the stock colors are used (white text on
@@ -245,6 +257,12 @@ PLATFORM = Platform('air10', categories=(
                             'reclaimed variable. Default: off.',
                             Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0,
                             off=-1.0, on_default=3.0),
+                  Parameter('vauto-inhale-shape',
+                            'Inh. Shape: how quickly support rises within each inhale, 0..7. '
+                            '0 is the stock VAuto rise; higher levels reach full PS sooner while '
+                            'still following the breath. Also the menu default; the menu row '
+                            'needs a free reclaimed variable. Default: 0.',
+                            Value(inhale_shape_level, 'LEVEL'), 0),
               )),
     )),
 
