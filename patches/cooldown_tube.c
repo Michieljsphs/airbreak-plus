@@ -1,7 +1,8 @@
 /* Heat the tube during the blower's drying run after therapy.
  *
  * When therapy stops with the humidifier on, the humidifier state machine
- * rests for 30 minutes (the same rest follows a standby Warm-up). The blower
+ * rests for 30 minutes (the patcher cuts that to 15: a heated tube dries
+ * sooner; the same rest follows a standby Warm-up). The blower
  * keeps running to dry the tube, but every tick of the rest sets heater mode
  * 0xd0 and both heater duties to 0. The patcher points the end of that tick
  * here: the plate stays off, as stock, and while air flows (at least
