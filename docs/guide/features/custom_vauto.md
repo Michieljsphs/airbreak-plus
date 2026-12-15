@@ -63,6 +63,34 @@ ASV Sens uses these controller multipliers:
 Ti Min remains a normal VAuto timing setting. It is not used as the Custom VAuto
 enable switch.
 
+## Breath shape: Inh. Shape, Exh. Shape and EPS
+
+Three settings shape each breath. Each one owns its own part of the breath,
+and all three keep following your breathing: a short breath stays short, a
+long breath stays long.
+
+<p align="center">
+  <img src="../../images/custom-vauto-breath-shape.png" alt="Effect of Inh. Shape, Exh. Shape and EPS on one breath" width="560">
+</p>
+
+| Part of the breath | Setting | Higher value |
+|--------------------|---------|--------------|
+| Breathing in | Inh. Shape (0 to 7) | Full support is reached sooner |
+| Start of breathing out | Exh. Shape (0 to 7) | Support lets go more slowly |
+| Middle of breathing out | EPS (cmH2O) | Pressure may dip further below EPAP |
+
+- **Inh. Shape** 0 is the normal VAuto rise. Higher levels feel closer to the
+  quick rise of S mode with a short Rise Time.
+- **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
+  7 holds the support longest.
+- **EPS** dips at most the set value below EPAP. The dip fades as the lungs
+  empty, so the pressure is back at EPAP before the next breath. After a
+  boosted breath the dip is smaller.
+
+Inh. Shape 0, Exh. Shape 3 and EPS 0 come closest to the normal VAuto shape. Change
+one setting at a time. A high Inh. Shape with a low Exh. Shape gives a short,
+sharp pulse; if that feels like a push, raise Exh. Shape or lower Inh. Shape.
+
 ## Therapy behavior
 
 ### Stock behavior retained
@@ -122,19 +150,10 @@ and ends at full support when the stock phase does, so the timing of each
 breath is kept; only the part in between moves forward. FL Boost and the
 adaptive boost use `x_inhale` too. The exhale part is not changed.
 
-On one user's recorded stock VAuto breaths, the time from the start of the
-inhale to 90% of the support was about:
-
-| Level | Quick inhale (about 1.1 s) | Slow inhale (about 2.4 s) |
-|-------|---------------------------|---------------------------|
-| 0 | 0.96 s | 1.64 s |
-| 3 | 0.56 s | 0.92 s |
-| 5 | 0.44 s | 0.76 s |
-| 7 | 0.32 s | 0.56 s |
-
-For comparison, S mode with a 350 ms Rise Time took about 0.68 s on that
-user's breaths. Inh. Shape cannot be faster than about 0.25 s, because the
-stock phase only starts once VAuto has detected the inhale.
+Because the rise follows each breath, the effect in seconds depends on how
+long you breathe in. As a rough guide, level 7 reaches 90% of the support in
+about a third of the time level 0 needs. Inh. Shape cannot be faster than about
+0.25 s, because the stock phase only starts once VAuto has detected the inhale.
 
 Inh. Shape has no fixed variable. Like Start PS, it takes a free reclaimed
 variable (`RCW`, `RDM`, `RDF`, `RCF`, `RCH`, in that order) after Start PS has
