@@ -116,7 +116,7 @@ extern int (*const warmup_blink)(int once);
 /* Auto: the plate's rise over the room that gives the needed moisture, as a
  * multiple of the rise of the moisture's own saturation temperature. Chosen
  * so a 30 degC tube at 100 % RH in a 22 degC, 50 % room gives 65 degC, the
- * plate Michiel's device settles at in therapy. */
+ * plate a test device settles at in therapy. */
 #define WARMUP_AUTO_PLATE_SCALE (1.0f / 0.306f)
 /* Room temperature Auto assumes for the plate's heat loss: the ambient
  * sensor sits in the housing and reads warm once the device has run, and the
