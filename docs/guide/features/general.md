@@ -138,7 +138,8 @@ is warming.
 
 - **Blue curve:** your breathing (flow). Above the middle line you breathe in,
   below it you breathe out.
-- **Green line:** the pressure the machine delivers.
+- **Green line:** the pressure the machine delivers. Its lowest value sits on
+  the middle line, so it rises from there when you breathe in.
 - **Width:** the graph shows the last 12 seconds, about 2 to 3 breaths. It
   is drawn from left to right and starts again at the left edge, with a small
   black gap where it is drawing now.

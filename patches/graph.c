@@ -95,7 +95,8 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 
 /* Live flow and pressure trace: a sweep chart over the whole strip, about
  * 2 to 3 breaths wide. Flow is the blue curve with a dim fill to the zero line
- * in the middle; the commanded pressure is the green line on top. Each has
+ * in the middle; the commanded pressure is the green line on top, with its
+ * lowest value on the zero line, so it rises where inhalation does. Each has
  * its own scale, chosen again each time the pen wraps to the left edge, so
  * small breaths and a small pressure swing still fill the strip.
  *
@@ -117,7 +118,7 @@ typedef struct {
 	/* Column the worker wrote last, and the one the screen drew last. */
 	uint8 head, drawn;
 	/* Flow scale: half the strip height in L/min. Pressure scale: the
-	 * bottom edge and the height in cmH2O.
+	 * zero line in 0.1 cmH2O, and half the strip height in cmH2O.
 	 */
 	uint8 flow_scale, pressure_low, pressure_span;
 	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
@@ -155,25 +156,25 @@ STATIC void irq_restore(unsigned saved) {
 
 /* Flow: the smallest scale of at least 2.4 times the mean |flow| of the last
  * sweep, so a single big breath runs off the edge instead of shrinking the
- * rest. Pressure: from 1 cmH2O below the lowest value to the smallest span
- * that holds the highest.
+ * rest. Pressure: from the lowest value to the smallest span that holds the
+ * highest. Columns still empty since the start (0) do not count.
  */
 STATIC void trace_rescale(trace_state_t *s) {
 	int sum = 0, low = 255, high = 0;
 	for (int x = 0; x < TRACE_COLUMNS; x++) {
 		int f = s->flow[x];
 		sum += f < 0 ? -f : f;
-		low = min(low, (int)s->pressure[x]);
+		if (s->pressure[x])
+			low = min(low, (int)s->pressure[x]);
 		high = max(high, (int)s->pressure[x]);
 	}
 	/* sum is in 0.5 L/min over 240 columns: 2.4 x mean = sum / 200. */
 	unsigned i = 0;
 	while (i < sizeof(flow_scales) - 1 && flow_scales[i] * 200 < sum)
 		i++;
-	low = max(low / 10 - 1, 0);
 	unsigned j = 0;
 	while (j < sizeof(pressure_spans) - 1 &&
-	       (low + pressure_spans[j]) * 10 < high + 5)
+	       low + pressure_spans[j] * 10 < high + 5)
 		j++;
 	s->flow_scale = flow_scales[i];
 	s->pressure_low = low;
@@ -211,7 +212,7 @@ STATIC trace_state_t *trace_state(void) {
 		return 0;
 	trace_zero(s, sizeof(*s));
 	s->flow_scale = 30;
-	s->pressure_low = 4;
+	s->pressure_low = 40;
 	s->pressure_span = 15;
 	/* The stock append links the node enabled, with the base worker methods,
 	 * whose unimplemented slots abort. This runs in the screen task while the
@@ -240,8 +241,9 @@ STATIC int trace_flow_y(const trace_state_t *s, int x) {
 }
 
 STATIC int trace_pressure_y(const trace_state_t *s, int x) {
-	return clamp(s->bottom - (s->pressure[x] - s->pressure_low * 10) *
-				 (s->bottom - s->top) / (s->pressure_span * 10),
+	const int half = (s->bottom - s->top) / 2;
+	return clamp(s->top + half - (s->pressure[x] - s->pressure_low) *
+				     half / (s->pressure_span * 10),
 		     (int)s->top, (int)s->bottom);
 }
 
