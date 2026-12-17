@@ -8,6 +8,7 @@ enum therapy_screen_choice {
 };
 
 unsigned therapy_screen_get_choice(void);
+int therapy_screen_graph_bottom(void);
 
 static inline int therapy_screen_has_graph(unsigned choice)
 {

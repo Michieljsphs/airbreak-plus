@@ -132,6 +132,10 @@ to the therapy mode.
 The **+Graph** variants add a live graph of your breathing below the pressure
 indicator. Bar is the default.
 
+With the pressure bar, the graph also takes the space of the large humidifier
+warming icon. The small icon in the title bar still shows that the humidifier
+is warming.
+
 - **Blue curve:** your breathing (flow). Above the middle line you breathe in,
   below it you breathe out.
 - **Green line:** the pressure the machine delivers.
