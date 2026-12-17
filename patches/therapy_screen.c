@@ -33,6 +33,7 @@ extern void gui_invalidate_window(void *obj);
 extern void gui_menu_system_update_selected_page(void *menu, int changed, int active);
 extern struct page *therapy_screen_construct(void *parent, unsigned bar);
 extern void gui_scrollable_layout_items(void *page);
+extern int gui_base_window_y0(void *obj);
 
 _Static_assert(sizeof(struct page) == 60, "main-page allocation size");
 
@@ -66,6 +67,23 @@ struct page *start(void *parent)
     return page;
 }
 
+/* The bar page's row count and two of its rows, and the byte in which such a
+ * row caches whether any of its items is shown. */
+enum { BAR_ROWS = 6, OXIMETER_ROW = 3, WARMING_ROW = 4, ROW_SHOWN = 0x34 };
+
+/* Last line the bar page's graph may use: above the footer, or above the
+ * oximeter readings while an oximeter is connected. */
+int therapy_screen_graph_bottom(void)
+{
+    struct page *page = gui_therapy_pages[0];
+    if (page && page->id == 9 && page->count == BAR_ROWS) {
+        u8 *row = page->rows[OXIMETER_ROW];
+        if (row[ROW_SHOWN])
+            return gui_base_window_y0(row) - 2;
+    }
+    return 277;
+}
+
 static void show(struct page *page, int visible)
 {
     ((void (*)(void *, int))page->methods[3])(page, visible);
@@ -73,8 +91,10 @@ static void show(struct page *page, int visible)
 
 void therapy_screen_layout(struct page *page)
 {
-    int compact = page->id == 9 && page->count == 10 &&
-                  therapy_screen_has_graph(therapy_screen_get_choice());
+    int graph = page->id == 9 &&
+                therapy_screen_has_graph(therapy_screen_get_choice());
+    int compact = graph && page->count == 10;
+    u8 *warming = 0, warming_shown = 0;
     u8 status[7];
     int split = page->split;
     if (compact) {
@@ -89,8 +109,18 @@ void therapy_screen_layout(struct page *page)
         /* Anchor the status icons at the bottom, leaving a gap for the graph. */
         page->split = 9;
     }
+    if (graph && page->count == BAR_ROWS) {
+        /* Give the graph the space of the large humidifier icon, which the
+         * title bar also shows. Its cached bit is restored for the same
+         * reason as above. */
+        warming = (u8 *)page->rows[WARMING_ROW] + ROW_SHOWN;
+        warming_shown = *warming;
+        *warming = 0;
+    }
     gui_scrollable_layout_items(page);
     page->split = split;
+    if (warming)
+        *warming = warming_shown;
     if (compact)
         for (unsigned i = 0; i < 7; ++i) {
             u8 *flags = (u8 *)page->rows[i + 1] + 0x10;
@@ -194,7 +224,7 @@ void therapy_screen_update(void *menu, int changed, int active, int dialog)
     }
     /* Graphs draw outside their owner's window, so repaint the entire page. */
     if (graph_changed && *(u8 *)menu >= 9 && *(u8 *)menu <= 11) {
-        if (selected && page->count == 10)
+        if (selected)
             therapy_screen_layout(page);
         gui_invalidate_window(pages[*(u8 *)menu]);
         refresh = 1;

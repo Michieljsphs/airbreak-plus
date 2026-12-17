@@ -736,7 +736,8 @@ int MAIN graph_widget_draw(graph_widget_t *obj) {
 		return result;
 	}
 	if (graph_widget_is_invalidated())
-		graph_draw_column(&obj->last_pos_x, false, 155, 235);
+		graph_draw_column(&obj->last_pos_x, false, 155,
+				  therapy_screen_graph_bottom());
 	return result;
 }
 
@@ -754,7 +755,8 @@ int MAIN graph_widget_update(graph_widget_t *obj, int new_position) {
 		obj->last_pos_x = -1;
 		return result;
 	}
-	graph_draw_column(&obj->last_pos_x, true, 155, 235);
+	graph_draw_column(&obj->last_pos_x, true, 155,
+			  therapy_screen_graph_bottom());
 	return result;
 }
 
