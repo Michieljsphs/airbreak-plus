@@ -251,10 +251,25 @@ STATIC void trace_run(int x, int y0, int y1, unsigned color) {
 	LCD_FillRect(x, min(y0, y1), x, max(y0, y1));
 }
 
+/* Column x of a curve, width px thick where it is flat. Spanning the two
+ * previous columns joins the line and makes steep parts 2 px wide.
+ */
+STATIC void trace_line(int x, int (*curve_y)(const trace_state_t *, int),
+		       const trace_state_t *s, int width, unsigned color) {
+	int low = curve_y(s, x), high = low;
+	for (int i = max(x - 2, 0); i < x; i++) {
+		const int y = curve_y(s, i);
+		low = min(low, y);
+		high = max(high, y);
+	}
+	low -= width / 2 - 1;
+	high += width / 2;
+	trace_run(x, max(low, (int)s->top), min(high, (int)s->bottom), color);
+}
+
 STATIC void trace_draw_column(const trace_state_t *s, int x) {
 	const int mid = (s->top + s->bottom) / 2;
 	const int quarter = (s->bottom - s->top) / 4;
-	const int prev = x > 0 ? x - 1 : x;
 	trace_run(x, s->top, s->bottom, 0x000000);
 	// dotted lines at half the flow scale either way
 	if ((x & 3) == 0) {
@@ -264,12 +279,8 @@ STATIC void trace_draw_column(const trace_state_t *s, int x) {
 	int y = trace_flow_y(s, x);
 	trace_run(x, y, mid, COLOR_FLOW_FILL);
 	trace_run(x, mid, mid, COLOR_ZERO);
-	// 2 px lines joined to the previous column
-	int y0 = trace_flow_y(s, prev);
-	trace_run(x, min(y, y0), min(max(y, y0) + 1, (int)s->bottom),
-		  COLOR_FLOW);
-	trace_run(x, trace_pressure_y(s, prev), trace_pressure_y(s, x),
-		  COLOR_PRESSURE);
+	trace_line(x, trace_flow_y, s, 4, COLOR_FLOW);
+	trace_line(x, trace_pressure_y, s, 2, COLOR_PRESSURE);
 }
 
 STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bottom) {
