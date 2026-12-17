@@ -94,18 +94,18 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 }
 
 /* Live flow and pressure trace: a sweep chart over the whole strip, about
- * four breaths wide. Flow is the blue curve with a dim fill to the zero line
+ * 2 to 3 breaths wide. Flow is the blue curve with a dim fill to the zero line
  * in the middle; the commanded pressure is the green line on top. Each has
  * its own scale, chosen again each time the pen wraps to the left edge, so
  * small breaths and a small pressure swing still fill the strip.
  *
- * The therapy task samples one column per 70 ms into a buffer, so the curve
+ * The therapy task samples one column per 50 ms into a buffer, so the curve
  * has no gaps when the screen redraws more slowly, and a repaint or a new
  * scale redraws the whole strip from the buffer.
  */
 #define TRACE_COLUMNS 240
-/* 70 ms a column, 16.8 s across: about four breaths at 14 a minute. */
-#define TRACE_TICKS_PER_COLUMN 7
+/* 50 ms a column, 12 s across: 2 to 3 breaths at 10 to 15 a minute. */
+#define TRACE_TICKS_PER_COLUMN 5
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 8
 
