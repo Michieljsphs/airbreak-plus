@@ -3683,7 +3683,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         movw r5,#10000 (ms); only the immediate changes, to 60000.
         """
         self.asf.patch(bytes.fromhex('4E F6 60 25 04 E0'),
-                       dataseq=bytes.fromhex('42 F2 10 75 04 E0'))
+                       dataseq=bytes.fromhex('42 F2 10 75 04 E0'), clobber=True)
         return PatchOutcome.ok("therapy screen stays on 60 s")
 
     def patch_graph_keep_screen_on(self):
