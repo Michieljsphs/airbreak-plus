@@ -143,7 +143,7 @@ indicator. Bar is the default.
 - **Blue curve:** your breathing (flow). Above the middle line you breathe in,
   below it you breathe out.
 - **Green line:** the pressure the machine delivers.
-- **Width:** the graph shows the last 17 seconds or so, about four breaths. It
+- **Width:** the graph shows the last 12 seconds, about 2 to 3 breaths. It
   is drawn from left to right and starts again at the left edge, with a small
   black gap where it is drawing now.
 - **Automatic zoom:** each time the graph starts again at the left, it zooms so
