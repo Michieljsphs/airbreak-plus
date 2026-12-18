@@ -131,11 +131,11 @@ quickly. Start low (for example 105%) and raise it one step at a time,
 giving each change a few nights. Humidity output is still limited by the
 humidifier itself, so very high values may not add more moisture.
 
-## Tube Temperature up to 35 °C
+## Tube Temperature up to 32 °C
 
 Stock firmware lets you set the heated tube's **Tube Temperature** from 16 to
-30 °C (60 to 86 °F). With `--patch-tube-temp-35 y` the setting goes up to
-35 °C (95 °F). Nothing else changes: the humidifier plate keeps all its stock
+30 °C (60 to 86 °F). With `--patch-tube-temp-32 y` the setting goes up to
+32 °C (89 °F). Nothing else changes: the humidifier plate keeps all its stock
 limits. ResMed lists a 41 °C cut-out for the ClimateLineAir tube; this patch
 does not change it, but do not rely on it as a safety net.
 
@@ -143,15 +143,17 @@ Warmer air can carry more moisture, so a warmer tube lets you use more of the
 water the humidifier makes without it condensing in the tube. With Climate
 Control on Auto and a Target RH of 100%, the humidifier asks for more water
 as you raise the tube. It can only make so much, though: in a typical bedroom
-it runs out somewhere around 32-34 °C. Above that the air gets warmer but not
-wetter, so the humidity you get drops below your target.
+it runs out somewhere around 33-34 °C, so 32 °C stays within what it can
+supply.
 
 Things to watch:
 
 - Warm, moist air cools in the mask, so condensation can move from the tube
   into the mask, and the mask can feel warm or sweaty.
 - The humidifier plate runs hotter for longer, closer to its own limits.
-- Go up one degree at a time and give each step a few nights.
+- Go up one degree at a time and give each step a few nights. A warmer tube
+  also holds more water per percent of humidity, so you may want a lower
+  Target RH to get the same amount of water.
 - If you go back to stock firmware with a setting above 30 °C, check the Tube
   Temperature setting afterwards.
 
