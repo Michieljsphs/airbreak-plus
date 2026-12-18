@@ -264,13 +264,19 @@ the timer about an hour before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
 
-To switch the timer off and on without the menu, hold Home for two seconds.
-The lights blink as soon as the two seconds are up, so you can let go then.
-This works outside therapy only. Switching off remembers the time, and the next hold switches the timer
-back on at that time, also after the device has been unplugged. If there is no
-time to go back to, it uses 22:00. The Home and dial lights blink once when the
-timer goes on and twice when it goes off (this needs Keep Backlight, which is
-on by default). The menu row shows the change too.
+Outside therapy, holding Home for at least two seconds and then letting go
+does one of these, depending on what the humidifier is doing:
+
+- In standby it starts Warm-up right away (only with the humidifier in place).
+- During Warm-up it stops Warm-up. As with the menu, the drying blow follows.
+- During the drying blow after therapy or Warm-up it switches the tube heater
+  off until that drying blow ends. The next one heats the tube again as usual
+  (this needs Cooldown Tube).
+
+The Home and dial lights blink once when Warm-up starts and twice when it
+stops or the tube goes off (this needs Keep Backlight, which is on by
+default). The Home hold needs a spare setting slot; without one there is no
+Home hold.
 
 While the timer is on, the header shows a small alarm clock after the title
 on every screen (this needs Header Clock). With the climate readout showing
@@ -278,9 +284,8 @@ decimals, the plate temperature is shown without its decimal while the alarm
 clock is there, so everything fits. Where a title is too long for it, the
 alarm clock is left out.
 
-During therapy a Home hold is left to other features, such as the climate
-graph's restart after five seconds. The Home hold needs one more spare setting slot to
-remember the time; without one there is no Home hold.
+During therapy the Home hold is left to the therapy screen, such as the
+climate graph.
 
 ## Tube Drying
 

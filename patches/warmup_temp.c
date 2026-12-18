@@ -46,9 +46,11 @@ struct heater {
 
 /* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
 struct warmup {
-    /* mode: 1 standby, 2 therapy. timer_fired is a padding byte stock never
-     * touches (its constructor and methods use only state and mode). */
-    u8 state, mode, timer_fired, pad;
+    /* mode: 1 standby, 2 therapy. timer_fired and tube_off are padding bytes
+     * stock never touches (its constructor and methods use only state and
+     * mode). tube_off: a Home hold switched the tube off for this rest; the
+     * Cooldown Tube payload reads it at the same offset. */
+    u8 state, mode, timer_fired, tube_off;
     struct obj *sensors;
     struct heater *heater;
     struct obj *inputs;
@@ -77,13 +79,17 @@ enum {
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
     MODE_STANDBY = 1,
+    /* State machine states: Warm-up warming and holding, and the rest (the
+     * drying blow after therapy or Warm-up). */
+    STATE_WARMING = 3,
+    STATE_REST = 4,
+    STATE_HOLD = 5,
     /* Warm-up Timer row: 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45. */
     TIMER_OFF = 48,
-    /* 22:00, used when a Home hold switches the timer on without a kept time. */
-    TIMER_DEFAULT = 40,
-    /* The kept time is saved with this added, so a value a reclaimed slot still
-     * holds from its stock use (0 or 1) is not taken for 12:00. */
-    TIMER_KEPT = 0x80,
+    /* What a Home hold writes into the hand-over slot. Not 0 or 1, which a
+     * reclaimed slot may still hold from its stock use, and not an old kept
+     * Warm-up Timer time (0x80 and up). */
+    HOLD_REQUEST = 2,
     /* The humidifier state machine inside the climate controller. */
     CONTROLLER_WARMUP = 0xc8,
 };
@@ -101,7 +107,7 @@ extern float climate_tube_setpoint_get(struct obj *inputs);
 extern float climate_reference_temperature_get(struct obj *sensors);
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
-extern const unsigned short warmup_last_var_id;
+extern const unsigned short warmup_hold_var_id;
 extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
 
@@ -116,7 +122,7 @@ extern int (*const warmup_blink)(int once);
 /* Auto: the plate's rise over the room that gives the needed moisture, as a
  * multiple of the rise of the moisture's own saturation temperature. Chosen
  * so a 30 degC tube at 100 % RH in a 22 degC, 50 % room gives 65 degC, the
- * plate Michiel's device settles at in therapy. */
+ * plate a test device settles at in therapy. */
 #define WARMUP_AUTO_PLATE_SCALE (1.0f / 0.306f)
 /* Room temperature Auto assumes for the plate's heat loss: the ambient
  * sensor sits in the housing and reads warm once the device has run, and the
@@ -226,35 +232,48 @@ void warmup_timer_update(void *controller)
                 variable_set_by_id(VAR_ID_WUP, 1);
         }
     }
+    /* A Home hold outside therapy, handed over from the GUI task. In the
+     * rest it switches the tube off until the rest ends; during Warm-up it
+     * stops Warm-up (which then rests, as stock); otherwise it starts
+     * Warm-up, under the timer's conditions. One blink for on, two for off. */
+    if (warmup_hold_var_id != 0xffffu) {
+        unsigned request = (unsigned)variable_get_by_id(warmup_hold_var_id);
+        if (request) {
+            variable_set_by_id(warmup_hold_var_id, 0);
+            int on = -1;
+            if (request != HOLD_REQUEST) {
+                /* A value left in the slot from before: drop it. */
+            } else if (w->state == STATE_REST) {
+                w->tube_off = 1;
+                on = 0;
+            } else if (w->state == STATE_WARMING || w->state == STATE_HOLD) {
+                variable_set_by_id(VAR_ID_WUP, 0);
+                on = 0;
+            } else if (w->mode == MODE_STANDBY &&
+                       METHOD(w->inputs, INPUT_HUMIDIFIER_ACTIVE, geti_t)(w->inputs)) {
+                variable_set_by_id(VAR_ID_WUP, 1);
+                on = 1;
+            }
+            if (on >= 0 && warmup_blink)
+                warmup_blink(on);
+        }
+    }
+    if (w->state != STATE_REST)
+        w->tube_off = 0;
     warmup_update_original(controller);
 }
 
-/* Registered with button_hooks for a Home hold, run in the GUI task as soon
- * as Home has been held 2 s, while it is still down. It switches the Warm-up
- * Timer off and keeps its time in a hidden saved slot, or switches it back on
- * at that time (22:00 without a valid one). The Home and dial lights blink
- * once for on and twice for off (Keep Backlight). During therapy it does
- * nothing, so a longer hold (the climate chart's restart) is left alone. The
- * patcher registers this only with both the timer row and the kept slot.
+/* Registered with button_hooks for a Home hold released after 2 s, run in
+ * the GUI task. Outside therapy it hands the hold to warmup_timer_update in
+ * the climate task, which knows the humidifier's state. During therapy it
+ * does nothing, so the therapy screen's holds are left alone.
  */
-int warmup_timer_hold(unsigned event, unsigned held_ms)
+int warmup_hold(unsigned event, unsigned held_ms)
 {
     (void)event;
     (void)held_ms;
     if (ivars[0x6f])
         return 0;
-    unsigned timer = (unsigned)variable_get_by_id(warmup_timer_var_id);
-    int on = timer == TIMER_OFF;
-    if (on) {
-        timer = (unsigned)variable_get_by_id(warmup_last_var_id) - TIMER_KEPT;
-        if (timer > 2 * TIMER_OFF || timer == TIMER_OFF)
-            timer = TIMER_DEFAULT;
-    } else {
-        variable_set_by_id(warmup_last_var_id, timer + TIMER_KEPT);
-        timer = TIMER_OFF;
-    }
-    variable_set_by_id(warmup_timer_var_id, timer);
-    if (warmup_blink)
-        warmup_blink(on);
+    variable_set_by_id(warmup_hold_var_id, HOLD_REQUEST);
     return 1;
 }
