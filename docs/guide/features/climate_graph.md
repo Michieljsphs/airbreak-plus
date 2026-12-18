@@ -79,6 +79,12 @@ settings.
 - **Starting over by hand:** hold the Home button for 5 seconds during therapy
   to clear the chart and start it again from that moment. Without the climate
   chart, or with therapy off, the hold does what it did before.
+- **Switching screens by hand:** during therapy, hold the Home button for 2
+  seconds and let go before 5 seconds to switch **Therapy scr.** between
+  Graph (the tall chart) and Bar+Graph (the strip, which shows the flow and
+  pressure trace where that is patched in too). The setting is saved, so the
+  next night starts on the screen you last picked. From another +Graph screen,
+  switching back lands on Bar+Graph.
 - **When the chart is full:** after the chart width, sampling stops and the
   chart stays as it is until therapy stops.
 - **Seeing it:** wake the screen with a button press while therapy is still

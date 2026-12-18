@@ -465,6 +465,30 @@ STATIC int climate_column(int *last_pos_x, bool only_if_new, int top, int bottom
 	return 1;
 }
 
+/* The climate chart restart's hold time; the patcher registers it with the
+ * same value. */
+#define GRAPH_RESET_HOLD_MS 5000
+
+extern const unsigned short therapy_screen_var_id;
+extern void variable_set_by_id(int var_id, int value);
+
+/* button_hooks calls this in the GUI task when Home is let go after 2 s.
+ * During therapy with the climate chart it switches the Therapy scr. setting
+ * between Graph (the tall climate chart) and Bar+Graph (the strip, which
+ * shows the flow trace where that is installed too). The setting is saved,
+ * so the next night starts on the last choice. A hold long enough for the
+ * restart below is left to it.
+ */
+int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
+	if (!graph_climate || *therapy_mode == MODE_OFF ||
+	    held_ms >= GRAPH_RESET_HOLD_MS || therapy_screen_var_id == 0xffffu)
+		return 0;
+	variable_set_by_id(therapy_screen_var_id,
+			   therapy_screen_get_choice() == THERAPY_GRAPH ?
+			   THERAPY_BAR_GRAPH : THERAPY_GRAPH);
+	return 1;
+}
+
 /* button_hooks calls this in the GUI task when Home has been held for 5 s.
  * During therapy with the climate chart it clears the chart and starts it
  * again from now; otherwise the hold keeps its stock behaviour.
