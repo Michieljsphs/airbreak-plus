@@ -305,6 +305,10 @@ stock firmware.
   once the end cap is in.
 - It heats at no more than half power, and less the closer the tube is to its
   setting.
+- To skip the tube heating for one drying run, hold Home for at least two
+  seconds while it runs and then let go (this needs the Warm-up patch's Home
+  hold). The lights blink twice. The tube stays off until that drying run
+  ends, which then lasts the full 30 minutes, also with the end cap in.
 - There is no menu setting: the patch is the switch. SX567 only.
 
 ## Header Clock
