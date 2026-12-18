@@ -3191,12 +3191,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     # maximum is the whole patch. The tube's 41 degC cut-out is not in this
     # firmware and stays as it is; plate limits are not touched.
     TUBE_TEMP_RANGES = (
-        ('HTS', 300, 350),   # 30.0 -> 35.0 degC
-        ('HTF', 860, 950),   # 86.0 -> 95.0 degF
+        ('HTS', 300, 320),   # 30.0 -> 32.0 degC
+        ('HTF', 860, 890),   # 86.0 -> 89.0 degF (31.7 degC, whole degF steps)
     )
 
-    def patch_tube_temp_35(self):
-        """Raise the Tube Temperature maximum to 35 degC / 95 degF."""
+    def patch_tube_temp_32(self):
+        """Raise the Tube Temperature maximum to 32 degC / 89 degF."""
         available = self.asf.var_ids_by_name()
         if any(var not in available for var, _, _ in self.TUBE_TEMP_RANGES):
             return PatchOutcome.skip("tube temperature settings not found in %s" % self.asf.cdx_ver)
@@ -3212,7 +3212,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             recs.append((rec, raised))
         for rec, raised in recs:
             self.asf.write_u32(rec + self.asf.G4_MAX, raised)
-        return PatchOutcome.ok('Tube Temperature range: 16-35 C (60-95 F)')
+        return PatchOutcome.ok('Tube Temperature range: 16-32 C (60-89 F)')
 
     def patch_defaults(self):
         defaults = (

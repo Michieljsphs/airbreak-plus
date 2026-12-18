@@ -32,7 +32,7 @@
 # --patch-motor-nagscreen y
 # --patch-sd-warning y
 # --patch-cooldown-endcap n
-# --patch-tube-temp-35 n
+# --patch-tube-temp-32 n
 # --patch-blx-dump y
 
 # Optional payloads: built-in defaults shown below.
