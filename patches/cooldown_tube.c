@@ -25,6 +25,9 @@
  * same exit as the stock timeout (state 2, then Standby). With the tub in the
  * rest runs its full 30 minutes, as the blower then also protects the motor.
  *
+ * A Home hold during the rest (with Warm-up's Home hold) switches the tube
+ * off until the rest ends; the rest then runs its full 30 minutes.
+ *
  * Every tick also resets therapy's tube controller, as Warm-up does. Therapy
  * restarted from the rest otherwise picked up the controller's old state: the
  * tube stayed at 0 % for about 4 minutes and then crept up, where therapy
@@ -39,7 +42,10 @@ struct obj {
 
 /* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
 struct rest {
-    u8 state, mode, pad[2];
+    /* tube_off: a padding byte stock never touches. The Warm-up payload's
+     * Home hold sets it to switch the tube off for this rest and clears it
+     * when the rest ends. */
+    u8 state, mode, pad, tube_off;
     struct obj *sensors;
     struct obj *heater;
     struct obj *inputs;
@@ -97,7 +103,7 @@ void start(struct rest *w)
 {
     struct obj *sensors = w->sensors;
     struct obj *inputs = w->inputs;
-    int tube_heat = METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs);
+    int tube_heat = METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs) && !w->tube_off;
     if (tube_heat && !METHOD(inputs, INPUT_HUMIDIFIER_ATTACHED, geti_t)(inputs) &&
             METHOD(w->timer, TIMER_ELAPSED, elapsed_t)(w->timer, COOLDOWN_ENDCAP_REST_MS)) {
         humidifier_rest_set_state(w, REST_DONE_STATE);
