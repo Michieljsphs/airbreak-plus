@@ -4,6 +4,7 @@
 Connect starts press-buttons.sh (OpenOCD) and talks to it on Tcl port 6666.
 Runs on Windows (starts OpenOCD through wsl.exe) or inside WSL/Linux.
 """
+import collections
 import os
 import queue
 import re
@@ -39,7 +40,11 @@ MAGIC = 0x50555754
 # Same columns and formats as read-humid-start.sh -o
 COUPLING, MIN_TUBE = 0.27, 16.0         # for the estimate, the defaults of read-humid-start.sh
 CSV_HEADER = ("time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,"
-              "setpoint,rh_est,flow,needed_tube")
+              "setpoint,rh_est,flow,needed_tube,mask,mask_min,mask_max")
+# Mask pressure: therapy float F[01] (docs/therapy_fvars.md), cmH2O. Read 5 times a second so the
+# breaths show; the Live values take the last reading and the lowest and highest of the last 10 s.
+FVARS = {"0402": 0x2000E954}       # other SX567 builds: 0x2000E948
+MASK_S, MASK_KEEP = 0.2, 10.0
 
 
 def load_humid_vars():
@@ -361,6 +366,7 @@ class App:
         self.screen = Screen()
         self.therapy = Therapy()       # graph buffers are found again on every Connect
         self.last_rh = None            # RH estimate of the Live values, for the therapy header
+        self.mask, self.mask_busy = collections.deque(), False     # (time, cmH2O), GUI thread
         self.screen_busy = False
         self.settings = Settings(self.screen)
         self.settings_items = None
@@ -461,6 +467,7 @@ class App:
         self.root.after(100, self._drain)
         self.root.after(500, self._poll)
         self.root.after(1000, self._poll_humid)
+        self.root.after(1000, self._poll_mask)
         self.root.after(1000, self._poll_screen)
         self.root.after(1500, self._poll_settings)
 
@@ -494,6 +501,21 @@ class App:
             self.csv_wait = []
         except OSError:         # locked, for instance open in Excel: the lines wait for the next try
             pass
+
+    def _poll_mask(self):
+        if self.connected and self.live.on.get() and not self.mask_busy and not self.applying:
+            self.mask_busy = True
+            self.jobs.put(("mask", None))
+        self.root.after(int(MASK_S * 1000), self._poll_mask)
+
+    def _mask_values(self):
+        now = time.time()
+        while self.mask and now - self.mask[0][0] > MASK_KEEP:
+            self.mask.popleft()
+        if not self.mask:
+            return {"mask": None, "mask_min": None, "mask_max": None}
+        v = [x for _, x in self.mask]
+        return {"mask": v[-1], "mask_min": min(v), "mask_max": max(v)}
 
     def _poll_humid(self):
         if self.connected and self.live.on.get() and self.hvars and not self.humid_busy:
@@ -637,6 +659,14 @@ class App:
                         fails = 0
                     else:
                         self.events.put(("humid", None))
+                elif kind == "mask":
+                    value = None
+                    if self.connected:
+                        sid = (self.screen.firmware or {}).get("sid", "")
+                        base = next((a for v, a in FVARS.items() if v in sid), 0x2000E948)
+                        value = struct.unpack("<f", struct.pack("<I", self.ocd.words(base + 4)[0]))[0]
+                        fails = 0
+                    self.events.put(("mask", value))
                 elif kind == "screen":
                     if self.connected:
                         self.show_screen()
@@ -673,6 +703,12 @@ class App:
                     self.connected = False
                     self.ocd.stop()
                     self.events.put(("status", "not connected"))
+                    continue
+                if kind == "mask":
+                    self.events.put(("mask", None))
+                    fails += 1
+                    if fails >= 3:
+                        self._lost(f"3 reads in a row failed: {e}")
                     continue
                 if kind == "screen":
                     self.events.put(("screen", f"read failed: {e}"))
@@ -837,6 +873,9 @@ class App:
                     self.write(arg)
                 elif kind == "status":
                     ok = arg == "connected"
+                    self.mask_busy = False          # a read lost with the connection sends no answer
+                    if not ok:
+                        self.mask.clear()
                     color = "green" if ok else "red" if arg == "connection lost" else "gray"
                     self.status.configure(text=arg, fg=color)
                     busy = arg.endswith("...")
@@ -865,6 +904,9 @@ class App:
                     self.humid_busy = False
                     if isinstance(arg, tuple):
                         values, text, line = arg
+                        m = self._mask_values()
+                        values = {**values, **m}
+                        line += "," + ",".join("" if m[k] is None else f"{m[k]:.2f}" for k in ("mask", "mask_min", "mask_max"))
                         self.last_rh = values.get("est_rh")
                         self.live.add(values, text)
                         if self.live.csv_on.get():
@@ -878,6 +920,10 @@ class App:
                     self.screen_txt.configure(text=text or "not connected",
                                               fg="#b00000" if self.message else "black" if text else "gray")
                     self.mock.draw(snap, self.last_rh)
+                elif kind == "mask":
+                    self.mask_busy = False
+                    if arg is not None and -5 < arg < 40:
+                        self.mask.append((time.time(), arg))
                 elif kind == "humid_err":
                     self.live.offline(arg)
                 elif kind == "settings":

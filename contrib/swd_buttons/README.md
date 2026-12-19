@@ -37,6 +37,10 @@ same columns as `-o` to a new tmp/humid-live-DATE-TIME.csv, made at the first
 reading. The variable table is taken from
 read-humid-start.sh itself; the estimate is a Python copy of its awk code.
 
+Mask pressure is the therapy float F[01] (estimated mask pressure, cmH2O, docs/therapy_fvars.md),
+read 5 times a second so it follows the breaths. The tab shows the last reading and the lowest and
+highest of the last 10 s; the CSV gets these three as extra columns at the end.
+
 "Total power" is the tube heater plus the plate heater. They share one power
 budget, which the firmware limits to 97 %.
 

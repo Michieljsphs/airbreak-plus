@@ -29,6 +29,9 @@ SERIES = {
     "BFF": ("Air", "Blower flow", "L/min", 1, 0),
     "AFL": ("Air", "Average flow", "L/min", 1, 1),
     "RCH": ("Air", "Target RH", "%", 0, 4),
+    "mask": ("Air", "Mask pressure", "cmH2O", 1, 0),          # 5 readings a second, see gui.py
+    "mask_min": ("Air", "Mask pressure min 10 s", "cmH2O", 1, 1),
+    "mask_max": ("Air", "Mask pressure max 10 s", "cmH2O", 1, 2),
     "est_rh": ("Estimate", "RH in the tube", "%", 0, 2),
     "est_mask": ("Estimate", "Water in mask air", "g/m³", 1, 0),
     "est_plate": ("Estimate", "Plate can add", "g/m³", 1, 1),
@@ -37,8 +40,8 @@ SERIES = {
     "est_cap": ("Estimate", "Tube cap", "°C", 1, 4),
 }
 ON_AT_START = ("HTT", "HPT", "HTS", "TPA", "PPA", "sum_power", "BFF")
-PANELS = ("°C", "%", "L/min", "g/m³")
-MIN_SPAN = {"°C": 2, "%": 10, "L/min": 5, "g/m³": 2}
+PANELS = ("°C", "%", "L/min", "cmH2O", "g/m³")
+MIN_SPAN = {"°C": 2, "%": 10, "L/min": 5, "cmH2O": 2, "g/m³": 2}
 
 
 def nice_step(span, count):
@@ -62,7 +65,7 @@ class LiveTab(tk.Frame):
                 self.series[name] = ("Other", desc[:24], UNITS.get(unit, unit), 1, extra % len(COLORS))
                 extra += 1
         known = {name for name, *_ in hvars}
-        self.series = {k: s for k, s in self.series.items() if k in known or k.startswith(("est_", "sum_"))}
+        self.series = {k: s for k, s in self.series.items() if k in known or k.startswith(("est_", "sum_", "mask"))}
 
         top = tk.Frame(self)
         top.pack(fill="x", padx=4, pady=4)
