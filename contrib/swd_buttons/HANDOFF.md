@@ -28,35 +28,30 @@ test/develop unless asked.
 | explore/run1-options-ramp.log | log of run 1 (home tabs, Options, Ramp Time 5->10->5) |
 | README.md | user docs |
 
-## Current task: reconstructed live screen in gui.py
+## Live screen in gui.py
 
-State: the "Screen" box in gui.py (logic in `screen.py`) shows, as text, the home
-tab index and every open page with its selected/editing row and the values of
-read-only report rows, e.g. `Page with Mode, ...: [Mode] = VAuto (selected)`.
-It reads only RAM (about 0.03 s per poll; objects are discovered once after
-Connect). Names, enum option labels, scales and units come from `labels.json`
-(`make_labels.py`, offline). The device runs a custom Airbreak build, whose names differ from the repo's stm32.bin (e.g. var 0x9B is "Inh. Shape", not "Start Lead"), so labels.json is generated from a read-only dump of the running device: `python -I contrib/swd_buttons/explore/dump_flash.py tmp/live-flash.bin` (button window disconnected, 12 s), then `python contrib/swd_buttons/make_labels.py tmp/live-flash.bin`. Redo this after every new build. Findings and
-field layouts: gui-registry-notes.md (runs 1-7).
+The "Screen" box shows the menu on the device as text (`screen.py`) and as a drawing (`mock.py`).
+It only reads RAM: about 0.9 s once after Connect, then 0.05 s per poll.
 
-How it works in short: window registry -> lists (vtable 0x080F5940) hold their
-rows in display order from +0x48; every row has +0x08 state byte (1 selected,
-2 editing) and var_id in bytes 2..3, +0x0C raw value; the page model (first
-child, 0x080F4094) is the page's back button (+0x08 low byte 1 = highlighted); list +0x14 = selected index (0 back, 1 heading row, 2.. rows). There is no open flag (runs 6/7 were wrong, see run 8): the current page is the one that last had a highlighted row, so after Back it stays shown until another page gets a highlight. Enum editor: gui-registry-notes.md run 3.
+- The open page, the rows the firmware shows in the current mode, and their positions come from the
+  emWin window records (gui-registry-notes.md, **run 9**; runs 6-8 are superseded). No guessing of the
+  current page any more.
+- Shown: home tiles, all menu lists with headings and buttons, scroll position, the enum popup, numbers
+  while they are edited, the Sleep Report (text box lists all its values).
+- Names, options, units and menu strings are in `labels.json`. The device runs a custom Airbreak build, so
+  after every new build: `python -I contrib/swd_buttons/explore/dump_flash.py tmp/live-flash.bin` (button window
+  disconnected, 12 s), then `python contrib/swd_buttons/make_labels.py tmp/live-flash.bin`.
 
-Verified on the device: numeric rows, Start Mask Fit, Start Warm Up
-and the report values (all matched, I:E shown as 1:x from raw/100+1). Not
-verified: scaled numeric values of settings against the real screen.
-The report lists (keys 0x3E and 0xC1, identical rows) are not flagged open while
-Reports is shown, so the "Reports:" line is keyed on the home tab bar 0x4 index
-(`REPORTS_TAB = 1` in screen.py); confirmed: other tabs show no Reports line.
+Checked: about 30 screens in the emulator with the device's own firmware, against screenshots (AutoSet and
+VAuto, whole Clinical menu, My Options, Sleep Report, About, LCD, popups). On the device: My Options only.
 
 Open points:
-- Page titles are not in memory (the device has the Climate header on, so the
-  titles are not visible anyway); pages are named after their first named row.
-  Fixed titles in `TITLES`: My Options (0x9), Clinical menu (0x68, the page with Mode).
-- Rows without a var_id name (buttons such as var 0x61/0x7D/0x6E/0x52) and
-  the live therapy screen (gauges, graph) are not decoded.
-- Step c is built: `mock.py` draws a 240x320 canvas next to the Screen text from `Screen.snapshot()` (title bar, open page rows name/value, selected row highlighted, editing value in orange, Reports two-column, otherwise "no menu open"). Not yet checked visually on the device. Known gaps: hidden rows (e.g. Pressure Relief) are drawn because no visibility flag was found in the row objects (emWin window status would be needed), real row positions/fonts/colours are guesses, no therapy screen or home tab names.
+- Not drawn: header values (the page title is shown there instead), icons, the Mask Seal smiley, the dial of
+  Ramp Time and similar (only its number), the therapy screen.
+- Report values without data show as 0 where the device shows "--"; About shows no version texts.
+- Menu strings are English only. "Warm Up" is the variable's name, not the row's real text.
+
+To look at a screen without the device: explore/emu_probe.sh and emu_check.py (emulator, scratch copy).
 
 Tools (read-only, own OpenOCD on port 6667, button window must be
 disconnected): explore/snap.py, enum_editor.py, lists.py, pages.py, peek.py.

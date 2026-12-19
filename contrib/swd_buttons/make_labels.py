@@ -33,5 +33,15 @@ for blk in re.split(r"(?m)^  \[\d+\] idx=", txt)[1:]:
 # rows whose descriptor has no name string (buttons): names as the menu shows them
 for vid, nm in {0x236: "Mask Fit", 0x25F: "Warm Up"}.items():
     if vid in res and not res[vid].get("name"): res[vid]["name"] = nm
+# menu strings (English) by string ID: headings, buttons and home tiles carry these, not a variable
+code = """import argparse, contextlib, io, json, sys
+sys.path.insert(0, sys.argv[1])
+import as10_descriptors as d
+with contextlib.redirect_stdout(io.StringIO()):
+    t = d.load_db(argparse.Namespace(firmware=sys.argv[2], globals=None)).strtab
+print(json.dumps({i: s for i in range(t.count) if (s := t.get(i))}))"""
+strings = json.loads(subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "python"), fw],
+                                    capture_output=True, text=True, check=True).stdout)
+res["strings"] = strings
 json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
-print(f"{len(res)} variables, {sum('options' in e for e in res.values())} with option labels -> {out}")
+print(f"{len(res) - 1} variables, {len(strings)} strings, {sum('options' in e for e in res.values())} with option labels -> {out}")
