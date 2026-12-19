@@ -409,10 +409,12 @@ class Writer(Settings):
         self.dev.home()
         return self._until(lambda: self._open() is not page or self._state(page, it["index"]) != sc.EDITING, 2)
 
-    def finish(self):
-        """Back to the home screen, and out of the clinical menu if we opened it."""
+    def finish(self, leave=False):
+        """Release the knob. The menu stays open on the last changed row (set() never leaves a value
+        open for editing), so the next batch starts from there; leave=True goes back to the home
+        screen, and out of the clinical menu if we opened it."""
         try:
-            if self._open() is not None and not self.dev.stopped() and not self.screen.message(self.dev.words):
+            if leave and self._open() is not None and not self.dev.stopped() and not self.screen.message(self.dev.words):
                 self._go_page(HOME if self.entered_clinical else self._home_of())
         finally:
             self.dev.rest()
