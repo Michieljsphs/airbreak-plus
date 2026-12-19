@@ -456,23 +456,6 @@ STATIC int climate_column(int *last_pos_x, bool only_if_new, int top, int bottom
 extern const unsigned short therapy_screen_var_id;
 extern void variable_set_by_id(int var_id, int value);
 
-/* button_hooks calls this in the GUI task when Home is let go after 2 s.
- * During therapy with the climate chart it switches the Therapy scr. setting
- * between Graph (the tall climate chart) and Bar+Graph (the strip, which
- * shows the flow trace where that is installed too). The setting is saved,
- * so the next night starts on the last choice. A hold long enough for the
- * restart below is left to it.
- */
-int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
-	if (!graph_climate || *therapy_mode == MODE_OFF ||
-	    held_ms >= GRAPH_RESET_HOLD_MS || therapy_screen_var_id == 0xffffu)
-		return 0;
-	variable_set_by_id(therapy_screen_var_id,
-			   therapy_screen_get_choice() == THERAPY_GRAPH ?
-			   THERAPY_BAR_GRAPH : THERAPY_GRAPH);
-	return 1;
-}
-
 /* button_hooks calls this in the GUI task when Home has been held for 5 s.
  * During therapy with the climate chart it clears the chart and starts it
  * again from now; otherwise the hold keeps its stock behaviour.
@@ -520,6 +503,10 @@ typedef struct {
 	uint8 flow_scale, pressure_low, pressure_span;
 	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
 	uint8 running, rescaled;
+	/* The Graph screen shows this trace instead of the climate chart. Not
+	 * saved: every start of therapy begins on the climate chart again.
+	 */
+	uint8 tall;
 	/* Therapy timer at the start, so the first sweep begins at the left. */
 	int start;
 	short top, bottom;
@@ -593,6 +580,7 @@ STATIC void trace_tick(therapy_worker *node) {
 		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
 		s->running = 1;
 		s->rescaled = 1;
+		s->tall = 0;
 		s->start = *pap_timer;
 		s->head = 0;
 		s->flow_scale = 40;
@@ -766,6 +754,34 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	return 1;
 }
 
+/* button_hooks calls this in the GUI task when Home is let go after 2 s.
+ * During therapy with the climate chart it steps the Therapy scr. setting
+ * round three screens: Bar+Graph (the strip, which shows the flow trace),
+ * Graph with the tall climate chart, and Graph with the tall flow trace.
+ * Only the first two are the saved setting, so the next night starts on the
+ * climate chart or on Bar+Graph. A hold long enough for the restart below
+ * is left to it.
+ */
+int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
+	if (!graph_climate || *therapy_mode == MODE_OFF ||
+	    held_ms >= GRAPH_RESET_HOLD_MS || therapy_screen_var_id == 0xffffu)
+		return 0;
+	trace_state_t *t = trace_state();
+	if (therapy_screen_get_choice() != THERAPY_GRAPH) {
+		if (t)
+			t->tall = 0;
+		variable_set_by_id(therapy_screen_var_id, THERAPY_GRAPH);
+	} else if (t && !t->tall) {
+		t->tall = 1;
+		t->rescaled = 1;
+	} else {
+		if (t)
+			t->tall = 0;
+		variable_set_by_id(therapy_screen_var_id, THERAPY_BAR_GRAPH);
+	}
+	return 1;
+}
+
 /* The Graph therapy screen: the climate chart from below the title bar to the
  * bottom divider, over the mode and pressure readouts and the pressure bar,
  * which are not drawn while it is shown. Without the climate chart it is the
@@ -788,6 +804,7 @@ int MAIN graph_widget_draw(graph_widget_t *obj) {
 		climate_state_t *s = climate_state();
 		if (s)
 			s->drawn = s->generation - 1;
+		obj->last_pos_x = -1;
 		return 1;
 	}
 	int result = ((graph_draw_t)graph_draw_original)(obj);
@@ -807,7 +824,13 @@ int MAIN graph_widget_update(graph_widget_t *obj, int new_position) {
 	if (graph_tall()) {
 		/* Keep the bar's position without invalidating it. */
 		obj->position = new_position;
-		climate_column(&obj->last_pos_x, true, TALL_TOP, TALL_BOTTOM);
+		trace_state_t *t = trace_state();
+		if (t && t->tall)
+			graph_draw_column(&obj->last_pos_x, true, TALL_TOP,
+					  TALL_BOTTOM);
+		else
+			climate_column(&obj->last_pos_x, true, TALL_TOP,
+				       TALL_BOTTOM);
 		return 0;
 	}
 	int result = ((graph_update_t)graph_update_original)(obj, new_position);
