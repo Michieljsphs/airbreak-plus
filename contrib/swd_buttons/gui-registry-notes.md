@@ -44,3 +44,83 @@ and confirmed.
   differ per row) and the language string table in flash.
 - Enum rows and their editor (`struct gui_enum_editor` in patches/gui_objects.h).
 - Other screens: Reports, the therapy screen, sleep report.
+
+## Run 2 (rows and enum, log: explore/run2-rows-enum.log) - tentative
+
+Only the first ~14 s of the 150 s run showed changes (no list-open or home-tab
+changes, so the Options list was probably already open or the steps were done
+quickly). Timing against the steps was not noted, so the mapping is a guess.
+
+- The selected row is the one whose +0x08 low byte is 1 (numeric rows
+  `0x080F3788` and enum rows `0x080F3714` alike); moving the knob clears the
+  old row and sets the new one within one 0.3 s poll.
+- Window keys are creation order, not display order: selection went
+  0xE -> 0xF -> 0x13 -> 0x1D (forward), then 0x13 -> 0xF (back).
+  Display order of the rows must come from the list object, not the keys.
+- Enum row 0x1F got +0x14 = `0x68037A38` at t=10.0 s and 0 again at 14.3 s:
+  looks like a pointer to the open enum editor (editor open -> closed).
+  `0x68037A38` is not among the 288 registered objects, so it is a separate
+  allocation; next step is to dump it against `struct gui_enum_editor`.
+- Still open: row label string IDs, list selected index, Reports/therapy screens.
+
+## Run 3: open enum editor (log: explore/run3-enum-editor.log, tool: explore/enum_editor.py)
+
+Enum row 0x1F (obj `0x68031DC8`) with its editor open (editor at `0x68037A38`).
+The dump matches `struct gui_enum_editor` in patches/gui_objects.h:
+
+| Offset | Field | Seen |
+|--------|-------|------|
+| +0x00 | methods | `0x080F3F88` |
+| +0x04 | window | `0x123` |
+| +0x08 | input_methods | `0x080F3FCC` |
+| +0x0C | model | `0x68037AD8` (same as the items' +0x0C) |
+| +0x10 | header | `0x68037AB0` |
+| +0x14 | owner | `0x68031DC8` = the enum row (confirmed) |
+| +0x18 | items | `0x68037B90` (array of 4 item pointers) |
+| +0x1C | **selected** | 1 -> 2 -> 1 with one detent out and back (confirmed) |
+| +0x20 | cancel_index | 3 (the 4th item, vtable `0x080F4094`) |
+| +0x24 | scroll | 0 |
+| +0x28 | visible_count | 3 |
+
+- Enum row: +0x08 state byte 2 while the editor is open (as for numeric
+  rows), var_id = 0x0213 (bytes 2..3 of +0x08), +0x0C current value (1),
+  +0x14 editor pointer (0 when closed).
+- Option items (vtable `0x080F4354`): +0x08 low byte 1 = highlighted (the one
+  at `selected`), +0x0C model, +0x10 option index (0, 1, 2). Item +0x14 is
+  `0x68031D01` for index 1: probably a pointer (low bit set) to a label object
+  near `0x68031D00`; not followed yet.
+- The editor and its items only exist while it is open; find it through
+  enum rows' +0x14 (as `enum_editor.py` does).
+- Open: the label text (item +0x14 target), which setting var_id 0x0213 is.
+
+Follow-up on run 3 (read-only, during therapy):
+
+- var_id 0x0213 = `VAR_ID_MSK` (Mask) in patches/s10_vars_0401.h. Enum rows
+  carry the variable ID used by the menu tables.
+- Item +0x14 = `0x68031D01` is not a label object: `0x68031D00` holds
+  `68031C44 0000001B 080FC114 ...`, no vtable at word 0, so it is the middle of
+  another object (a list/page object ending near there) and the low bit is a
+  tag. Item index 0 has `7F7F7F00` there, so the field is probably not a
+  label pointer at all. Labels are still unknown; next try: dump the model
+  (`0x68037AD8`) and header (`0x68037AB0`) while the editor is open (needs
+  standby), and look for small string IDs in the items' +0x18..+0x1C.
+
+## Run 4: model, header and items of the open Mask editor (explore/run4-enum-model.log)
+
+Second dump of the same editor (also at `0x68037A38`; layout repeatable).
+Result: **no label or string ID found.**
+
+- Option items (vtable `0x080F4354`, window handles 0x124..0x126): +0x08
+  highlight byte, +0x0C model `0x68037AD8`, +0x10 index. Beyond +0x14 the
+  words are mostly other embedded objects (vtable `0x080FC114`, sizes 0x1B,
+  0x20, 0x23) and pixel-like bytes (`82828282`, `7A7E8482`, ...), i.e.
+  probably a drawing buffer or bitmap, not text.
+- Model `0x68037AD8` (vtable `0x080F567C`) and header `0x68037AB0`
+  (vtable `0x080F67DC`, window 0x128) hold no small string-ID words either;
+  model +0x16 changes between polls (0x...0106 -> 0x...0206), probably the
+  highlighted item.
+- Conclusion: the option text is not stored as an ID in these objects. Better
+  routes for labels: (1) static: disassemble the item constructor
+  (`0x080F4354` methods) to see where the text comes from; (2) use the menu
+  tables/enum value string IDs from the firmware by var_id (docs/custom_settings.md)
+  instead of reading them live.

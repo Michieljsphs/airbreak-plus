@@ -4,6 +4,7 @@ Usage: python contrib/swd_buttons/explore/snap.py SECONDS   (log goes to stdout)
 Reads the GUI objects of the window registry every 0.3 s, learns idle noise first,
 then prints every changed word with its object key, vtable and offset.
 Never halts, writes or presses. Close the button window first (ST-Link is shared).
+"""
 import socket, subprocess, sys, time, re, json
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -12,9 +13,16 @@ REG = 0x6800B9C4
 proc = subprocess.Popen(["wsl.exe", "--cd", HERE, "--exec", "openocd", "-f", "interface/stlink.cfg",
     "-c", "transport select hla_swd", "-f", "target/stm32f4x.cfg", "-c", "adapter speed 1800",
     "-c", "reset_config none", "-f", "ro.tcl"], stdout=open(HERE + "/ro.log", "w"), stderr=subprocess.STDOUT)
+s = None
 for _ in range(50):
+    if proc.poll() is not None: break
     try: s = socket.create_connection(("127.0.0.1", 6667), timeout=10); break
     except OSError: time.sleep(0.3)
+if s is None:
+    try: proc.kill()
+    except Exception: pass
+    sys.exit("ST-Link not available: OpenOCD did not open it (see explore/ro.log). "
+             "Attach it to WSL first (./usbattach.sh 'ST-?Link') and close the button window.")
 def tcl(c):
     s.sendall(c.encode() + b"\x1a"); b = b""
     while not b.endswith(b"\x1a"): b += s.recv(1 << 20)
