@@ -28,6 +28,29 @@ proc tap {port pin ms} {
 proc home  {{ms 200}} { global GPIOG; tap $GPIOG 7 $ms }
 proc push  {{ms 150}} { global GPIOG; tap $GPIOG 11 $ms }
 proc power {{ms 160}} { global GPIOG; tap $GPIOG 8 $ms }
+# Press several buttons at once (or one), hold for ms, release together.
+# names: any of home power push
+proc pinof {name} {
+    global GPIOG
+    switch $name {
+        home  { return [list $GPIOG 7] }
+        power { return [list $GPIOG 8] }
+        push  { return [list $GPIOG 11] }
+        default { error "unknown button $name" }
+    }
+}
+proc combo {names {ms 200}} {
+    set pins {}
+    foreach n $names {
+        set p [pinof $n]
+        if {![idr [lindex $p 0] [lindex $p 1]]} { error "$n already low, refusing" }
+        lappend pins $p
+    }
+    foreach p $pins { pull [lindex $p 0] [lindex $p 1] }
+    sleep $ms
+    foreach p $pins { release [lindex $p 0] [lindex $p 1] }
+    return "ok"
+}
 proc knob_step {dir {gap 15} {settle 40}} {
     global GPIOB GPIOF
     set a [idr $GPIOB 2]; set b [idr $GPIOF 11]
@@ -53,4 +76,4 @@ proc state {} {
     global GPIOB GPIOF GPIOG
     return "home=[idr $GPIOG 7] power=[idr $GPIOG 8] push=[idr $GPIOG 11] A=[idr $GPIOB 2] B=[idr $GPIOF 11]"
 }
-echo "ready: home | push | power | knob cw|ccw N | state | release_all"
+echo "ready: home | push | power | combo {home push} MS | knob cw|ccw N | state | release_all"
