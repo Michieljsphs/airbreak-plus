@@ -22,6 +22,12 @@ releases all pins and stops it. It has a button for each button and each
 combination, a hold time, knob steps and a live pin view. Power buttons only
 work after ticking "Allow Power".
 
+The right side shows the same live values as `./read-humid-start.sh -w 1`
+(variable table, Humid Start state and estimate), read every second over
+the same OpenOCD connection. Coupling and Min Tube are fields there
+(defaults 0.27 and 16). The variable table is taken from
+read-humid-start.sh itself; the estimate is a Python copy of its awk code.
+
 ## Reader (read-only)
 
 Prints a timestamped line each time one of the five pins changes.
