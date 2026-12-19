@@ -13,6 +13,15 @@ Front-panel pins (all active low: 1 = released, 0 = pressed):
 | PB2  | Knob A     |
 | PF11 | Knob B     |
 
+## Window
+
+Double-click `contrib/swd_buttons/gui.bat`, or run
+`py contrib\swd_buttons\gui.py` on Windows (or `python3 contrib/swd_buttons/gui.py`
+in WSL). Connect starts OpenOCD through WSL; Disconnect or closing the window
+releases all pins and stops it. It has a button for each button and each
+combination, a hold time, knob steps and a live pin view. Power buttons only
+work after ticking "Allow Power".
+
 ## Reader (read-only)
 
 Prints a timestamped line each time one of the five pins changes.
@@ -40,6 +49,7 @@ Terminal 2:
     python3 contrib/swd_buttons/press.py state
     python3 contrib/swd_buttons/press.py home
     python3 contrib/swd_buttons/press.py push
+    python3 contrib/swd_buttons/press.py "combo {home push} 3000"
     python3 contrib/swd_buttons/press.py "knob cw 3"
     python3 contrib/swd_buttons/press.py "knob ccw 3"
     python3 contrib/swd_buttons/press.py release_all
