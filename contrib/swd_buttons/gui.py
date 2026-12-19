@@ -25,6 +25,7 @@ from mock import ICONS, Mock
 from settings import Failed, Settings, Writer
 from settings_tab import SettingsTab
 from therapy import Therapy
+from macros import Macros
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -430,6 +431,19 @@ class App:
             if "power" in names:
                 self.power_btns.append(b)
 
+        quick = tk.Frame(box)
+        quick.pack(fill="x", padx=4, pady=2)
+        tk.Label(quick, text="Shortcut:", width=9, anchor="w").pack(side="left")
+        self.macro_btns = []
+        for label, name in (("Start warm-up  [W]", "warm_up"), ("Sleep Report  [R]", "sleep_report")):
+            b = tk.Button(quick, text=label, command=lambda n=name: self.macro(n))
+            b.pack(side="left", padx=2)
+            self.macro_btns.append(b)
+        self.macro_stop = tk.Button(quick, text="Stop", fg="#b00000", state="disabled", command=self.stop_apply.set)
+        self.macro_stop.pack(side="left", padx=6)
+        for key, name in (("w", "warm_up"), ("r", "sleep_report")):
+            root.bind(f"<KeyPress-{key}>", lambda e, n=name: self._macro_key(e, n))
+
         hold = tk.Frame(box)
         hold.pack(fill="x", padx=4, pady=2)
         tk.Label(hold, text="Press for:", width=9, anchor="w").pack(side="left")
@@ -541,6 +555,23 @@ class App:
             self.stop_apply.clear()
             self.settings_tab.set_busy(True, "starting ...")
             self.jobs.put(("apply", changes))
+
+    def macro(self, name):
+        """Run a shortcut (macros.py) in the worker; it uses the same lock and Stop as Apply."""
+        if not self.connected:
+            self.write("not connected")
+        elif self.applying:
+            self.write("busy; press Stop first")
+        else:
+            self.applying = True
+            self.stop_apply.clear()
+            self.macro_stop.configure(state="normal")
+            self.jobs.put(("macro", name))
+
+    def _macro_key(self, event, name):
+        if isinstance(event.widget, (tk.Entry, ttk.Entry, ttk.Combobox, tk.Text)):
+            return                      # typing in a field, not a shortcut
+        self.macro(name)
 
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
@@ -676,6 +707,8 @@ class App:
                     self.events.put(("settings", self._read_settings() if self.connected else None))
                 elif kind == "apply":
                     self._apply(arg)
+                elif kind == "macro":
+                    self._macro(arg)
                 elif kind == "fwread":
                     if self.connected:
                         self._read_flash(arg)
@@ -850,6 +883,23 @@ class App:
             self.events.put(("applied", result))
         self.events.put(("settings", self._read_settings()))
 
+    def _macro(self, name):
+        dev = MenuDev(self)
+        dev.note = lambda text: self.events.put(("msg", text))
+        macro, result = Macros(self.screen, dev), None
+        try:
+            if not self.connected:
+                raise Failed("not connected")
+            result = getattr(macro, name)()
+        except Failed as e:
+            result = f"Shortcut stopped: {e}"
+        except Exception as e:
+            result = f"Shortcut stopped by an error: {e}. Check the device."
+            raise
+        finally:
+            dev.rest()
+            self.events.put(("macro_done", result))
+
     def _lost(self, why):
         self.connected = False
         self.events.put(("msg", f"connection lost: {why}"))
@@ -934,6 +984,10 @@ class App:
                     self.write(arg)
                 elif kind == "applying":
                     self.settings_tab.set_busy(True, arg + " ...")
+                elif kind == "macro_done":
+                    self.applying = False
+                    self.macro_stop.configure(state="disabled")
+                    self.write(arg)
                 elif kind == "applied":
                     self.applying = False
                     self.settings_tab.set_busy(False, arg)
