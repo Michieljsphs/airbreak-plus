@@ -1125,10 +1125,10 @@
  },
  "155": {
   "tag": "RCW",
-  "name": "Start Lead",
+  "name": "Inh. Shape",
   "num_options": 0,
-  "scale": 10,
-  "dp": 1
+  "scale": 1,
+  "dp": 0
  },
  "156": {
   "tag": "RR1",
@@ -3652,10 +3652,10 @@
  },
  "499": {
   "tag": "RDM",
-  "name": "Start Coupling",
+  "name": "Warm-up Timer",
   "num_options": 0,
-  "scale": 100,
-  "dp": 2
+  "scale": 1,
+  "dp": 0
  },
  "500": {
   "tag": "RDH",
@@ -4447,7 +4447,7 @@
  "567": {
   "tag": "RSA",
   "name": null,
-  "num_options": 2
+  "num_options": 3
  },
  "568": {
   "tag": "RPF",
@@ -4487,7 +4487,7 @@
  "571": {
   "tag": "RPW",
   "name": null,
-  "num_options": 2
+  "num_options": 225
  },
  "572": {
   "tag": "RXF",
