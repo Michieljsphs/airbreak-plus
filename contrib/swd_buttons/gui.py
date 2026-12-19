@@ -17,6 +17,7 @@ import tkinter as tk
 from tkinter import messagebox
 
 from screen import Screen
+from mock import Mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -361,9 +362,11 @@ class App:
 
         sbox = tk.LabelFrame(left, text="Screen (read from the GUI objects)")
         sbox.pack(fill="x", **pad)
-        self.screen_txt = tk.Label(sbox, text="not connected", justify="left", anchor="w",
-                                   font=("Consolas", 10), fg="gray", wraplength=560)
-        self.screen_txt.pack(fill="x", padx=4, pady=2)
+        self.mock = Mock(sbox)
+        self.mock.canvas.pack(side="right", padx=4, pady=2)
+        self.screen_txt = tk.Label(sbox, text="not connected", justify="left", anchor="nw",
+                                   font=("Consolas", 10), fg="gray", wraplength=420)
+        self.screen_txt.pack(side="left", fill="both", expand=True, padx=4, pady=2)
 
         self.log = tk.Text(left, height=12, width=90, state="disabled", bg="#111", fg="#ddd")
         self.log.pack(fill="both", expand=True, **pad)
@@ -521,7 +524,8 @@ class App:
                         self.events.put(("humid", None))
                 elif kind == "screen":
                     if self.connected:
-                        self.events.put(("screen", self.screen.read(self.ocd.words)))
+                        self.events.put(("screen", (self.screen.read(self.ocd.words),
+                                                    self.screen.snapshot(self.ocd.words))))
                     else:
                         self.events.put(("screen", None))
                 elif kind == "quit":
@@ -604,7 +608,9 @@ class App:
                         self._set_humid(arg)
                 elif kind == "screen":
                     self.screen_busy = False
-                    self.screen_txt.configure(text=arg or "not connected", fg="black" if arg else "gray")
+                    text, snap = arg if isinstance(arg, tuple) else (arg, None)
+                    self.screen_txt.configure(text=text or "not connected", fg="black" if text else "gray")
+                    self.mock.draw(snap)
                 elif kind == "humid_err":
                     self._set_humid(arg)
                 elif kind == "quit":

@@ -133,3 +133,39 @@ class Screen:
         has_value = vt != VT_LINK and lab and (lab.get("options") or lab.get("scale"))
         val = " = " + self._num(lab, value) if has_value else ""   # buttons have no value
         return f"[{name}]{val} ({STATES[state]})"
+
+
+def _snapshot(self, words):
+    """Structured version of read(): what the mock draws.
+
+    {"tab": int|None, "reports": [(name, text)] | None,
+     "pages": [{"title", "key", "rows": [{"name", "text", "state"}]}]}  (open pages only)
+    """
+    if not self.lists:
+        self.discover(words)
+    tab = words(self.tabs + 0x14, 1)[0] if self.tabs else None
+    snap = {"tab": tab, "reports": None, "pages": []}
+    for a, rows, vts, key, model, first in self.lists:
+        is_report = sum(vt in REPORT_VTS for vt in vts) >= 5
+        if is_report:
+            if tab == REPORTS_TAB and snap["reports"] is None:
+                snap["reports"] = [
+                    v for v in (self._value(*self._rowval(words, r)) for r, vt in zip(rows, vts) if vt in REPORT_VTS) if v]
+            continue
+        if model is not None and words(model + 8, 1)[0] & 0xFF != 0:
+            continue
+        page = {"title": self._title(key, first), "key": key, "rows": []}
+        for r, vt in zip(rows, vts):
+            w = words(r + 8, 2)
+            var = (w[0] >> 16) & 0xFFFF
+            lab = self.labels.get(var)
+            if not lab or not lab.get("name"):
+                continue
+            has_value = vt != VT_LINK and (lab.get("options") or lab.get("scale"))
+            page["rows"].append({"name": lab["name"], "text": self._num(lab, w[1]) if has_value else "",
+                                 "state": w[0] & 0xFF})
+        snap["pages"].append(page)
+    return snap
+
+
+Screen.snapshot = _snapshot
