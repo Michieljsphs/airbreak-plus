@@ -2,8 +2,8 @@
 
 State on 2026-12-19. The work is on `feature_swd_buttons` and is merged into the local
 `develop`. Nothing was pushed when this was written: check with
-`git log --oneline --branches --not --remotes`. Rules: never push without
-the owner's OK, no attribution trailers in commits, never merge into
+`git log --oneline --branches --not --remotes`. Rules: never push without the
+owner's OK, no attribution trailers in commits, never merge into
 test/develop unless asked.
 
 ## On another PC
