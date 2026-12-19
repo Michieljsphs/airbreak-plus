@@ -136,6 +136,7 @@ class LinkLost(Exception):
 
 
 LOG_FILE = os.path.join(REPO, "tmp", "swd-buttons.log")
+READ_RESULT = re.compile(r"\s*(0x[0-9a-f]+(\s+0x[0-9a-f]+)*|home=.*|(Info : )?(accepting|dropped) .tcl.*)?\s*$")
 PID_FILE = os.path.join(REPO, "tmp", "swd-buttons-openocd.pid")
 
 
@@ -200,7 +201,8 @@ class Ocd:
             low = line.lower()
             if "communication failure" in low or "examination failed" in low:
                 self.trouble = line
-            self.log(line)
+            if not READ_RESULT.match(line):         # OpenOCD echoes every value that is read
+                self.log(line)
         self.exited = True
         self.log("OpenOCD exited")
 
@@ -312,9 +314,7 @@ class MenuDev:
         self._press("combo {home push} 3300", 3.3)
 
     def rest(self):
-        """After an odd number of detents our own pins still hold both knob lines low."""
-        if "A=0 B=0" in self.ocd.cmd("state"):
-            self._press("knob cw 1")
+        """Nothing to do: `knob` lets go of the lines after every turn."""
 
     def wait(self, seconds):
         time.sleep(seconds)
@@ -335,6 +335,8 @@ class App:
         self.root = root
         root.title("AirSense SWD buttons")
         self.events = queue.Queue()
+        if os.path.exists(LOG_FILE) and os.path.getsize(LOG_FILE) > 1_000_000:
+            os.remove(LOG_FILE)
         self.ocd = Ocd(lambda s: self.events.put(("log", s)))
         self.jobs = queue.Queue()
         self.connected = False
@@ -404,7 +406,7 @@ class App:
         tk.Label(knob, text="steps").pack(side="left")
         tk.Spinbox(knob, from_=1, to=20, width=4, textvariable=self.steps).pack(side="left")
         tk.Button(knob, text="CW >", width=10, command=lambda: self.knob("cw")).pack(side="left", padx=3)
-        tk.Label(knob, text="works only from A=1 B=1; else turn one detent by hand",
+        tk.Label(knob, text="if it refuses, turn the knob on the device one detent",
                  fg="gray").pack(side="left", padx=6)
 
         sbox = tk.LabelFrame(left, text="Screen (read from the GUI objects)")
@@ -537,6 +539,7 @@ class App:
                 if kind == "connect":
                     self.events.put(("status", "connecting..."))
                     self.ocd.start()
+                    self.ocd.cmd("release_all")     # whatever a window that was killed still held
                     self.screen.pages, self.settings_items = [], None
                     self.connected = True
                     fails = 0

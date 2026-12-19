@@ -21,7 +21,7 @@ test/develop unless asked.
 | File | What |
 |------|------|
 | read-buttons.sh/.tcl | read-only pin logger (prints changes) |
-| press-buttons.sh/.tcl, press.py | press injector over OpenOCD Tcl port 6666: pulls pins low (open-drain), `combo {home push} MS`, `knob cw/ccw N` (only from rest 11), `state`, `release_all` |
+| press-buttons.sh/.tcl, press.py | press injector over OpenOCD Tcl port 6666: pulls pins low (open-drain), `combo {home push} MS`, `knob cw/ccw N` (only from rest 11; lets go afterwards with the two EXTI lines masked, because the release would count as one more detent), `state`, `release_all` |
 | gui.py, gui.bat | Windows tkinter window: Connect starts OpenOCD via WSL, buttons + combos with hold time, Power gated by a checkbox, knob, live pin view, live Humid Start values (port of read-humid-start.sh; variable table parsed from that script; table and chart in live_tab.py), log in tmp/swd-buttons.log, Log to CSV (tmp/humid-live-*.csv), detects a lost ST-Link (red "connection lost"), tracks its OpenOCD PID in tmp/swd-buttons-openocd.pid |
 | gui-registry-notes.md | findings about the GUI object registry (read this) |
 | explore/snap.py, explore/ro.tcl | read-only logger used for the registry exploration |
@@ -49,7 +49,7 @@ It only reads RAM: about 0.9 s once after Connect, then 0.05 s per poll.
   +0x18 and the bad one at +0x1C (bad only if the variable has data and is 0). Back, next, tile arrow, open
   lock and the popup circles have fixed addresses (icons.py).
 - **Colours:** the emulator (AS10-emulator up to d369fd5) shows red and blue swapped, because its LCD model
-  ignores command 0x36 = 0x08 (BGR) that the firmware sends. The selection bar is blue, not gold. mock.py and
+  read the top 5 bits of a pixel as red; the firmware puts blue there. Later versions have it right. The selection bar is blue, not gold. mock.py and
   explore/screens/ have the real colours; raw emulator screenshots don't (`emu_shots.py fix`).
 
 Checked: about 30 screens in the emulator with the device's own firmware, against screenshots (AutoSet and

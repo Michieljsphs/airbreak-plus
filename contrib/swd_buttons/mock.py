@@ -2,8 +2,8 @@
 
 Row positions come from the device's window records; layout and icon positions were taken from
 screenshots of the same firmware in the Renode emulator. The icons are the firmware's own bitmaps
-(icons/, written by make_labels.py); without them simple shapes are drawn. The emulator shows red
-and blue swapped (it ignores the panel's BGR setting), the colours here are the real ones. Not drawn:
+(icons/, written by make_labels.py); without them simple shapes are drawn. Older emulator
+versions show red and blue swapped, the colours here are the real ones. Not drawn:
 the header's climate values, the numeric editor's dial and the therapy screen.
 """
 import os
