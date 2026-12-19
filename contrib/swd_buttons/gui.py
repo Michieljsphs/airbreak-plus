@@ -435,14 +435,13 @@ class App:
         quick.pack(fill="x", padx=4, pady=2)
         tk.Label(quick, text="Shortcut:", width=9, anchor="w").pack(side="left")
         self.macro_btns = []
-        for label, name in (("Start warm-up  [W]", "warm_up"), ("Sleep Report  [R]", "sleep_report")):
+        for label, name in (("Start warm-up", "warm_up"), ("Stop warm-up", "stop_warm_up"),
+                            ("Sleep Report", "sleep_report")):
             b = tk.Button(quick, text=label, command=lambda n=name: self.macro(n))
             b.pack(side="left", padx=2)
             self.macro_btns.append(b)
-        self.macro_stop = tk.Button(quick, text="Stop", fg="#b00000", state="disabled", command=self.stop_apply.set)
+        self.macro_stop = tk.Button(quick, text="Cancel", fg="#b00000", state="disabled", command=self.stop_apply.set)
         self.macro_stop.pack(side="left", padx=6)
-        for key, name in (("w", "warm_up"), ("r", "sleep_report")):
-            root.bind(f"<KeyPress-{key}>", lambda e, n=name: self._macro_key(e, n))
 
         hold = tk.Frame(box)
         hold.pack(fill="x", padx=4, pady=2)
@@ -567,11 +566,6 @@ class App:
             self.stop_apply.clear()
             self.macro_stop.configure(state="normal")
             self.jobs.put(("macro", name))
-
-    def _macro_key(self, event, name):
-        if isinstance(event.widget, (tk.Entry, ttk.Entry, ttk.Combobox, tk.Text)):
-            return                      # typing in a field, not a shortcut
-        self.macro(name)
 
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
