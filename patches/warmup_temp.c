@@ -21,7 +21,7 @@
  * plate must give way to: the duty toward the temperature at which the air
  * leaving the chamber is saturated (Humid Start's model, plate bound only),
  * never above Tube Temp. Saturation, not Target RH: the claim only prevents
- * condensation, and Target RH (up to 120 %) would allow it or (below 100 %)
+ * condensation, and Target RH (up to 110 %) would allow it or (below 100 %)
  * take power from the water for nothing. While the air is dry enough that
  * claim is zero and the plate has all the power it wants. The setpoint comes from the stock
  * getter directly, not through the inputs vtable, so Humid Start (which hooks
