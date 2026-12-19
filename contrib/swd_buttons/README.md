@@ -57,8 +57,7 @@ Apply: the tool works the menu on the device with the buttons and the knob,
 and checks each value before and after saving. It only works in standby, and
 only if `labels.json` was made from the firmware on the device (see
 HANDOFF.md). Don't touch the device meanwhile. Stop leaves the current
-setting unchanged. If it says the knob rests at A=0 B=0, turn the knob on
-the device one detent.
+setting unchanged.
 
 ## Reader (read-only)
 
@@ -92,11 +91,12 @@ Terminal 2:
     python3 contrib/swd_buttons/press.py "knob ccw 3"
     python3 contrib/swd_buttons/press.py release_all
 
-Knob turns only work while both knob lines read high, because the tool
-can't drive a line high. If `knob` refuses with "turn it one detent by
-hand", do that and try again. After every turn the tool lets go of the
-lines, so the knob on the device keeps working. Run `release_all` when you
-are done, so every pin goes back to an input.
+The tool can't drive a line high, so with the knob resting at A=1 B=1 it
+pulls the knob lines like a real turn, and lets go of them after every turn.
+With the knob resting at A=0 B=0 it starts the firmware's own knob interrupt
+by software instead. That works on SX567-0401 only; on other firmware `knob`
+asks you to turn the knob one detent by hand. Run `release_all` when you are
+done, so every pin goes back to an input.
 
 Both scripts attach the ST-Link to WSL with `usbattach.sh` when it is
 not attached yet. That needs the one-time `usbipd bind` as admin.

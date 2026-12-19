@@ -87,11 +87,31 @@ proc knob_step {dir {gap 15} {settle 40}} {
     sleep $settle
     return "ok A=[idr $GPIOB 2] B=[idr $GPIOF 11]"
 }
+# With the knob resting at A=0 B=0 the lines can't be moved: the knob itself holds them low. Then
+# the firmware's own knob interrupt is started by software instead. Its handler counts a detent
+# when both lines are equal and the last edge was on the other line (byte +20: 1 = A, 2 = B), so
+# that byte is set first. Addresses of SX567-0401, checked against the code before use.
+proc knob_low {dir n} {
+    global EXTI
+    set knob 0x200174E4
+    if {[rd 0x08086E00] != 0x0004B538 || [rd 0x08086E18] != 0x28027D20
+        || [rd $knob] != 0x080F82DC || ([rd $EXTI] & 0x804) != 0x804} {
+        error "knob rests at A=0 B=0, turn it one detent by hand"
+    }
+    if {$dir eq "cw"} { set other 2; set line 0x4 } else { set other 1; set line 0x800 }
+    for {set i 0} {$i < $n} {incr i} {
+        mwb [expr {$knob + 20}] $other
+        mww [expr {$EXTI + 0x10}] $line
+        sleep 55
+    }
+    return ok
+}
 # Turn n detents, then let go, so that the knob on the device works again.
 proc knob {dir {n 1}} {
     global GPIOB GPIOF
     knob_release
-    if {![idr $GPIOB 2] || ![idr $GPIOF 11]} { error "knob rests at A=0 B=0, turn it one detent by hand" }
+    set a [idr $GPIOB 2]; set b [idr $GPIOF 11]
+    if {!$a && !$b} { return [knob_low $dir $n] }
     set failed [catch { for {set i 0} {$i < $n} {incr i} { knob_step $dir } } msg]
     knob_release
     if {$failed} { error $msg }
