@@ -18,7 +18,7 @@ REPORT_VTS = (0x080F345C, 0x080F33E8, 0x080F34D0, 0x080F35B8, 0x080F362C, 0x080F
 # Page titles known so far, by registry key of the list (fixed for SX567-0401).
 # The title string is not stored in the page objects (see gui-registry-notes.md, run 7);
 # other pages are named after their first row.
-TITLES = {0x9: "My Options"}
+TITLES = {0x9: "My Options", 0x68: "Clinical menu"}
 
 
 def load_labels(path=os.path.join(HERE, "labels.json")):

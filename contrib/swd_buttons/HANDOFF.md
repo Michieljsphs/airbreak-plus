@@ -48,12 +48,12 @@ and the report values (all matched, I:E shown as 1:x from raw/100+1). Not
 verified: scaled numeric values of settings against the real screen.
 The report lists (keys 0x3E and 0xC1, identical rows) are not flagged open while
 Reports is shown, so the "Reports:" line is keyed on the home tab bar 0x4 index
-(`REPORTS_TAB = 1` in screen.py); check that it disappears on the other tabs.
+(`REPORTS_TAB = 1` in screen.py); confirmed: other tabs show no Reports line.
 
 Open points:
 - Page titles are not in memory (the device has the Climate header on, so the
   titles are not visible anyway); pages are named after their first named row.
-  Only My Options (0x9) has a fixed title in `TITLES`.
+  Fixed titles in `TITLES`: My Options (0x9), Clinical menu (0x68, the page with Mode).
 - Rows without a var_id name (buttons such as var 0x61/0x7D/0x6E/0x52) and
   the live therapy screen (gauges, graph) are not decoded.
 - Step c: a drawn 240x320 mock.
