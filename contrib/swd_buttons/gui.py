@@ -362,7 +362,7 @@ class App:
         sbox = tk.LabelFrame(left, text="Screen (read from the GUI objects)")
         sbox.pack(fill="x", **pad)
         self.screen_txt = tk.Label(sbox, text="not connected", justify="left", anchor="w",
-                                   font=("Consolas", 10), fg="gray")
+                                   font=("Consolas", 10), fg="gray", wraplength=560)
         self.screen_txt.pack(fill="x", padx=4, pady=2)
 
         self.log = tk.Text(left, height=12, width=90, state="disabled", bg="#111", fg="#ddd")

@@ -11,6 +11,9 @@ VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F
 # Every list child except the page model starts like a row: +0x08 state byte, var_id in bytes 2..3.
 # Numeric rows seen: 0x080F3788, 0x080F2BB8, 0x080F2B1C; enum rows: 0x080F3714; buttons: 0x080F41F4, ...
 STATES = {1: "selected", 2: "editing"}
+# Read-only value rows of the report pages (Usage, AHI, Days Used, Pressure, Leak, ...):
+# +0x08 header as for other rows, +0x0C raw value (scaled by the variable descriptor).
+REPORT_VTS = (0x080F345C, 0x080F33E8, 0x080F34D0, 0x080F35B8, 0x080F362C, 0x080F3218)
 # Page titles known so far, by registry key of the list (fixed for SX567-0401).
 # The title string is not stored in the page objects (see gui-registry-notes.md, run 7);
 # other pages are named after their first row.
@@ -73,7 +76,15 @@ class Screen:
                 if state in STATES:
                     var = (w[0] >> 16) & 0xFFFF
                     sel.append((state, var, w[1], vt))
-            out.append(f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-"))
+            line = f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-")
+            vals = []
+            for r, vt in zip(rows, vts):
+                if vt in REPORT_VTS:
+                    w = words(r + 8, 2)
+                    vals.append(self._value(w[0] >> 16 & 0xFFFF, w[1]))
+            if vals:
+                line += "\n  report: " + " | ".join(v for v in vals if v)
+            out.append(line)
         return "\n".join(out)
 
     def _first_named(self, words, rows):
@@ -89,14 +100,24 @@ class Screen:
         lab = self.labels.get(first)
         return f"Page with {lab['name']}, ..." if lab and lab.get("name") else f"Page {key:#x}"
 
+    def _value(self, var, value):
+        lab = self.labels.get(var)
+        if not lab or not lab.get("name"):
+            return ""
+        return f"{lab['name']} {self._num(lab, value)}".rstrip()
+
+    def _num(self, lab, value):
+        if lab.get("options") and value < len(lab["options"]):
+            return lab["options"][value]["label"]
+        v = value if value < 0x80000000 else value - 0x100000000
+        if lab.get("scale"):
+            v /= lab["scale"]
+            return (f"{v:.{lab['dp']}f}" if lab["dp"] else f"{v:g}") + (" " + lab["unit"] if lab.get("unit") else "")
+        return str(v)
+
     def _row(self, state, var, value, vt):
         lab = self.labels.get(var)
         name = lab["name"] if lab and lab.get("name") else f"var {var:#x}"
-        if lab and lab.get("options") and value < len(lab["options"]):
-            val = " = " + lab["options"][value]["label"]
-        elif lab and lab.get("scale"):
-            v = (value if value < 0x80000000 else value - 0x100000000) / lab["scale"]
-            val = " = " + (f"{v:.{lab['dp']}f}" if lab["dp"] else f"{v:g}") + (" " + lab["unit"] if lab.get("unit") else "")
-        else:
-            val = ""   # button or row without a value we can interpret
+        has_value = lab and (lab.get("options") or lab.get("scale"))
+        val = " = " + self._num(lab, value) if has_value else ""   # buttons have no value
         return f"[{name}]{val} ({STATES[state]})"
