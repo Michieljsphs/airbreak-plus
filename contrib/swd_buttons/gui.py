@@ -23,6 +23,7 @@ from live_tab import LiveTab
 from mock import ICONS, Mock
 from settings import Failed, Settings, Writer
 from settings_tab import SettingsTab
+from therapy import Therapy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -358,6 +359,8 @@ class App:
         self.jobs = queue.Queue()
         self.connected = False
         self.screen = Screen()
+        self.therapy = Therapy()       # graph buffers are found again on every Connect
+        self.last_rh = None            # RH estimate of the Live values, for the therapy header
         self.screen_busy = False
         self.settings = Settings(self.screen)
         self.settings_items = None
@@ -595,6 +598,7 @@ class App:
                     self.ocd.start()
                     self.ocd.cmd("release_all")     # whatever a window that was killed still held
                     self.screen.pages, self.settings_items = [], None
+                    self.therapy = Therapy()
                     self.connected = True
                     fails = 0
                     self.events.put(("status", "connected"))
@@ -752,8 +756,17 @@ class App:
         return False
 
     def show_screen(self):
-        snap = self.screen.snapshot(self.ocd.words)
-        self.events.put(("screen", (self.screen.text(snap), snap)))
+        words = self.ocd.words
+        snap = self.screen.snapshot(words)
+        text = self.screen.text(snap)
+        if snap["current"] is None and not snap["message"]:
+            snap["therapy"] = self.therapy.snapshot(words, (self.screen.firmware or {}).get("sid"))
+            snap["therapy_off"] = self.settings.run_mode(words)[1] != "therapy"
+            if snap["therapy"]:
+                text = Therapy.text(snap["therapy"])
+            elif snap["therapy_off"]:
+                text = "Therapy not running, no menu on the screen"
+        self.events.put(("screen", (text, snap)))
 
     def _read_settings(self):
         words = self.ocd.words
@@ -852,6 +865,7 @@ class App:
                     self.humid_busy = False
                     if isinstance(arg, tuple):
                         values, text, line = arg
+                        self.last_rh = values.get("est_rh")
                         self.live.add(values, text)
                         if self.live.csv_on.get():
                             self._csv_add(line)
@@ -863,7 +877,7 @@ class App:
                         self.answers = queue.Queue()    # a second click was meant for the closed message
                     self.screen_txt.configure(text=text or "not connected",
                                               fg="#b00000" if self.message else "black" if text else "gray")
-                    self.mock.draw(snap)
+                    self.mock.draw(snap, self.last_rh)
                 elif kind == "humid_err":
                     self.live.offline(arg)
                 elif kind == "settings":
