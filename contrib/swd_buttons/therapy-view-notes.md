@@ -70,3 +70,14 @@ Sample: column 77 of 240 at 90 minutes width, last plate 57.0 degC, tube 29.5 de
 
 The texts, both graph buffers and a few values are about 1.5 KB: one read a few times a second is enough.
 The node addresses change between builds and boots: find them each Connect by walking the list.
+
+## 4. Built: the therapy view (therapy.py, drawn in mock.py)
+
+- Every 500 ms screen poll, when no menu or message is up and the run mode is therapy: the visible therapy
+  page, its rows (window rectangle, texts of the mode row at +0x90 / +0xA5 and of the pressure numbers
+  object at +0x10 / +0x15, pressure bar position at +0x08 of the bar object), the Header setting (var
+  0x23C), tube and plate temperature, and both graph buffers. About 25 small reads, 10-20 ms.
+- The pressure bar is drawn with its position as pixels from the row's left edge: not checked against
+  the device.
+- Graph screen (choice 6): the tall trace or the climate chart from 74 to 278, as graph.c; the
+  Bar+Graph and other +Graph screens: the trace at the strip the firmware last drew it in.

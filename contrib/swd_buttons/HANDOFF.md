@@ -96,6 +96,12 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
 - **Writing:** never writes variables. It opens the menu with the injector, turns the knob to the row and
   the value, reads both back before each confirming push, then checks the stored value. The firmware does the
   limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
+- **Therapy screen:** with no menu up during therapy, the screen view draws the therapy page from RAM
+  (therapy.py, therapy-view-notes.md): the mode and pressure texts as the firmware prints them, the rows at
+  their own window positions, the flow trace and the climate chart from the patches' buffers (found on
+  every Connect by walking the therapy-worker list), following the Therapy scr. choice. Not drawn: the data
+  page, the footer icons, the row above the mode text, the stock round gauge. The header climate RH is the
+  window's own estimate; the clock is the PC's.
 - **After Apply the menu stays open** on the last changed row (no value left in edit mode). The next Apply
   starts from what is on the screen: same page, the knob turns from the selected row to the next one; another
   page or the therapy screen, it goes there via Home as before. Positions are read live every time, so a
