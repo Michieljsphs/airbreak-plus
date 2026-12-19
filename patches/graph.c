@@ -98,11 +98,10 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
  * in the middle; the commanded pressure is the green line on top, with its
  * lowest value on the zero line, so it rises where inhalation does. Each has
  * its own scale, chosen again each time the pen wraps to the left edge, so
- * small breaths and a small pressure swing still fill the strip. In the first
- * sweep after a start both scales follow the curve as it is drawn, and the
+ * small breaths and a small pressure swing still fill the strip. A start
+ * begins at the left edge with fixed wide scales for the first sweep, and the
  * pressure scale also changes at once when the line would leave the strip
- * (the ramp), so neither runs off the edge. Columns not drawn yet since the
- * start stay black.
+ * (the ramp). Columns not drawn yet since the start stay black.
  *
  * The therapy task samples one column per 50 ms into a buffer, so the curve
  * has no gaps when the screen redraws more slowly, and a repaint or a new
@@ -125,10 +124,10 @@ typedef struct {
 	 * zero line in 0.1 cmH2O, and half the strip height in cmH2O.
 	 */
 	uint8 flow_scale, pressure_low, pressure_span;
-	/* Therapy was on at the last tick; a new scale is waiting to be drawn;
-	 * columns written since the start, up to TRACE_COLUMNS.
-	 */
-	uint8 running, rescaled, filled;
+	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
+	uint8 running, rescaled;
+	/* Therapy timer at the start, so the first sweep begins at the left. */
+	int start;
 	short top, bottom;
 } trace_state_t;
 
@@ -162,7 +161,7 @@ STATIC void irq_restore(unsigned saved) {
 
 /* Flow: the smallest scale of at least 2.4 times the mean |flow| of the last
  * sweep, so a single big breath runs off the edge instead of shrinking the
- * rest; in the first sweep it only grows. Pressure: from the lowest value to
+ * rest. Pressure: from the lowest value to
  * the smallest span that holds the highest. Columns still empty since the
  * start (pressure 0) do not count.
  */
@@ -182,9 +181,7 @@ STATIC void trace_rescale(trace_state_t *s) {
 		return;
 	/* sum is in 0.5 L/min: scale >= 2.4 x mean is scale * n * 5 >= sum * 6. */
 	unsigned i = 0;
-	while (i < sizeof(flow_scales) - 1 &&
-	       (flow_scales[i] * n * 5 < sum * 6 ||
-		(s->filled < TRACE_COLUMNS && flow_scales[i] < s->flow_scale)))
+	while (i < sizeof(flow_scales) - 1 && flow_scales[i] * n * 5 < sum * 6)
 		i++;
 	unsigned j = 0;
 	while (j < sizeof(pressure_spans) - 1 &&
@@ -204,17 +201,22 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->running = 0;
 		return;
 	}
-	const unsigned column =
-		(*pap_timer / TRACE_TICKS_PER_COLUMN) % TRACE_COLUMNS;
 	if (!s->running) {
-		/* A new start: forget the last night's curve and scales. */
+		/* A new start: forget the last night's curve, start at the left
+		 * edge, and keep wide scales until the first sweep is full: the
+		 * mask going on and the pressure rising would only make them jump.
+		 */
 		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
 		s->running = 1;
 		s->rescaled = 1;
-		s->filled = 0;
-		s->head = column;
-		s->flow_scale = flow_scales[0];
+		s->start = *pap_timer;
+		s->head = 0;
+		s->flow_scale = 40;
+		s->pressure_low = 0;
+		s->pressure_span = 15;
 	}
+	const unsigned column = (unsigned)(*pap_timer - s->start) /
+				TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
 	const bool wrapped = column < s->head;
 	const bool fresh = column != s->head || !s->pressure[column];
 	s->head = column;
@@ -224,13 +226,8 @@ STATIC void trace_tick(therapy_worker *node) {
 	s->pressure[column] = p;
 	if (!fresh)
 		return;
-	if (s->filled < TRACE_COLUMNS && !wrapped)
-		s->filled++;
-	else
-		s->filled = TRACE_COLUMNS;
 	const int span = s->pressure_span * 10;
-	if (wrapped || s->filled < TRACE_COLUMNS ||
-	    p > s->pressure_low + span || p < s->pressure_low - span)
+	if (wrapped || p > s->pressure_low + span || p < s->pressure_low - span)
 		trace_rescale(s);
 }
 
