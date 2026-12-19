@@ -7,8 +7,9 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REGISTRY = 0x6800B9C4
-VT_LIST, VT_NUM, VT_ENUM, VT_TABS = 0x080F5940, 0x080F3788, 0x080F3714, 0x080F5900
-ROW_VTS = (VT_NUM, VT_ENUM)
+VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F4094
+# Every list child except the page model starts like a row: +0x08 state byte, var_id in bytes 2..3.
+# Numeric rows seen: 0x080F3788, 0x080F2BB8, 0x080F2B1C; enum rows: 0x080F3714; buttons: 0x080F41F4, ...
 STATES = {1: "selected", 2: "editing"}
 
 
@@ -43,7 +44,7 @@ class Screen:
                 if w not in objs:
                     break
                 kids.append(w)
-            rows = [k for k in kids if objs[k] in ROW_VTS]
+            rows = [k for k in kids if objs[k] != VT_MODEL]
             if rows:
                 self.lists.append((a, rows, [objs[k] for k in rows]))
         return f"{len(objs)} objects, {len(self.lists)} lists with rows"
@@ -70,8 +71,11 @@ class Screen:
     def _row(self, state, var, value, vt):
         lab = self.labels.get(var)
         name = lab["name"] if lab and lab.get("name") else f"var {var:#x}"
-        if vt == VT_ENUM and lab and lab.get("options") and value < len(lab["options"]):
-            val = lab["options"][value]["label"]
+        if lab and lab.get("options") and value < len(lab["options"]):
+            val = " = " + lab["options"][value]["label"]
+        elif lab and lab.get("scale"):
+            v = (value if value < 0x80000000 else value - 0x100000000) / lab["scale"]
+            val = " = " + (f"{v:.{lab['dp']}f}" if lab["dp"] else f"{v:g}") + (" " + lab["unit"] if lab.get("unit") else "")
         else:
-            val = str(value if value < 0x80000000 else value - 0x100000000)
-        return f"[{name}] = {val} ({STATES[state]})"
+            val = ""   # button or row without a value we can interpret
+        return f"[{name}]{val} ({STATES[state]})"

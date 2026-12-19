@@ -24,6 +24,14 @@ for blk in re.split(r"(?m)^  \[\d+\] idx=", txt)[1:]:
     e = {"tag": m.group(2), "name": name.group(1) if name else None,
          "num_options": int(n.group(1)) if n else 0}
     if opts: e["options"] = opts
+    sc = re.search(r"scale\s*=\s*(\d+) \(/\d+\)\s+dp=(\d+)", blk)
+    if sc and not opts:
+        e["scale"], e["dp"] = int(sc.group(1)), int(sc.group(2))
+        un = re.search(r'units_str\s*=\s*0x[0-9A-Fa-f]+ = "([^"]*)"', blk)
+        if un: e["unit"] = un.group(1)
     res[int(m.group(1), 16)] = e
+# rows whose descriptor has no name string (buttons): names as the menu shows them
+for vid, nm in {0x236: "Mask Fit", 0x25F: "Warm Up"}.items():
+    if vid in res and not res[vid].get("name"): res[vid]["name"] = nm
 json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
 print(f"{len(res)} variables, {sum('options' in e for e in res.values())} with option labels -> {out}")
