@@ -18,6 +18,7 @@ import screen as sc
 
 RUN_MODE = 0x20F          # 1 = standby, 4 = therapy, 5 = mask fit, ...
 MODES = {0: "reset", 1: "standby", 4: "therapy", 5: "mask fit", 7: "system error", 8: "power save"}
+CHANGE_MODES = (1, 4)    # settings can be changed in standby and, like on the device, during therapy
 G4, G4_VAR = 0x20009688, 0x1E      # number variables: {flags, value}, 8 bytes each
 G8 = 0x200104A0                    # option variables: {flags u16, value u8}, 4 bytes each
 VIS, EDT = 2, 4
@@ -96,7 +97,8 @@ class Settings:
         return out + [(m["label"], (i, None)) for i, m in enumerate(modes) if i > 1]
 
     def read(self, words, items):
-        """[(shown, key)] per item: is the row in the menu now, and its stored value."""
+        """[(shown, key, editable)] per item: is the row in the menu now, its stored value, and may it
+        be changed now (the firmware clears the editable flag, e.g. of Ramp Time during therapy)."""
         g8 = words(G8, 0xA5)
         g4 = words(G4, 2 * 479)
         out = []
@@ -113,7 +115,7 @@ class Settings:
             else:
                 value = self._signed(it, value)
             unit_ok = ONLY_IN_UNIT.get(it["var"]) in (None, get(TEMP_UNITS)[1])
-            out.append((bool(flags & VIS and flags & EDT and unit_ok), value))
+            out.append((bool(flags & VIS and unit_ok), value, bool(flags & EDT)))
         return out
 
     @staticmethod
@@ -146,9 +148,9 @@ class Settings:
         return None
 
     def run_mode(self, words):
-        """(standby?, name)"""
+        """(may settings be changed in this mode?, name)"""
         mode = self.variable(words, RUN_MODE)[1]
-        return mode == 1, MODES.get(mode, f"mode {mode}")
+        return mode in CHANGE_MODES, MODES.get(mode, f"mode {mode}")
 
     def _page(self, key):
         return next(p for p in self.screen.pages if p["key"] == key)
@@ -175,9 +177,9 @@ class Writer(Settings):
         while True:
             if self.dev.stopped():
                 raise Failed("stopped")
-            standby, name = self.run_mode(self.dev.words)
-            if not standby:
-                raise Failed(f"the device is not in standby ({name})")
+            ok, name = self.run_mode(self.dev.words)
+            if not ok:
+                raise Failed(f"the device is not in standby or therapy ({name})")
             msg = self.screen.message(self.dev.words)
             if msg is None:
                 if waited:
@@ -239,6 +241,11 @@ class Writer(Settings):
             raise Failed(problem)
         self._guard()
         page = self._open()
+        if page is None and self.run_mode(self.dev.words)[1] == "therapy":
+            # the therapy screen: Home brings up the home menu, as on the device
+            self.dev.home()
+            self._until(lambda: self._open() is not None, 3)
+            page = self._open()
         if page is None:
             raise Failed("no menu or home screen on the display; press Home first")
         if any(self._state(page, i) == sc.EDITING for i in self._shown(page)):
@@ -288,6 +295,8 @@ class Writer(Settings):
                 self._guard()
                 self.entered_clinical = True
                 self.dev.clinical()
+                if not self._until(lambda: self._open() is not page, 3):
+                    raise Failed("the clinical menu did not open")
             elif at == HOME:
                 self._goto(page, self._tile(page, 2))           # My Options
                 self._push()

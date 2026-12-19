@@ -78,7 +78,7 @@ class SettingsTab(tk.Frame):
     # ---- drawing
     def _rebuild(self):
         """Make the rows again when other rows are shown, else only refresh the values."""
-        visible = [i for i, (shown, _) in enumerate(self.state) if shown or self.all_on.get()]
+        visible = [i for i, (shown, *_) in enumerate(self.state) if shown or self.all_on.get()]
         layout = (id(self.items), tuple(visible), tuple(self.state[i][0] for i in visible))
         if layout != self.layout:
             self.layout = layout
@@ -112,11 +112,15 @@ class SettingsTab(tk.Frame):
 
     def _refresh(self):
         unlocked = self.standby and not self.problem and not self.busy
+        therapy = self.mode == "therapy"
         for i, (name, now, var, box) in self.rows.items():
-            shown, key = self.state[i]
-            now.configure(text=self._label(i, key))
-            name.configure(fg="black" if shown else "gray", bg=CHANGED if i in self.pending else self.body["bg"])
-            box.configure(state="normal" if unlocked and shown else "disabled")
+            shown, key, editable = self.state[i]
+            locked = shown and not editable
+            now.configure(text=self._label(i, key) + ("  (locked in therapy)" if locked and therapy else
+                                                      "  (locked)" if locked else ""))
+            name.configure(fg="black" if shown and editable else "gray",
+                           bg=CHANGED if i in self.pending else self.body["bg"])
+            box.configure(state="normal" if unlocked and shown and editable else "disabled")
             if self.focus_get() is not box:
                 var.set(self._label(i, self.pending.get(i, key)))
         n = len(self.pending)
@@ -130,7 +134,10 @@ class SettingsTab(tk.Frame):
             text, color = f"Changes are locked: {self.problem}", "#b00000"
         elif not self.standby:
             text, color = (self.mode if self.mode == "not connected" else
-                           f"Changes are locked: the device is not in standby ({self.mode})"), "#b00000"
+                           f"Changes are locked: the device is not in standby or therapy ({self.mode})"), "#b00000"
+        elif self.mode == "therapy":
+            text, color = self.message or ("Therapy is running: grey settings can't be changed during therapy, "
+                                           "the others can, as on the device."), "#805000"
         else:
             text, color = self.message or "Pick new values, then Apply. The tool works the menu on the device.", "black"
         self.info.configure(text=text, fg=color)

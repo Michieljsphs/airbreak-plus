@@ -96,8 +96,12 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
 - **Writing:** never writes variables. It opens the menu with the injector, turns the knob to the row and
   the value, reads both back before each confirming push, then checks the stored value. The firmware does the
   limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
-- **Locked** unless the run mode (var 0x20F) is 1 = standby and the labels were made from the build on the
-  device (software ID and both checksum words).
+- **Locked** unless the run mode (var 0x20F) is 1 = standby or 4 = therapy, and the labels were made from the
+  build on the device (software ID and both checksum words).
+- **During therapy** a row is greyed when the firmware clears its editable flag (bit 2 of the variable's
+  flags; the visible bit 1 stays set). Seen on the device during therapy: Ramp Time and Start EPAP locked,
+  everything else shown stays editable, as in the device's own menu. From the therapy screen the writer
+  presses Home once to bring up the menu, as a person would.
 - **Labels for a new build are made on Connect:** if labels.json does not match, the window reads the flash
   through its own OpenOCD connection (read-only, 32 KB chunks queued between presses and polls, about 14 s),
   runs make_labels.py and keeps the result in `tmp/labels-<checksums>.json` (plus `tmp/flash-<checksums>.bin`,

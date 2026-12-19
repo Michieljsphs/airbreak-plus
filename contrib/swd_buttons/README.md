@@ -21,7 +21,8 @@ in WSL). Connect starts OpenOCD through WSL; Disconnect or closing the window
 releases all pins and stops it. The knob is drawn as a dial: click its middle
 to push it, use the buttons beside it to turn 1 or 8 steps, or scroll over it.
 Around it are Home, Power and the combinations, how long to press, and the
-live state of the pins. Power buttons only work after ticking "Allow Power".
+live state of the pins. The Power buttons only work after ticking "Allow Power"
+under the Power button; the tick is cleared again on every Connect.
 
 If the ST-Link is unplugged or OpenOCD stops, the window shows
 "connection lost" in red, greys out the pins and stops reading. Plug the
@@ -54,9 +55,10 @@ presses go to tmp/swd-buttons.log.
 
 The **Settings** tab lists the device's settings. Pick new values and press
 Apply: the tool works the menu on the device with the buttons and the knob,
-and checks each value before and after saving. It only works in standby, and
-only if `labels.json` was made from the firmware on the device (see
-HANDOFF.md). Don't touch the device meanwhile. Stop leaves the current
+and checks each value before and after saving. It works in standby and, as on
+the device, during therapy: settings the device locks during therapy (such as
+Ramp Time) are grey and say "locked in therapy". It only works if `labels.json`
+was made from the firmware on the device (see HANDOFF.md). Don't touch the device meanwhile. Stop leaves the current
 setting unchanged.
 
 A message on the device (for example "Humidifier: Warming" or a leak
