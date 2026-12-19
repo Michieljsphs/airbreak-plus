@@ -68,7 +68,7 @@ class LiveTab(tk.Frame):
         top.pack(fill="x", padx=4, pady=4)
         self.on = tk.BooleanVar(value=True)
         tk.Checkbutton(top, text="Update", variable=self.on).pack(side="left")
-        self.csv_on = tk.BooleanVar(value=False)
+        self.csv_on = tk.BooleanVar(value=True)
         tk.Checkbutton(top, text="Log to CSV", variable=self.csv_on,
                        command=csv_toggled).pack(side="left", padx=(4, 12))
         self.coupling, self.min_tube = tk.StringVar(value="0.27"), tk.StringVar(value="16")
