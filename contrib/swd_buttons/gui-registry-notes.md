@@ -227,3 +227,29 @@ better taken from the home tab bar / page model than from the list itself.
   row as current. Staleness: after pressing Back it stays current until another
   page gets a highlighted row. Looking for the emWin window status (visible
   flag) failed: no WM object found by scanning for the parent/sibling handles.
+
+## Run 9: window records give visibility, position and the open page (emulator)
+
+Found by running the dump of the device's own flash in the Renode emulator (AS10-emulator) and
+comparing RAM dumps with screenshots (explore/emu_probe.sh, emu_check.py), starting from
+`gui_base_is_visible` in the patches. This replaces the guesses in runs 6-8.
+
+- **Window record:** `table = *(0x6800B0F8)`; record = `*(table + 8 * handle + 4) + 8`. Fields:
+  +0x00 rectangle (4 x s16: x0, y0, x1, y1 in screen coordinates, scrolling included), +0x18 parent,
+  +0x1C first child, +0x20 next sibling, +0x24 status. **Status bit 1 (0x2) = visible.** The records of
+  the boot-time windows are 0x34 apart (handle 3 at 0x680012E0).
+- **Open page:** the list (or tab bar) whose own visible bit is set. Back clears it at once.
+- **Rows per mode:** rows that do not apply (Height, Target Pt Rate, ... in VAuto) have the bit clear.
+- `0x6800BC34` = handle of the focused window (the open list or tab bar).
+- **List:** +0x0C = number of children (88 in the Clinical menu), +0x14 = index of the child the knob is
+  on, hidden ones counted. Headings and report rows keep state 0 and only get the orange strip at the left.
+- **Text IDs:** rows without a variable hold a *string ID* where others hold the var_id: headings
+  (`0x080F41F4`) and buttons (`0x080F4094`: Home, About, LCD, Exit Clinical Menu). Links (`0x080F3A90`) have
+  it in the high half of +0x10, home tiles (`0x080F40EC`) in the low half of +0x18, the tall report rows in
+  the high half of +0x10 and in +0x14. `make_labels.py` exports the strings.
+- Row +0x10 bit 0: the unit is shown after the value.
+- **Ramp Time, Tube Temp., Humidity Level** (`0x080F3788`, `0x080F2B1C`): the row's own number goes stale.
+  Model at row +0x18: +0x14 descriptor of the Off/On/Auto variable, +0x19 its value, +0x4C the number,
+  +0x58/+0x5C both while being edited.
+- Other numbers are edited in the row itself; the number being edited is at +0x18.
+- Date is days since 1970, time is 0xHHMMSS.
