@@ -8,7 +8,10 @@ so in the morning that stretch is still on the screen.
 Enable it with `--patch-graph-climate y`. It requires `--patch-therapy-screen`
 (on by default). The **+Graph** choices keep the live breathing graph; the
 climate chart is recorded all through therapy either way, so you can switch to
-**Graph** at any time and see the whole stretch.
+it at any time and see the whole stretch. With the climate chart on, a night on
+**Graph** starts on the full-screen flow and pressure trace; one press of the
+Home button (see **Switching screens by hand** below) brings up the climate
+chart.
 
 ## What it shows
 
@@ -78,13 +81,13 @@ settings.
   to clear the chart and start it again from that moment. Without the climate
   chart, or with therapy off, the hold does what it did before.
 - **Switching screens by hand:** during therapy, hold the Home button for 2
-  seconds and let go before 5 seconds to go to the next of three screens:
-  Bar+Graph (the strip, which shows the flow and pressure trace where that is
-  patched in too), then the tall climate chart, then the tall flow and
-  pressure trace without the bar, and back to Bar+Graph. Bar+Graph and the
-  tall climate chart are the **Therapy scr.** setting and are saved, so the
-  next night starts on the screen you last picked. The tall flow trace is not
-  saved: the next night starts on the climate chart again.
+  seconds and let go before 5 seconds to go to the next of three screens. With **Therapy scr.** set to **Graph** the
+  night starts on the full-screen flow and pressure trace. Each such press
+  then steps to the climate chart, then to Bar+Graph (the pressure bar with
+  the strip below it, which shows the flow and pressure trace where that is
+  patched in too), and then back to the full-screen flow trace. The next night
+  starts on Bar+Graph if that is where you left it, and otherwise on the
+  full-screen flow trace again.
 - **When the chart is full:** after the chart width, sampling stops and the
   chart stays as it is until therapy stops.
 - **Seeing it:** wake the screen with a button press while therapy is still
