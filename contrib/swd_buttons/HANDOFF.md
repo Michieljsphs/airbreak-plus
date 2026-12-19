@@ -1,9 +1,32 @@
 # Handoff: SWD button tools and live screen (branch feature_swd_buttons)
 
-State on 2026-12-19. Everything is committed locally on `feature_swd_buttons`
-(based on develop), nothing pushed. Rules: never push without the owner's OK,
-no attribution trailers in commits, never merge into
+State on 2026-12-19. The work is on `feature_swd_buttons` and is merged into the local
+`develop`. Nothing was pushed when this was written: check with
+`git log --oneline --branches --not --remotes`. Rules: never push without
+the owner's OK, no attribution trailers in commits, never merge into
 test/develop unless asked.
+
+## On another PC
+
+In git: all code, `labels.json` and these notes. Not in git (ignored), so copy or make again:
+
+- `presets/user/` (your own build choices) and `stm32.bin`: copy.
+- `tmp/live-flash.bin`: copy, or read it again with explore/dump_flash.py. Then
+  `make_labels.py tmp/live-flash.bin` writes `icons/` again.
+- `tmp/humid-live-*.csv`: logs, copy only if wanted.
+- Setup: WSL with OpenOCD, usbipd-win with a one-time `usbipd bind` as admin, Python with tkinter on Windows.
+- For emulator tests: the AS10-emulator repo (branch `feature_lcd_colours`) with Renode, and a scratch copy of it
+  (it was `~/as10-probe` in WSL).
+
+## Next, and decisions so far
+
+- To try on the device: the dial with the knob resting at A=0 B=0 (turn left first: the emulator could not fully test
+  that direction), and answering a message from the window, also during Apply.
+- Branch `feature_flow_graph_two_breaths`: the flow graph fits 2 breaths. Not run on the device yet; don't merge it
+  into develop until asked.
+- Dropped: Ready as soon as the water is warm (was on `feature_warmup_temp`). Don't bring it back unasked.
+- Postponed, not built: a calmer tube in Warm Up (fixed 20 % base plus a 10 s average, against the plate and tube
+  trading power), and heater fault flags in the live values and the log (for the heater error seen at a 31 °C tube).
 
 ## Hardware and safety
 
@@ -82,8 +105,8 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
 - The first failed change ends the batch; what was saved before stays.
 
 Tested in the emulator with the device's firmware (explore/emu_settings.py: clinical, safety, therapy;
-explore/emu_openocd.py: the whole window). On the device only reading was tested.
-**Not yet done: a first change on the device**, with the user watching (Leak Alert, for example).
+explore/emu_openocd.py: the whole window). Settings have been changed with it on the device; that is how the
+problem with messages was found. The fix for it has only run in the emulator.
 
 Tools (read-only, own OpenOCD on port 6667, button window must be
 disconnected): explore/snap.py, enum_editor.py, lists.py, pages.py, peek.py.
