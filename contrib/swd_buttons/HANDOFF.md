@@ -35,7 +35,7 @@ tab index and every open page with its selected/editing row and the values of
 read-only report rows, e.g. `Page with Mode, ...: [Mode] = VAuto (selected)`.
 It reads only RAM (about 0.03 s per poll; objects are discovered once after
 Connect). Names, enum option labels, scales and units come from `labels.json`
-(`make_labels.py`, offline, firmware SX567-0401 = stm32.bin). Findings and
+(`make_labels.py`, offline). The device runs a custom Airbreak build, whose names differ from the repo's stm32.bin (e.g. var 0x9B is "Inh. Shape", not "Start Lead"), so labels.json is generated from a read-only dump of the running device: `python -I contrib/swd_buttons/explore/dump_flash.py tmp/live-flash.bin` (button window disconnected, 12 s), then `python contrib/swd_buttons/make_labels.py tmp/live-flash.bin`. Redo this after every new build. Findings and
 field layouts: gui-registry-notes.md (runs 1-7).
 
 How it works in short: window registry -> lists (vtable 0x080F5940) hold their
