@@ -262,4 +262,14 @@ comparing RAM dumps with screenshots (explore/emu_probe.sh, emu_check.py), start
 - Var 0x20F = run mode: 1 standby, 4 therapy, 5 mask fit.
 - Home while editing leaves the editor and the page without saving (numbers and option lists).
 - Rows with an Off/On/Auto variable run Off, the numbers, Auto when turning clockwise.
+- Variable flag 0x10 = no data yet (reports then show "--", Mask Seal the good smiley).
 - The bytes at row +0x09 are leftovers from the heap; compare only the state byte and the var_id.
+
+## Run 11: bitmaps (firmware image, checked against emulator screenshots)
+
+- Record: u16 width, height, bytes per line, bits per pixel; u32 data, palette, methods. Methods 0 = plain 2 or
+  4 bits per pixel; methods 0x080FC4AC with bits per pixel 0 = emWin RLE4: `{n, colour}` is a run, `{0, n}` is
+  followed by n packed pixels, high half first.
+- Palette: u32 count, has transparency, pointer to the colours 0x00BBGGRR; colour 0 is transparent if set.
+- 12 of the 52 were found in the screenshots: no pixel differs once red and blue are swapped back. The names of
+  the others (icons.py) are only what the picture looks like.

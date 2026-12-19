@@ -26,6 +26,9 @@ test/develop unless asked.
 | gui-registry-notes.md | findings about the GUI object registry (read this) |
 | explore/snap.py, explore/ro.tcl | read-only logger used for the registry exploration |
 | explore/run1-options-ramp.log | log of run 1 (home tabs, Options, Ramp Time 5->10->5) |
+| icons.py | decoder for the firmware's bitmaps; make_labels.py uses it to write the 52 PNG files to `icons/` (`ADDRESS-name.png`) |
+| icons/, explore/screens/ | **local only, in .gitignore, never commit or push**: the manufacturer's artwork. Make them yourself: make_labels.py or `icons.py IMAGE.bin FOLDER` (also writes overview.png); emu_probe.sh for screenshots. Without icons/ the window draws simple shapes |
+| explore/emu_probe.sh, emu_shots.py, emu_check.py | make captures in the emulator; fix their colours or compare them with the drawn screen; print what screen.py reads |
 | README.md | user docs |
 
 ## Live screen in gui.py
@@ -38,17 +41,24 @@ It only reads RAM: about 0.9 s once after Connect, then 0.05 s per poll.
   current page any more.
 - Shown: home tiles, all menu lists with headings and buttons, scroll position, the enum popup, numbers
   while they are edited, the Sleep Report (text box lists all its values).
-- Names, options, units and menu strings are in `labels.json`. The device runs a custom Airbreak build, so
+- Names, options, units and menu strings are in `labels.json`, the bitmaps in `icons/`. The device runs a custom Airbreak build, so
   after every new build: `python -I contrib/swd_buttons/explore/dump_flash.py tmp/live-flash.bin` (button window
-  disconnected, 12 s), then `python contrib/swd_buttons/make_labels.py tmp/live-flash.bin`.
+  disconnected, 12 s), then `python contrib/swd_buttons/make_labels.py tmp/live-flash.bin`
+  (writes both).
+- Icons: a home tile holds the address of its bitmap at object +0x10; a Mask Seal row holds the good one at
+  +0x18 and the bad one at +0x1C (bad only if the variable has data and is 0). Back, next, tile arrow, open
+  lock and the popup circles have fixed addresses (icons.py).
+- **Colours:** the emulator (AS10-emulator up to d369fd5) shows red and blue swapped, because its LCD model
+  ignores command 0x36 = 0x08 (BGR) that the firmware sends. The selection bar is blue, not gold. mock.py and
+  explore/screens/ have the real colours; raw emulator screenshots don't (`emu_shots.py fix`).
 
 Checked: about 30 screens in the emulator with the device's own firmware, against screenshots (AutoSet and
-VAuto, whole Clinical menu, My Options, Sleep Report, About, LCD, popups). On the device: My Options only.
+VAuto, whole Clinical menu, My Options, Sleep Report, About, LCD, popups). On the device: My Options and the clinical home page.
 
 Open points:
-- Not drawn: header values (the page title is shown there instead), icons, the Mask Seal smiley, the dial of
+- Not drawn: header values (the page title is shown there instead), the dial of
   Ramp Time and similar (only its number), the therapy screen.
-- Report values without data show as 0 where the device shows "--"; About shows no version texts.
+- About shows no version texts.
 - Menu strings are English only. "Warm Up" is the variable's name, not the row's real text.
 
 To look at a screen without the device: explore/emu_probe.sh and emu_check.py (emulator, scratch copy).

@@ -39,6 +39,11 @@ chart shows the last 5 minutes; pick or type another number of minutes
 (0.5 to 720). Values are kept for 12 hours while the window is open, ticked
 or not. Point at the chart to read all ticked values at that moment.
 
+The icons in the screen drawing come from your own firmware image and are not
+in the repository. Make them with `make_labels.py` (see HANDOFF.md), or with
+`python contrib/swd_buttons/icons.py IMAGE.bin contrib/swd_buttons/icons`.
+Without them the window draws simple shapes. Don't commit them.
+
 Messages appear under the screen drawing. OpenOCD's output and all button
 presses go to tmp/swd-buttons.log.
 
