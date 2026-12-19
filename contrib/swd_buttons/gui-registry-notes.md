@@ -124,3 +124,23 @@ Result: **no label or string ID found.**
   (`0x080F4354` methods) to see where the text comes from; (2) use the menu
   tables/enum value string IDs from the firmware by var_id (docs/custom_settings.md)
   instead of reading them live.
+
+## Labels (solved offline)
+
+Row labels need no live string lookup. Every row (numeric and enum) keeps its
+variable ID in bytes 2..3 of the word at +0x08 (state byte is byte 0), and the
+firmware's variable descriptors give the name and enum option labels:
+
+- `make_labels.py [firmware.bin] [labels.json]` runs `python/as10_descriptors.py`
+  over all 694 variables and writes `labels.json`: var_id -> tag, name,
+  options (label + `allowed`; not-allowed options such as Pediatric mask are
+  hidden by the editor, which is why Mask showed 3 items + cancel).
+- Check against run 2: rows 0xE/0xF/0x13/0x1D/0x1E are var 0x01EF Ramp Time,
+  0x0223 Climate Ctrl, 0x005A Tube Temp., 0x0222 Leak Alert, 0x0243 SmartStart.
+  Enum current value (row +0x0C) indexes the option list: Mask value 1 = Full Face.
+- labels.json is for firmware SX567-0401 (stm32.bin in the repo root); regenerate
+  for another image.
+
+Remaining for the live view: the display order of rows within a list (list
+object, vtable `0x080F5940`), and numeric value formatting (row +0x0C raw value
+vs. scaling/unit from the descriptor, unit text is in the value text object).

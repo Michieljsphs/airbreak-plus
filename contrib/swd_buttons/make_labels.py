@@ -1,0 +1,29 @@
+"""Build labels.json (var_id -> name + enum option labels) for the live screen.
+
+Usage: python contrib/swd_buttons/make_labels.py [firmware.bin] [out.json]
+Parses `as10_descriptors.py -v firmware var <all ids>`; offline, no hardware.
+Option labels come from the descriptor's base string ID; 'allowed' is the
+permission-mask bit (the editor hides options that are not allowed, e.g. Pediatric mask).
+"""
+import json, os, re, subprocess, sys
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+fw = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "stm32.bin")
+out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "labels.json")
+tool = [sys.executable, "-I", os.path.join(ROOT, "python", "as10_descriptors.py")]
+tsv = subprocess.run(tool + [fw, "dump-tsv", "-"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")).stdout
+ids = sorted({l.split("\t")[1] for l in tsv.splitlines() if l.startswith("0x") and "\t" in l})
+txt = subprocess.run(tool + ["-v", fw, "var"] + ids, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")).stdout
+res = {}
+for blk in re.split(r"(?m)^  \[\d+\] idx=", txt)[1:]:
+    m = re.search(r"var_id=0x([0-9A-Fa-f]{4}):(\w+)", blk)
+    if not m: continue
+    name = re.search(r'name_str\s*=\s*0x[0-9A-Fa-f]+ = "([^"]*)"', blk)
+    n = re.search(r"num_options=(\d+)", blk)
+    opts = [{"label": o[1], "allowed": o[0] == "Y"}
+            for o in re.findall(r'\[\s*\d+\] perm=([YN])\s+"([^"]*)"', blk)]
+    e = {"tag": m.group(2), "name": name.group(1) if name else None,
+         "num_options": int(n.group(1)) if n else 0}
+    if opts: e["options"] = opts
+    res[int(m.group(1), 16)] = e
+json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
+print(f"{len(res)} variables, {sum('options' in e for e in res.values())} with option labels -> {out}")
