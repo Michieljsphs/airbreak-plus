@@ -191,3 +191,19 @@ scroll/top row, not an exact copy). +0x98 low byte 1 right after opening and 0
 after a knob move: probably a "just opened / not yet moved" flag. Closing to
 Home did not change anything visible in the list, so "is Options open" is
 better taken from the home tab bar / page model than from the list itself.
+
+## Run 7: which page is open (explore/pages.py, log: explore/run7-pages.log)
+
+- The page model object (first child of a list, vtable `0x080F4094`) has its
+  +0x08 low byte 0 while the page is open and 1 when closed: My Options
+  (list key 0x9) went 0 -> 1 when leaving Options, the therapy list (key 0x68)
+  flipped to 1 and back to 0 when it was left and re-entered. At the home
+  screen the therapy list (key 0x68) already reads open, so it is the base
+  page; several lists can be open at once (stack).
+- Home tab bar `0x62` +0x14 follows the home tab (0, 1, 2, 1 in the run).
+- The page title string is **not** stored in the page, model or row-header
+  objects (row headers `0x080F67DC` carry the row's own label string ID in
+  +0x08, e.g. 0x27 Ramp Time). `screen.py` therefore lists open pages with a
+  small title table (only 0x9 = My Options known) and otherwise
+  "Page 0x.. (first row name, ...)". Further titles can be added to `TITLES`
+  once matched to a page by hand (step times were not noted in this run).

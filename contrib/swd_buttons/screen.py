@@ -11,6 +11,10 @@ VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F
 # Every list child except the page model starts like a row: +0x08 state byte, var_id in bytes 2..3.
 # Numeric rows seen: 0x080F3788, 0x080F2BB8, 0x080F2B1C; enum rows: 0x080F3714; buttons: 0x080F41F4, ...
 STATES = {1: "selected", 2: "editing"}
+# Page titles known so far, by registry key of the list (fixed for SX567-0401).
+# The title string is not stored in the page objects (see gui-registry-notes.md, run 7);
+# other pages are named after their first row.
+TITLES = {0x9: "My Options"}
 
 
 def load_labels(path=os.path.join(HERE, "labels.json")):
@@ -24,18 +28,19 @@ def load_labels(path=os.path.join(HERE, "labels.json")):
 class Screen:
     def __init__(self, labels=None):
         self.labels = load_labels() if labels is None else labels
-        self.lists = []   # [(list_addr, [row addrs in display order], [row vtables])]
+        self.lists = []   # [(list_addr, rows, row vtables, key, model, first var)]
         self.tabs = None  # address of the home tab bar object
 
     def discover(self, words):
         """Walk the window registry once; objects stay at fixed addresses."""
         _, _, cap, _, entries = words(REGISTRY, 5)
-        objs = {}
+        objs, keys = {}, {}
         for p in words(entries, cap):
             if p:
                 e = words(p, 5)
                 if not e[1] & 0xFF:
                     objs[e[4]] = words(e[4], 1)[0]
+                    keys[e[4]] = e[2]
         self.tabs = next((a for a, vt in objs.items() if vt == VT_TABS), None)
         self.lists = []
         for a in sorted(a for a, vt in objs.items() if vt == VT_LIST):
@@ -45,8 +50,9 @@ class Screen:
                     break
                 kids.append(w)
             rows = [k for k in kids if objs[k] != VT_MODEL]
+            model = kids[0] if kids and objs[kids[0]] == VT_MODEL else None
             if rows:
-                self.lists.append((a, rows, [objs[k] for k in rows]))
+                self.lists.append((a, rows, [objs[k] for k in rows], keys[a], model, (words(rows[0] + 8, 1)[0] >> 16) & 0xFFFF))
         return f"{len(objs)} objects, {len(self.lists)} lists with rows"
 
     def read(self, words):
@@ -56,7 +62,10 @@ class Screen:
         out = []
         if self.tabs:
             out.append(f"Home tab {words(self.tabs + 0x14, 1)[0]}")
-        for a, rows, vts in self.lists:
+        for a, rows, vts, key, model, first in self.lists:
+            # page model state byte: 0 = page is open, 1 = closed (seen when leaving Options)
+            if model is not None and words(model + 8, 1)[0] & 0xFF != 0:
+                continue
             sel = []
             for r, vt in zip(rows, vts):
                 w = words(r + 8, 2)
@@ -64,9 +73,14 @@ class Screen:
                 if state in STATES:
                     var = (w[0] >> 16) & 0xFFFF
                     sel.append((state, var, w[1], vt))
-            if sel:
-                out.append(f"Page {a:#x}: " + "; ".join(self._row(*s) for s in sel))
-        return "\n".join(out) if out else "no row selected (home screen or a non-list page)"
+            out.append(f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-"))
+        return "\n".join(out)
+
+    def _title(self, key, first):
+        if key in TITLES:
+            return TITLES[key]
+        lab = self.labels.get(first)
+        return f"Page {key:#x} ({lab['name']}, ...)" if lab and lab.get("name") else f"Page {key:#x}"
 
     def _row(self, state, var, value, vt):
         lab = self.labels.get(var)
