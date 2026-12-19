@@ -11,6 +11,7 @@ VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F
 # Every list child except the page model starts like a row: +0x08 state byte, var_id in bytes 2..3.
 # Numeric rows seen: 0x080F3788, 0x080F2BB8, 0x080F2B1C; enum rows: 0x080F3714; buttons: 0x080F41F4, ...
 STATES = {1: "selected", 2: "editing"}
+VT_LINK = 0x080F3A90   # row that opens a sub-page (e.g. SpO2): its var has no setting value
 # Read-only value rows of the report pages (Usage, AHI, Days Used, Pressure, Leak, ...):
 # +0x08 header as for other rows, +0x0C raw value (scaled by the variable descriptor).
 REPORTS_TAB = 1   # home tab bar index while the Reports page is shown (the test device, run 8)
@@ -129,6 +130,6 @@ class Screen:
     def _row(self, state, var, value, vt):
         lab = self.labels.get(var)
         name = lab["name"] if lab and lab.get("name") else f"var {var:#x}"
-        has_value = lab and (lab.get("options") or lab.get("scale"))
+        has_value = vt != VT_LINK and lab and (lab.get("options") or lab.get("scale"))
         val = " = " + self._num(lab, value) if has_value else ""   # buttons have no value
         return f"[{name}]{val} ({STATES[state]})"
