@@ -22,6 +22,11 @@ releases all pins and stops it. It has a button for each button and each
 combination, a hold time, knob steps and a live pin view. Power buttons only
 work after ticking "Allow Power".
 
+If the ST-Link is unplugged or OpenOCD stops, the window shows
+"connection lost" in red, greys out the pins and stops reading. Plug the
+ST-Link back in and press Connect: it stops an OpenOCD it started before
+and attaches the ST-Link to WSL again if needed.
+
 The right side shows the same live values as `./read-humid-start.sh -w 1`
 (variable table, Humid Start state and estimate), read every second over
 the same OpenOCD connection. Coupling and Min Tube are fields there

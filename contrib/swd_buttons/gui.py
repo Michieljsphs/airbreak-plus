@@ -134,53 +134,107 @@ def humid_report(v, st, coupling, min_tube, st_addr=0):
     return "\n".join(lines), csv
 
 
+class LinkLost(Exception):
+    """OpenOCD or the ST-Link is gone; the connection has to be made again."""
+
+
+PID_FILE = os.path.join(REPO, "tmp", "swd-buttons-openocd.pid")
+
+
+def wsl(*args):
+    """Run a short command in WSL (or here on Linux); returns stdout, never raises."""
+    cmd = (["wsl.exe", "--exec"] if ON_WINDOWS else []) + list(args)
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=10,
+                              creationflags=subprocess.CREATE_NO_WINDOW if ON_WINDOWS else 0
+                              ).stdout.decode(errors="replace")
+    except Exception:
+        return ""
+
+
 class Ocd:
-    """OpenOCD process plus one Tcl connection, used from the worker thread."""
+    """OpenOCD process plus one Tcl connection, used from the worker thread only."""
 
     def __init__(self, log):
         self.log = log
         self.proc = None
         self.sock = None
+        self.exited = False
+        self.trouble = None
 
     def start(self):
+        self.kill_stale()
         script = "./contrib/swd_buttons/press-buttons.sh"
+        # press-buttons.sh execs openocd, so $$ is OpenOCD's own PID in WSL.
+        inner = f"echo OCDPID=$$; exec {script}"
         if ON_WINDOWS:
-            cmd = ["wsl.exe", "--cd", REPO, "--exec", "bash", script]
+            cmd = ["wsl.exe", "--cd", REPO, "--exec", "bash", "-c", inner]
             flags = subprocess.CREATE_NO_WINDOW
         else:
-            cmd = ["bash", script]
+            cmd = ["bash", "-c", inner]
             flags = 0
+        self.exited = False
+        self.trouble = None
         self.proc = subprocess.Popen(
             cmd, cwd=REPO, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL, creationflags=flags)
         threading.Thread(target=self._pump, args=(self.proc,), daemon=True).start()
-        deadline = time.time() + 20
+        deadline = time.time() + 25
         while time.time() < deadline:
-            if self.proc.poll() is not None:
-                raise RuntimeError("OpenOCD exited (see log)")
+            if self.exited or self.proc.poll() is not None:
+                raise RuntimeError("OpenOCD stopped (see log; is the ST-Link plugged in?)")
             try:
                 self.sock = socket.create_connection(("127.0.0.1", PORT), timeout=1)
-                self.sock.settimeout(30)
                 return
             except OSError:
                 time.sleep(0.3)
-        raise RuntimeError("no Tcl port after 20 s")
+        raise RuntimeError("no Tcl port after 25 s")
 
     def _pump(self, proc):
+        # Always drain OpenOCD's output so it can never block on a full pipe.
         for raw in proc.stdout:
-            self.log(raw.decode(errors="replace").rstrip())
+            line = raw.decode(errors="replace").rstrip()
+            if line.startswith("OCDPID="):
+                os.makedirs(os.path.dirname(PID_FILE), exist_ok=True)
+                with open(PID_FILE, "w") as f:
+                    f.write(line[7:])
+                continue
+            low = line.lower()
+            if "communication failure" in low or "examination failed" in low:
+                self.trouble = line
+            self.log(line)
+        self.exited = True
+        self.log("OpenOCD exited")
 
-    def cmd(self, text):
-        if not self.sock:
-            raise RuntimeError("not connected")
-        self.sock.sendall(text.encode() + b"\x1a")
-        buf = b""
-        while not buf.endswith(b"\x1a"):
-            d = self.sock.recv(4096)
-            if not d:
-                self.sock = None
-                raise RuntimeError("connection closed")
-            buf += d
+    def kill_stale(self):
+        """Stop an OpenOCD this window started earlier and that is still running."""
+        try:
+            pid = open(PID_FILE).read().strip()
+        except OSError:
+            return
+        if pid.isdigit() and wsl("ps", "-p", pid, "-o", "comm=").strip() == "openocd":
+            self.log(f"stopping the OpenOCD left from before (pid {pid})")
+            wsl("kill", pid)
+            time.sleep(1)
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
+
+    def cmd(self, text, timeout=5.0):
+        if not self.sock or self.exited:
+            raise LinkLost("OpenOCD is not running")
+        try:
+            self.sock.settimeout(timeout)
+            self.sock.sendall(text.encode() + b"\x1a")
+            buf = b""
+            while not buf.endswith(b"\x1a"):
+                d = self.sock.recv(4096)
+                if not d:
+                    raise LinkLost("OpenOCD closed the connection")
+                buf += d
+        except (OSError, socket.timeout) as e:
+            raise LinkLost(f"no answer from OpenOCD ({e or 'timeout'})")
         return buf.rstrip(b"\x1a").decode(errors="replace").strip()
 
     def words(self, addr, count=1):
@@ -188,14 +242,14 @@ class Ocd:
         try:
             return [int(x, 0) for x in out.split()]
         except ValueError:
-            raise RuntimeError(out)
+            raise RuntimeError(out.splitlines()[0] if out else "empty answer")
 
     def humid(self, hvars, coupling, min_tube):
         out = self.cmd("list " + " ".join(f"[read_memory {a:#x} 32 1]" for _, a, *_ in hvars))
         try:
             raw = [int(x, 0) for x in out.split()]
         except ValueError:
-            raise RuntimeError(out)
+            raise RuntimeError(out.splitlines()[0] if out else "empty answer")
         v, rows = {}, [f"{'Var':<4} {'Value':>9}  {'Unit':<5} Meaning"]
         for (name, _, scale, unit, desc), w in zip(hvars, raw):
             v[name] = s32(w) / scale
@@ -214,22 +268,25 @@ class Ocd:
 
     def stop(self):
         if self.sock:
+            if not self.exited:
+                try:
+                    self.cmd("release_all", timeout=2)
+                    self.sock.settimeout(2)
+                    self.sock.sendall(b"shutdown\x1a")
+                except Exception:
+                    pass
             try:
-                self.cmd("release_all")
-            except Exception:
-                pass
-            try:
-                self.sock.sendall(b"shutdown\x1a")
                 self.sock.close()
             except Exception:
                 pass
             self.sock = None
         if self.proc:
             try:
-                self.proc.wait(timeout=5)
+                self.proc.wait(timeout=4)
             except subprocess.TimeoutExpired:
                 self.proc.kill()
             self.proc = None
+        self.kill_stale()
 
 
 class App:
@@ -344,6 +401,9 @@ class App:
             self.csv_path = None
 
     def _set_humid(self, text):
+        if text == getattr(self, "_humid_shown", None):
+            return
+        self._humid_shown = text
         self.humid_txt.configure(state="normal")
         self.humid_txt.delete("1.0", "end")
         self.humid_txt.insert("end", text)
@@ -363,6 +423,9 @@ class App:
     def write(self, s):
         self.log.configure(state="normal")
         self.log.insert("end", s + "\n")
+        lines = int(self.log.index("end-1c").split(".")[0])
+        if lines > 500:
+            self.log.delete("1.0", f"{lines - 500}.0")
         self.log.see("end")
         self.log.configure(state="disabled")
 
@@ -399,6 +462,7 @@ class App:
 
     # --- worker thread: all OpenOCD traffic happens here ----------------------
     def _worker(self):
+        fails = 0
         while True:
             kind, arg = self.jobs.get()
             try:
@@ -406,6 +470,7 @@ class App:
                     self.events.put(("status", "connecting..."))
                     self.ocd.start()
                     self.connected = True
+                    fails = 0
                     self.events.put(("status", "connected"))
                 elif kind == "disconnect":
                     self.connected = False
@@ -415,14 +480,26 @@ class App:
                     if not self.connected:
                         continue
                     text, show = arg
-                    out = self.ocd.cmd(text)
+                    timeout = 5.0
+                    m = re.match(r"combo \{.*\} (\d+)$", text)
+                    if m:
+                        timeout += int(m.group(1)) / 1000
+                    m = re.match(r"knob \w+ (\d+)$", text)
+                    if m:
+                        timeout += int(m.group(1)) * 0.2
+                    out = self.ocd.cmd(text, timeout)
                     if text == "state":
-                        self.events.put(("state", out))
+                        if out.startswith("home="):
+                            fails = 0
+                            self.events.put(("state", out))
+                        else:
+                            raise RuntimeError(out.splitlines()[0] if out else "empty answer")
                     if show:
                         self.events.put(("log", f"> {text}\n{out}" if out else f"> {text}"))
                 elif kind == "humid":
                     if self.connected:
                         self.events.put(("humid", self.ocd.humid(self.hvars, *arg)))
+                        fails = 0
                     else:
                         self.events.put(("humid", None))
                 elif kind == "quit":
@@ -430,16 +507,36 @@ class App:
                     self.ocd.stop()
                     self.events.put(("quit", None))
                     return
+                if self.connected and self.ocd.trouble:
+                    raise LinkLost(self.ocd.trouble)
+            except LinkLost as e:
+                self._lost(str(e))
             except Exception as e:
-                if kind == "humid":
-                    self.events.put(("humid", f"read failed: {e}"))
-                    if self.ocd.sock:
-                        continue
-                self.events.put(("log", f"error: {e}"))
-                if kind == "connect" or (kind == "cmd" and not self.ocd.sock):
+                if kind == "connect":
+                    self.events.put(("log", f"error: {e}"))
                     self.connected = False
                     self.ocd.stop()
                     self.events.put(("status", "not connected"))
+                    continue
+                if kind in ("humid", "cmd") and arg and (kind == "humid" or not arg[1]):
+                    # a background read failed: show it, give up after 3 in a row
+                    fails += 1
+                    self.events.put(("humid" if kind == "humid" else "state", None))
+                    if kind == "humid":
+                        self.events.put(("humid_err", f"read failed: {e}"))
+                    if fails >= 3:
+                        self._lost(f"3 reads in a row failed: {e}")
+                else:
+                    self.events.put(("log", f"error: {e}"))
+
+    def _lost(self, why):
+        self.connected = False
+        self.events.put(("log", f"connection lost: {why}"))
+        self.ocd.stop()
+        self.events.put(("status", "connection lost"))
+        self.events.put(("state", None))
+        self.events.put(("humid", None))
+        self.events.put(("humid_err", f"connection lost: {why}\n\nCheck the ST-Link, then press Connect."))
 
     def _drain(self):
         try:
@@ -449,13 +546,17 @@ class App:
                     self.write(arg)
                 elif kind == "status":
                     ok = arg == "connected"
-                    self.status.configure(text=arg, fg="green" if ok else "gray")
+                    color = "green" if ok else "red" if arg == "connection lost" else "gray"
+                    self.status.configure(text=arg, fg=color)
                     busy = arg.endswith("...")
                     self.conn_btn.configure(state="disabled" if busy else "normal",
                                             text="Disconnect" if ok else "Connect")
                     if not ok:
                         for lbl in self.pin_lbl.values():
                             lbl.configure(bg="#ddd")
+                elif kind == "state" and arg is None:
+                    for lbl in self.pin_lbl.values():
+                        lbl.configure(bg="#ddd")
                 elif kind == "state":
                     for part in arg.split():
                         if "=" in part:
@@ -472,6 +573,8 @@ class App:
                                 f.write(line + "\n")
                     elif arg:
                         self._set_humid(arg)
+                elif kind == "humid_err":
+                    self._set_humid(arg)
                 elif kind == "quit":
                     self.root.destroy()
                     return
