@@ -35,6 +35,7 @@ INPUTS_VPTR = 0x20013F60
 STOCK_VTABLE = 0x080F43AC
 MAGIC = 0x50555754
 # Same columns and formats as read-humid-start.sh -o
+COUPLING, MIN_TUBE = 0.27, 16.0         # for the estimate, the defaults of read-humid-start.sh
 CSV_HEADER = ("time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,"
               "setpoint,rh_est,flow,needed_tube")
 
@@ -473,12 +474,8 @@ class App:
 
     def _poll_humid(self):
         if self.connected and self.live.on.get() and self.hvars and not self.humid_busy:
-            try:
-                c, m = float(self.live.coupling.get()), float(self.live.min_tube.get())
-            except ValueError:
-                c, m = 0.27, 16.0
             self.humid_busy = True
-            self.jobs.put(("humid", (c, m)))
+            self.jobs.put(("humid", (COUPLING, MIN_TUBE)))
         self.root.after(1000, self._poll_humid)
 
     def _poll_screen(self):

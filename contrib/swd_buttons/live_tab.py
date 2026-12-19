@@ -71,10 +71,6 @@ class LiveTab(tk.Frame):
         self.csv_on = tk.BooleanVar(value=True)
         tk.Checkbutton(top, text="Log to CSV", variable=self.csv_on,
                        command=csv_toggled).pack(side="left", padx=(4, 12))
-        self.coupling, self.min_tube = tk.StringVar(value="0.27"), tk.StringVar(value="16")
-        for label, var, width in (("Coupling", self.coupling, 6), ("Min tube °C", self.min_tube, 4)):
-            tk.Label(top, text=label).pack(side="left")
-            tk.Entry(top, textvariable=var, width=width).pack(side="left", padx=(2, 10))
 
         table = tk.Frame(self)
         table.pack(fill="x", padx=4)
