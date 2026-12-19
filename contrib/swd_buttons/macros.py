@@ -53,19 +53,28 @@ class Macros(st.Writer):
         return "Sleep Report is open"
 
     def warm_up(self):
+        return self._warm_up(True)
+
+    def stop_warm_up(self):
+        return self._warm_up(False)
+
+    def _warm_up(self, start):
+        """The same push starts and stops warm-up, so it is only pressed when the state is the other one."""
         self._start()
         running = lambda: st.Settings.variable(self.dev.words, WARM_UP_VAR)[1] == 1
-        if running():
-            return "Warm-up is already running (a push on Warm Up would stop it, so nothing was pressed)"
+        if running() == start:
+            return "Warm-up is already running" if start else "Warm-up is not running"
+        what = "starting" if start else "stopping"
         self.dev.note("Warm-up: opening My Options")
         page = self._go_page(st.OPTIONS)
         row = self._row_of(page, WARM_UP_VAR)
         self._goto(page, row)
-        self.dev.note("Warm-up: starting")
-        self._push(lambda: self._is_row(page, row) or self._not_running(running))
-        if not self._until(running, 3):
-            raise Failed("warm-up did not start")
-        return "Warm-up started (the device shows Humidifier: Warming; a push closes that box)"
+        self.dev.note(f"Warm-up: {what}")
+        self._push(lambda: self._is_row(page, row) or self._unchanged(running, start))
+        if not self._until(lambda: running() == start, 3):
+            raise Failed(f"warm-up did not {'start' if start else 'stop'}")
+        box = "Warming" if start else "Cooling"
+        return f"Warm-up {'started' if start else 'stopped'} (the device shows Humidifier: {box}; a push closes that box)"
 
     def _row_of(self, page, var):
         for i, (addr, vt, _) in enumerate(page["kids"]):
@@ -78,6 +87,6 @@ class Macros(st.Writer):
             raise Failed("the selected row is not Warm Up")
 
     @staticmethod
-    def _not_running(running):
-        if running():
-            raise Failed("warm-up was started meanwhile; not pressing (a push would stop it)")
+    def _unchanged(running, start):
+        if running() == start:
+            raise Failed("warm-up was " + ("started" if start else "stopped") + " meanwhile; not pressing")
