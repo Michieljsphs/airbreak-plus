@@ -3705,10 +3705,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.button_hook_add('home_hold', 'therapy_screen', 'graph_chart_reset',
                                  hold_ms=5000, consume=True, on_release=False)
             details.append("Home held 5 s restarts the climate chart")
-            # Let go after 2 s (below 5 s): Graph <-> Bar+Graph.
+            # Let go after 2 s (below 5 s): Graph with the flow trace ->
+            # Graph with the climate chart -> Bar+Graph strip -> again.
             self.button_hook_add('home_hold', 'therapy_screen', 'graph_view_switch',
                                  hold_ms=2000, consume=True)
-            details.append("Home let go after 2-5 s switches Graph and Bar+Graph")
+            details.append("Home let go after 2-5 s steps through Graph with the flow "
+                           "trace, Graph with the climate chart and the Bar+Graph strip")
         return PatchOutcome.ok(None, *details)
 
     def patch_therapy_screen_timeout(self):

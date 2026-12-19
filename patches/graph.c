@@ -504,7 +504,7 @@ typedef struct {
 	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
 	uint8 running, rescaled;
 	/* The Graph screen shows this trace instead of the climate chart. Not
-	 * saved: every start of therapy begins on the climate chart again.
+	 * saved: every start of therapy begins on the flow trace.
 	 */
 	uint8 tall;
 	/* Ramped pressure reference at the start in 0.1 cmH2O (0 until read),
@@ -586,7 +586,7 @@ STATIC void trace_tick(therapy_worker *node) {
 		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
 		s->running = 1;
 		s->rescaled = 1;
-		s->tall = 0;
+		s->tall = 1;
 		s->p0 = 0;
 		s->swept = 0;
 		s->start = *pap_timer;
@@ -782,10 +782,9 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 /* button_hooks calls this in the GUI task when Home is let go after 2 s.
  * During therapy with the climate chart it steps the Therapy scr. setting
  * round three screens: Bar+Graph (the strip, which shows the flow trace),
- * Graph with the tall climate chart, and Graph with the tall flow trace.
- * Only the first two are the saved setting, so the next night starts on the
- * climate chart or on Bar+Graph. A hold long enough for the restart below
- * is left to it.
+ * Graph with the tall flow trace, and Graph with the tall climate chart.
+ * Only Graph and Bar+Graph are the saved setting; a night on Graph starts
+ * on the flow trace. A hold long enough for the restart below is left to it.
  */
 int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
 	if (!graph_climate || *therapy_mode == MODE_OFF ||
@@ -793,12 +792,17 @@ int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
 		return 0;
 	trace_state_t *t = trace_state();
 	if (therapy_screen_get_choice() != THERAPY_GRAPH) {
-		if (t)
-			t->tall = 0;
+		if (t) {
+			t->tall = 1;
+			t->rescaled = 1;
+		}
 		variable_set_by_id(therapy_screen_var_id, THERAPY_GRAPH);
-	} else if (t && !t->tall) {
-		t->tall = 1;
-		t->rescaled = 1;
+	} else if (t && t->tall) {
+		/* Over the trace: redraw the whole chart on the next update. */
+		t->tall = 0;
+		climate_state_t *c = climate_state();
+		if (c)
+			c->drawn = c->generation - 1;
 	} else {
 		if (t)
 			t->tall = 0;
