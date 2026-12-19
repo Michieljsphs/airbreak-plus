@@ -77,7 +77,7 @@ enum {
     /* The heater mode stock Warm-up selects every tick. */
     WARMUP_HEATER_MODE = 0xd0,
     WARMUP_TEMP_MIN = 40,
-    WARMUP_TEMP_MAX = 65,
+    WARMUP_TEMP_MAX = 68,
     MODE_STANDBY = 1,
     /* State machine state of the rest (the drying blow after therapy or
      * Warm-up). */
@@ -137,7 +137,7 @@ extern int (*const warmup_blink)(int once);
  * the moisture the target RH needs at the tube reference temperature, from
  * the room's moisture and an assumed room temperature (the plate bound of humidity_model.h,
  * scaled to therapy). The reference is the Tube Temp setting, or with Tube
- * Temp Auto the stock table value for the humidity level. Kept to 40-65 degC;
+ * Temp Auto the stock table value for the humidity level. Kept to 40-68 degC;
  * a failed sensor (NaN) gives 40.
  */
 static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
