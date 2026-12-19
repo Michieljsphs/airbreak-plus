@@ -524,8 +524,8 @@ class App:
                         self.events.put(("humid", None))
                 elif kind == "screen":
                     if self.connected:
-                        self.events.put(("screen", (self.screen.read(self.ocd.words),
-                                                    self.screen.snapshot(self.ocd.words))))
+                        snap = self.screen.snapshot(self.ocd.words)
+                        self.events.put(("screen", (self.screen.text(snap), snap)))
                     else:
                         self.events.put(("screen", None))
                 elif kind == "quit":

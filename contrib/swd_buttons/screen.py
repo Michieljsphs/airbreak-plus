@@ -11,6 +11,7 @@ VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F
 # Every list child except the page model starts like a row: +0x08 state byte, var_id in bytes 2..3.
 # Numeric rows seen: 0x080F3788, 0x080F2BB8, 0x080F2B1C; enum rows: 0x080F3714; buttons: 0x080F41F4, ...
 STATES = {1: "selected", 2: "editing"}
+VT_HEADING = 0x080F41F4   # unnamed heading row at the top of a page (e.g. "Therapy")
 VT_LINK = 0x080F3A90   # row that opens a sub-page (e.g. SpO2): its var has no setting value
 # Read-only value rows of the report pages (Usage, AHI, Days Used, Pressure, Leak, ...):
 # +0x08 header as for other rows, +0x0C raw value (scaled by the variable descriptor).
@@ -20,6 +21,7 @@ REPORT_VTS = (0x080F345C, 0x080F33E8, 0x080F34D0, 0x080F35B8, 0x080F362C, 0x080F
 # The title string is not stored in the page objects (see gui-registry-notes.md, run 7);
 # other pages are named after their first row.
 TITLES = {0x9: "My Options", 0x68: "Clinical menu"}
+HEADERS = {0x68: "Therapy"}   # heading rows have no readable text; names given by hand
 
 
 def load_labels(path=os.path.join(HERE, "labels.json")):
@@ -62,36 +64,24 @@ class Screen:
 
     def read(self, words):
         """One poll. Returns the text to show."""
-        if not self.lists:
-            self.discover(words)
+        return self.text(self.snapshot(words))
+
+    def text(self, snap):
         out = []
-        tab = words(self.tabs + 0x14, 1)[0] if self.tabs else None
+        tab = snap["tab"]
         if tab is not None:
-            out.append(f"Home tab {tab}" + (" (Reports)" if tab == REPORTS_TAB else ""))
-        reports_done = False
-        for a, rows, vts, key, model, first in self.lists:
-            # the report lists are not flagged open while Reports is shown: use the home tab
-            is_report = sum(vt in REPORT_VTS for vt in vts) >= 5
-            if is_report and tab == REPORTS_TAB and not reports_done:
-                reports_done = True
-                out.append("Reports: " + " | ".join(
-                    v for v in (self._value(*self._rowval(words, r)) for r, vt in zip(rows, vts) if vt in REPORT_VTS) if v))
-                continue
-            if is_report:
-                continue
-            # page model state byte: 0 = page is open, 1 = closed (seen when leaving Options)
-            if model is not None and words(model + 8, 1)[0] & 0xFF != 0:
-                continue
-            sel = []
-            for r, vt in zip(rows, vts):
-                w = words(r + 8, 2)
-                state = w[0] & 0xFF
-                if state in STATES:
-                    var = (w[0] >> 16) & 0xFFFF
-                    sel.append((state, var, w[1], vt))
-            line = f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-")
-            out.append(line)
+            out.append(f"Home tab {tab}" + (" (Reports)" if snap["reports"] is not None else ""))
+        if snap["reports"] is not None:
+            out.append("Reports: " + " | ".join(snap["reports"]))
+        page = snap["current"]
+        if page is not None:
+            sel = [r for r in page["rows"] if r["state"] in STATES]
+            out.append(f"{page['title']}: " + ("; ".join(self._fmt(r) for r in sel) or "-"))
         return "\n".join(out)
+
+    @staticmethod
+    def _fmt(r):
+        return f"[{r['name']}]" + (f" = {r['text']}" if r["text"] else "") + f" ({STATES[r['state']]})"
 
     def _first_named(self, words, rows):
         for r in rows[:8]:
@@ -136,15 +126,20 @@ class Screen:
 
 
 def _snapshot(self, words):
-    """Structured version of read(): what the mock draws.
+    """Structured view of the screen, what text() and the mock draw.
 
-    {"tab": int|None, "reports": [(name, text)] | None,
-     "pages": [{"title", "key", "rows": [{"name", "text", "state"}]}]}  (open pages only)
+    {"tab", "reports": [text] | None, "current": page | None,
+     "pages": [page]}; page = {"title", "key", "idx", "rows": [{"name", "text", "state"}]}
+    The first two rows of a page are the back button and, if present, the header (state 1 = highlighted).
+    Open-page logic: the page model's +0x08 low byte is the highlight of the back button (not an
+    open flag) and list +0x14 is the selected index (0 back, 1 header, 2.. rows). A page with a
+    selected row is the current one; while only the back button or header is highlighted the
+    previously current page stays current (nothing in the objects tells a closed page apart then).
     """
     if not self.lists:
         self.discover(words)
     tab = words(self.tabs + 0x14, 1)[0] if self.tabs else None
-    snap = {"tab": tab, "reports": None, "pages": []}
+    snap = {"tab": tab, "reports": None, "current": None, "pages": []}
     for a, rows, vts, key, model, first in self.lists:
         is_report = sum(vt in REPORT_VTS for vt in vts) >= 5
         if is_report:
@@ -152,10 +147,16 @@ def _snapshot(self, words):
                 snap["reports"] = [
                     v for v in (self._value(*self._rowval(words, r)) for r, vt in zip(rows, vts) if vt in REPORT_VTS) if v]
             continue
-        if model is not None and words(model + 8, 1)[0] & 0xFF != 0:
-            continue
-        page = {"title": self._title(key, first), "key": key, "rows": []}
-        for r, vt in zip(rows, vts):
+        idx = words(a + 0x14, 1)[0]
+        page = {"title": self._title(key, first), "key": key, "idx": idx, "rows": []}
+        if model is not None:
+            page["rows"].append({"name": "< Home", "text": "", "state": 1 if idx == 0 else 0, "pseudo": True})
+        if vts and vts[0] == VT_HEADING:
+            page["rows"].append({"name": HEADERS.get(key, "Header"), "text": "", "state": 1 if idx == 1 else 0, "pseudo": True})
+            body = zip(rows[1:], vts[1:])
+        else:
+            body = zip(rows, vts)
+        for r, vt in body:
             w = words(r + 8, 2)
             var = (w[0] >> 16) & 0xFFFF
             lab = self.labels.get(var)
@@ -165,6 +166,11 @@ def _snapshot(self, words):
             page["rows"].append({"name": lab["name"], "text": self._num(lab, w[1]) if has_value else "",
                                  "state": w[0] & 0xFF})
         snap["pages"].append(page)
+    chosen = [p for p in snap["pages"] if any(r["state"] in STATES for r in p["rows"] if not r.get("pseudo"))]
+    if chosen:
+        self._cur = chosen[-1]["key"]
+    cur = next((p for p in snap["pages"] if p["key"] == getattr(self, "_cur", None)), None)
+    snap["current"] = cur
     return snap
 
 

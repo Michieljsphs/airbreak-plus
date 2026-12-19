@@ -18,13 +18,6 @@ class Mock:
         self.snap = None
         self.draw(None)
 
-    def pick_page(self, snap):
-        pages = snap["pages"]
-        for p in reversed(pages):
-            if any(r["state"] in (1, 2) for r in p["rows"]):
-                return p
-        return pages[-1] if pages else None
-
     def draw(self, snap):
         c = self.canvas
         c.delete("all")
@@ -35,13 +28,12 @@ class Mock:
             self._bar("Reports")
             self._reports(snap["reports"])
             return
-        page = self.pick_page(snap)
-        tab = snap["tab"]
-        if page is None or not any(r["state"] in (1, 2) for r in page["rows"]):
-            self._bar(f"Home  (tab {tab})")
+        page = snap["current"]
+        if page is None:
+            self._bar(f"Home  (tab {snap['tab']})")
             c.create_text(W // 2, H // 2, text="no menu open", fill=DIM, font=("Segoe UI", 11))
             return
-        self._bar(page["title"].replace("Page with ", "").replace(", ...", ""))
+        self._bar(page["title"])
         self._list(page["rows"])
 
     def _bar(self, title):

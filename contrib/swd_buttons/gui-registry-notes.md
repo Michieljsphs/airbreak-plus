@@ -207,3 +207,23 @@ better taken from the home tab bar / page model than from the list itself.
   small title table (only 0x9 = My Options known) and otherwise
   "Page 0x.. (first row name, ...)". Further titles can be added to `TITLES`
   once matched to a page by hand (step times were not noted in this run).
+
+## Run 8 and correction of runs 6/7: the "open flag" is the back button's highlight
+
+(explore/top.py, log: explore/run8-top.log)
+
+- The page model object (first child of a list, vtable `0x080F4094`) is the
+  page's **back button** (the "< Home" row on screen). Its +0x08 low byte is
+  1 while the back button is highlighted and 0 otherwise. It is **not** an
+  open/closed flag: the earlier conclusion in runs 6 and 7 was wrong. A page
+  that was never opened reads 1 (index 0), a page you left reads 0 or 1 with
+  a stale index.
+- List +0x14 = selected index: 0 back button, 1 the heading row (unnamed
+  `0x080F41F4` row, e.g. "Therapy"; its own state byte never changes), 2.. the
+  rows. Verified in the Clinical menu (key 0x68): Mode = 2, header = 1, back = 0.
+- Row state bytes are 0 on every row unless a row is highlighted, so while
+  only the back button or heading is highlighted no object tells an open page
+  from a closed one. `screen.py` keeps the page that last had a highlighted
+  row as current. Staleness: after pressing Back it stays current until another
+  page gets a highlighted row. Looking for the emWin window status (visible
+  flag) failed: no WM object found by scanning for the parent/sibling handles.
