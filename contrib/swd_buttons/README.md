@@ -57,6 +57,12 @@ Without them the window draws simple shapes. Don't commit them.
 Messages appear under the screen drawing. OpenOCD's output and all button
 presses go to tmp/swd-buttons.log.
 
+**Shortcuts** (standby only): "Start warm-up" (key W) goes to My Options and pushes Warm Up, but not
+when warm-up already runs, because a second push stops it. "Sleep Report" (key R) goes to the home
+screen and opens the Sleep Report tile. Every press is checked from RAM first (right page, right row,
+no message up); a step that does not show what it should ends the shortcut with a message. Stop ends it
+between presses. The keys do nothing while you type in a field.
+
 The **Settings** tab lists the device's settings. Pick new values and press
 Apply: the tool works the menu on the device with the buttons and the knob,
 and checks each value before and after saving. It works in standby and, as on
