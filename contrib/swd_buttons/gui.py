@@ -17,9 +17,10 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from dial import Dial
-from screen import Screen
+import icons
+from screen import Screen, load_labels
 from live_tab import LiveTab
-from mock import Mock
+from mock import ICONS, Mock
 from settings import Failed, Settings, Writer
 from settings_tab import SettingsTab
 
@@ -139,6 +140,11 @@ class LinkLost(Exception):
 
 
 LOG_FILE = os.path.join(REPO, "tmp", "swd-buttons.log")
+TMP = os.path.join(REPO, "tmp")
+# Labels for the build on the device: when labels.json is for another build, the window reads the
+# flash (read-only, in chunks between the other jobs) and makes tmp/labels-<checksums>.json.
+FW_BASE, FW_SIZE, FW_CHUNK = 0x08000000, 0x100000, 8192      # chunk in words (32 KB)
+FW_ENDS = (0x0803FFFC, 0x080FFFFC)     # last words of both flash blocks: their checksums
 READ_RESULT = re.compile(r"\s*(0x[0-9a-f]+(\s+0x[0-9a-f]+)*|home=.*|(Info : )?(accepting|dropped) .tcl.*)?\s*$")
 PID_FILE = os.path.join(REPO, "tmp", "swd-buttons-openocd.pid")
 
@@ -355,6 +361,7 @@ class App:
         self.screen_busy = False
         self.settings = Settings(self.screen)
         self.settings_items = None
+        self.labels_note = self.labels_error = None
         self.settings_busy = False
         self.applying = False
         self.stop_apply = threading.Event()
@@ -583,6 +590,8 @@ class App:
                     self.connected = True
                     fails = 0
                     self.events.put(("status", "connected"))
+                    self.labels_note = self.labels_error = None
+                    self._check_labels()
                 elif kind == "disconnect":
                     self.connected = False
                     self.ocd.stop()
@@ -625,6 +634,18 @@ class App:
                     self.events.put(("settings", self._read_settings() if self.connected else None))
                 elif kind == "apply":
                     self._apply(arg)
+                elif kind == "fwread":
+                    if self.connected:
+                        self._read_flash(arg)
+                elif kind == "labels":
+                    path, t0 = arg
+                    if not self.connected:
+                        self.labels_note = None
+                    elif self._use_labels(path, self.ocd.words):
+                        self.events.put(("msg", f"labels made for the build on the device in {time.time() - t0:.0f} s"))
+                    else:
+                        self.labels_note = None
+                        self.labels_error = "the labels made from the device do not match it either"
                 elif kind == "quit":
                     self.connected = False
                     self.ocd.stop()
@@ -664,6 +685,64 @@ class App:
                 else:
                     self.events.put(("msg", f"error: {e}"))
 
+    # --- labels for the build on the device (worker thread, except _make_labels) ----------
+    def _check_labels(self):
+        words = self.ocd.words
+        if self.settings.firmware_problem(words) is None:
+            return
+        key = "-".join(f"{words(a)[0]:08x}" for a in FW_ENDS)
+        path = os.path.join(TMP, f"labels-{key}.json")
+        if os.path.exists(path) and self._use_labels(path, words):
+            self.events.put(("log", f"labels for this build: tmp/{os.path.basename(path)}"))
+            return
+        self.labels_note = "reading the device's firmware to make its labels: 0 %"
+        self.events.put(("msg", "labels.json is for another build: reading the firmware from the device (read-only, about 15 s)"))
+        self.jobs.put(("fwread", {"key": key, "data": bytearray(), "t0": time.time()}))
+
+    def _read_flash(self, job):
+        data = job["data"]
+        count = min(FW_CHUNK, (FW_SIZE - len(data)) // 4)
+        for w in self.ocd.words(FW_BASE + len(data), count):
+            data += w.to_bytes(4, "little")
+        self.labels_note = f"reading the device's firmware to make its labels: {len(data) * 100 // FW_SIZE} %"
+        if len(data) < FW_SIZE:
+            self.jobs.put(("fwread", job))      # back of the queue: presses and polls go in between
+        else:
+            self.labels_note = "making labels for the build on the device..."
+            threading.Thread(target=self._make_labels, args=(job["key"], bytes(data), job["t0"]),
+                             daemon=True).start()
+
+    def _make_labels(self, key, image, t0):
+        """Own thread: make_labels.py is offline and takes a few seconds."""
+        try:
+            os.makedirs(TMP, exist_ok=True)
+            fw = os.path.join(TMP, f"flash-{key}.bin")
+            out = os.path.join(TMP, f"labels-{key}.json")
+            with open(fw, "wb") as f:
+                f.write(image)
+            r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "make_labels.py"), fw, out],
+                               capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               creationflags=subprocess.CREATE_NO_WINDOW if ON_WINDOWS else 0)
+            if r.returncode or not os.path.exists(out):
+                lines = (r.stderr or r.stdout or "no output").strip().splitlines()
+                raise RuntimeError(lines[-1] if lines else "failed")
+            self.jobs.put(("labels", (out, t0)))
+        except Exception as e:
+            self.labels_note = None
+            self.labels_error = f"making the labels failed: {e}"
+            self.events.put(("msg", self.labels_error))
+
+    def _use_labels(self, path, words):
+        """Switch to the labels in path if they match the device; else keep the old ones."""
+        old = self.screen.labels, self.screen.strings, self.screen.firmware
+        self.screen.labels, self.screen.strings, self.screen.firmware = load_labels(path)
+        if self.settings.firmware_problem(words) is None:
+            self.screen.pages, self.settings_items, self.labels_note = [], None, None
+            self.events.put(("icons", None))
+            return True
+        self.screen.labels, self.screen.strings, self.screen.firmware = old
+        return False
+
     def show_screen(self):
         snap = self.screen.snapshot(self.ocd.words)
         self.events.put(("screen", (self.screen.text(snap), snap)))
@@ -674,8 +753,13 @@ class App:
             self.settings_problem = self.settings.firmware_problem(words)
             self.settings_items = self.settings.load(words)
         standby, mode = self.settings.run_mode(words)
+        problem = self.settings_problem
+        if problem and self.labels_note:
+            problem = self.labels_note
+        elif problem and self.labels_error:
+            problem = f"{problem} ({self.labels_error})"
         return {"items": self.settings_items, "state": self.settings.read(words, self.settings_items),
-                "standby": standby, "mode": mode, "problem": self.settings_problem}
+                "standby": standby, "mode": mode, "problem": problem}
 
     def _apply(self, changes):
         """Write the changes one by one; the first failure ends it."""
@@ -726,6 +810,8 @@ class App:
                 kind, arg = self.events.get_nowait()
                 if kind == "log":
                     self.log(arg)
+                elif kind == "icons":
+                    self.mock.files, self.mock.images = icons.files(ICONS), {}
                 elif kind == "msg":
                     self.write(arg)
                 elif kind == "status":

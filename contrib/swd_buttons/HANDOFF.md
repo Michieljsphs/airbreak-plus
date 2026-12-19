@@ -96,8 +96,13 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
 - **Writing:** never writes variables. It opens the menu with the injector, turns the knob to the row and
   the value, reads both back before each confirming push, then checks the stored value. The firmware does the
   limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
-- **Locked** unless the run mode (var 0x20F) is 1 = standby and labels.json was made from the build on the
-  device (software ID and both checksum words). So after a new build: dump_flash.py and make_labels.py first.
+- **Locked** unless the run mode (var 0x20F) is 1 = standby and the labels were made from the build on the
+  device (software ID and both checksum words).
+- **Labels for a new build are made on Connect:** if labels.json does not match, the window reads the flash
+  through its own OpenOCD connection (read-only, 32 KB chunks queued between presses and polls, about 14 s),
+  runs make_labels.py and keeps the result in `tmp/labels-<checksums>.json` (plus `tmp/flash-<checksums>.bin`,
+  and icons/). The next Connect with that build uses the file at once. The tracked labels.json is not changed.
+  Manual way still works: dump_flash.py and make_labels.py.
 - **Messages:** `Screen.message()` reads the message box (registry notes, run 12). `Writer._guard` waits while one
   is up (MESSAGE_WAIT) and passes on the user's own Push or knob turns; `set` then starts the setting again,
   because the firmware closes an open editor without saving when a message comes up.
