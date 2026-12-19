@@ -30,8 +30,9 @@ and attaches the ST-Link to WSL again if needed.
 The **Live values** tab shows the same live values as `./read-humid-start.sh -w 1`
 (variable table, Humid Start state and estimate), read every second over
 the same OpenOCD connection. Coupling and Min Tube are fields there
-(defaults 0.27 and 16), and "Log to CSV" writes the same columns as
-`-o` to a new tmp/humid-live-DATE-TIME.csv. The variable table is taken from
+(defaults 0.27 and 16), and "Log to CSV" (on by default) writes the
+same columns as `-o` to a new tmp/humid-live-DATE-TIME.csv, made at the first
+reading. The variable table is taken from
 read-humid-start.sh itself; the estimate is a Python copy of its awk code.
 
 "Total power" is the tube heater plus the plate heater. They share one power

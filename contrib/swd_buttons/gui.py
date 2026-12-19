@@ -432,23 +432,32 @@ class App:
         self.hvars = load_humid_vars()
         self.live = LiveTab(root, self.hvars, self._csv_toggled)
         root.add(self.live, text="Live values")
-        self.csv_path = None
+        self.csv_path, self.csv_wait = None, []
         if not self.hvars:
             self.live.offline(f"no variable table found in {HUMID_SCRIPT}")
         self.humid_busy = False
 
     def _csv_toggled(self):
-        if self.live.csv_on.get():
+        """Off ends the file; on starts a new one at the next reading."""
+        if not self.live.csv_on.get():
+            if self.csv_path:
+                self.write(f"stopped logging to {self.csv_path}")
+            self.csv_path, self.csv_wait = None, []
+
+    def _csv_add(self, line):
+        if not self.csv_path:
             d = os.path.join(REPO, "tmp")
             os.makedirs(d, exist_ok=True)
             self.csv_path = os.path.join(d, time.strftime("humid-live-%Y%m%d-%H%M%S.csv"))
-            with open(self.csv_path, "w", newline="\n") as f:
-                f.write(CSV_HEADER + "\n")
+            self.csv_wait = [CSV_HEADER]
             self.write(f"logging to {self.csv_path}")
-        else:
-            if self.csv_path:
-                self.write(f"stopped logging to {self.csv_path}")
-            self.csv_path = None
+        self.csv_wait.append(line)
+        try:
+            with open(self.csv_path, "a", newline="\n") as f:
+                f.write("\n".join(self.csv_wait) + "\n")
+            self.csv_wait = []
+        except OSError:         # locked, for instance open in Excel: the lines wait for the next try
+            pass
 
     def _poll_humid(self):
         if self.connected and self.live.on.get() and self.hvars and not self.humid_busy:
@@ -717,9 +726,8 @@ class App:
                     if isinstance(arg, tuple):
                         values, text, line = arg
                         self.live.add(values, text)
-                        if self.csv_path:
-                            with open(self.csv_path, "a", newline="\n") as f:
-                                f.write(line + "\n")
+                        if self.live.csv_on.get():
+                            self._csv_add(line)
                 elif kind == "screen":
                     self.screen_busy = False
                     text, snap = arg if isinstance(arg, tuple) else (arg, None)
