@@ -273,3 +273,19 @@ comparing RAM dumps with screenshots (explore/emu_probe.sh, emu_check.py), start
 - Palette: u32 count, has transparency, pointer to the colours 0x00BBGGRR; colour 0 is transparent if set.
 - 12 of the 52 were found in the screenshots: no pixel differs once red and blue are swapped back. The names of
   the others (icons.py) are only what the picture looks like.
+
+## Run 12: message boxes (firmware code, checked in the emulator)
+
+- Message manager 0x6800BA20: +4 (0x6800BA24) the box that is up or 0, +8 byte 1 = on the display. The 13 boxes
+  are listed at 0x6800B764. The pages below keep their visible bit.
+- The texts as drawn, in the device's language: title 0x6800B7FC (33 bytes), text 0x6800B004 (193 bytes). They keep
+  the last message after it is closed.
+- Box vtables: 0x080F5408 one button (string ID at +0x1C), 0x080F5450 No/Yes (byte +0x20: 1 = No selected, the
+  start value), 0x080F53C0 no button but a push closes it, 0x080F5378 can't be closed with the knob.
+- Byte +8 of a box is its row in the table at 0x080D3800 {s16 var, s16 count, pointer}; each 16-byte entry is
+  {value, s16 text ID, s16 title ID, ...}. The box is up while its variable has one of those values: 0x2A8 = 1 no SD
+  card, 5 Warming, 6 Ready, 7 Cooling; 0x290 = leak and oximeter warnings; 0x2A3 = heater faults; 0x288 = questions.
+- Home and knob turns do nothing while a box with OK is up. An editor that is open when a box comes up is closed
+  without saving.
+- Emulator: writing the variable is not enough. Calls of the firmware's setter 0x08066E7E(var, value) were redirected
+  to raise a message, and the value had to be held.

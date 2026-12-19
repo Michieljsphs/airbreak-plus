@@ -60,8 +60,13 @@ class EmuDev:
         base, size = (0x68000000, 0x80000) if addr >= 0x68000000 else (0x20000000, 0x20000)
         if base not in self.ram:
             path = f"{EMU}/log/{base:x}.ram"
-            self.mon.run([f"python \"import System; System.IO.File.WriteAllBytes('{path}', "
-                          f"monitor.Machine.SystemBus.ReadBytes({base:#x}, {size:#x}))\""])
+            if os.path.exists(path):
+                os.remove(path)
+            for _ in range(5):             # the first dump after the start sometimes gets lost
+                self.mon.run([f"python \"import System; System.IO.File.WriteAllBytes('{path}', "
+                              f"monitor.Machine.SystemBus.ReadBytes({base:#x}, {size:#x}))\""])
+                if os.path.exists(path) and os.path.getsize(path) == size:
+                    break
             with open(path, "rb") as f:
                 self.ram[base] = f.read()
         return list(struct.unpack_from(f"<{n}I", self.ram[base], addr - base))
@@ -82,6 +87,9 @@ class EmuDev:
     def rest(self):
         if not panel._level["A"]:
             self.knob("cw", 1)
+
+    def answer(self):
+        """Nobody answers a message here."""
 
     def note(self, text):
         print("   ", text, flush=True)
@@ -151,8 +159,12 @@ def scenario():
     global S, items, W
     try:
         dev.wait(10.5)
-        dev.push()                       # "no SD card" message
-        dev.wait(1)
+        for _ in range(5):               # "no SD card" message; it can come late
+            if screen.message(dev.words):
+                dev.push()
+                dev.wait(1)
+                break
+            dev.wait(1)
         screen.discover(dev.words)
         S = st.Settings(screen)
         items = S.load(dev.words)

@@ -59,6 +59,12 @@ only if `labels.json` was made from the firmware on the device (see
 HANDOFF.md). Don't touch the device meanwhile. Stop leaves the current
 setting unchanged.
 
+A message on the device (for example "Humidifier: Warming" or a leak
+warning) takes every press until it is closed. The window shows it in red
+and in the drawing. During Apply the tool waits up to 2 minutes for you to
+answer it with Push, in the window or on the device, and then goes on. It
+never answers a message itself.
+
 ## Reader (read-only)
 
 Prints a timestamped line each time one of the five pins changes.

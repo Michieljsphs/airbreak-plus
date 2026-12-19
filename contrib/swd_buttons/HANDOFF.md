@@ -75,6 +75,9 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
   limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
 - **Locked** unless the run mode (var 0x20F) is 1 = standby and labels.json was made from the build on the
   device (software ID and both checksum words). So after a new build: dump_flash.py and make_labels.py first.
+- **Messages:** `Screen.message()` reads the message box (registry notes, run 12). `Writer._guard` waits while one
+  is up (MESSAGE_WAIT) and passes on the user's own Push or knob turns; `set` then starts the setting again,
+  because the firmware closes an open editor without saving when a message comes up.
 - Left out: Language, date, time, units, Restore Defaults, Erase Data.
 - The first failed change ends the batch; what was saved before stays.
 
