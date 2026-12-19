@@ -96,6 +96,10 @@ them. `settings.py` reads and writes, `settings_tab.py` is the window part.
 - **Writing:** never writes variables. It opens the menu with the injector, turns the knob to the row and
   the value, reads both back before each confirming push, then checks the stored value. The firmware does the
   limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
+- **After Apply the menu stays open** on the last changed row (no value left in edit mode). The next Apply
+  starts from what is on the screen: same page, the knob turns from the selected row to the next one; another
+  page or the therapy screen, it goes there via Home as before. Positions are read live every time, so a
+  menu that closed itself (screen timeout, therapy start/stop) is noticed.
 - **Locked** unless the run mode (var 0x20F) is 1 = standby or 4 = therapy, and the labels were made from the
   build on the device (software ID and both checksum words).
 - **During therapy** a row is greyed when the firmware clears its editable flag (bit 2 of the variable's

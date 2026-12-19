@@ -175,7 +175,7 @@ def scenario():
             for name, text in (("Mode", "VAuto"), ("Max IPAP", "22.0"), ("PS", "3.6"), ("Ramp Time", "20min."),
                                ("Start PS", "Off"), ("Ramp Time", "Auto"), ("Mode", "ST"), ("Rise Time", "200ms")):
                 change(name, text)
-            W.finish()
+            W.finish(leave=True)
             expect(W._open()["key"] == st.HOME, "back on the patient home screen")
         elif SCENARIO == "safety":
             W.begin()
@@ -205,7 +205,7 @@ def scenario():
                 expect(False, "hidden row was set")
             except st.Failed as e:
                 expect(not changed(before, table()), f"hidden row refused: {e}")
-            W.finish()
+            W.finish(leave=True)
             expect(W._open()["key"] == st.HOME, "back on the patient home screen")
         else:
             dev.run(["sysbus.blower MaskOn true"] + panel.press("power"))
