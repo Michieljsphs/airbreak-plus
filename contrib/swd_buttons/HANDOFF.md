@@ -22,7 +22,7 @@ test/develop unless asked.
 |------|------|
 | read-buttons.sh/.tcl | read-only pin logger (prints changes) |
 | press-buttons.sh/.tcl, press.py | press injector over OpenOCD Tcl port 6666: pulls pins low (open-drain), `combo {home push} MS`, `knob cw/ccw N` (only from rest 11; lets go afterwards with the two EXTI lines masked, because the release would count as one more detent), `state`, `release_all` |
-| gui.py, gui.bat | Windows tkinter window: Connect starts OpenOCD via WSL, buttons + combos with hold time, Power gated by a checkbox, knob, live pin view, live Humid Start values (port of read-humid-start.sh; variable table parsed from that script; table and chart in live_tab.py), log in tmp/swd-buttons.log, Log to CSV (on by default, tmp/humid-live-*.csv), detects a lost ST-Link (red "connection lost"), tracks its OpenOCD PID in tmp/swd-buttons-openocd.pid |
+| gui.py, gui.bat | Windows tkinter window: Connect starts OpenOCD via WSL, buttons + combos with hold time, Power gated by a checkbox, knob as a dial (dial.py: turn 1 or 8, scroll, click = push), live pin view, live Humid Start values (port of read-humid-start.sh; variable table parsed from that script; table and chart in live_tab.py), log in tmp/swd-buttons.log, Log to CSV (on by default, tmp/humid-live-*.csv), detects a lost ST-Link (red "connection lost"), tracks its OpenOCD PID in tmp/swd-buttons-openocd.pid |
 | gui-registry-notes.md | findings about the GUI object registry (read this) |
 | explore/snap.py, explore/ro.tcl | read-only logger used for the registry exploration |
 | explore/run1-options-ramp.log | log of run 1 (home tabs, Options, Ramp Time 5->10->5) |

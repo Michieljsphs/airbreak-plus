@@ -18,9 +18,10 @@ Front-panel pins (all active low: 1 = released, 0 = pressed):
 Double-click `contrib/swd_buttons/gui.bat`, or run
 `py contrib\swd_buttons\gui.py` on Windows (or `python3 contrib/swd_buttons/gui.py`
 in WSL). Connect starts OpenOCD through WSL; Disconnect or closing the window
-releases all pins and stops it. It has a button for each button and each
-combination, a hold time, knob steps and a live pin view. Power buttons only
-work after ticking "Allow Power".
+releases all pins and stops it. The knob is drawn as a dial: click its middle
+to push it, use the buttons beside it to turn 1 or 8 steps, or scroll over it.
+Around it are Home, Power and the combinations, how long to press, and the
+live state of the pins. Power buttons only work after ticking "Allow Power".
 
 If the ST-Link is unplugged or OpenOCD stops, the window shows
 "connection lost" in red, greys out the pins and stops reading. Plug the

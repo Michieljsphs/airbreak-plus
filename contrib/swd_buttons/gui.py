@@ -16,6 +16,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
+from dial import Dial
 from screen import Screen
 from live_tab import LiveTab
 from mock import Mock
@@ -366,49 +367,60 @@ class App:
         self.status.pack(side="left", padx=8)
         tk.Button(top, text="Release all", command=lambda: self.send("release_all")).pack(side="right")
 
-        pins = tk.Frame(left)
-        pins.pack(fill="x", **pad)
+        box = tk.LabelFrame(left, text="Buttons and knob")
+        box.pack(fill="x", **pad)
+        main = tk.Frame(box)
+        main.pack(pady=(4, 2))
+        big = dict(width=9, height=2, font=("Segoe UI", 10, "bold"))
+        tk.Button(main, text="Home", command=lambda: self.press(["home"]), **big).grid(
+            row=0, column=0, padx=(4, 14))
+        self.dial = Dial(main, lambda: self.press(["push"]), self.knob)
+        self.dial.grid(row=0, column=2)
+        for col, title, label, sign in ((1, "Turn left", "\u25c0  {}", -1), (3, "Turn right", "{}  \u25b6", 1)):
+            side = tk.Frame(main)
+            side.grid(row=0, column=col, padx=8)
+            tk.Label(side, text=title).pack()
+            for n in (1, 8):
+                tk.Button(side, text=label.format("1 step" if n == 1 else f"{n} steps"), width=10, font=("Segoe UI", 10),
+                          command=lambda n=sign * n: self.knob(n)).pack(pady=3)
+        power = tk.Button(main, text="Power", command=lambda: self.press(["power"]), **big)
+        power.grid(row=0, column=4, padx=(14, 4))
+        self.power_btns = [power]
+
+        both = tk.Frame(box)
+        both.pack(fill="x", padx=4, pady=2)
+        tk.Label(both, text="Together:", width=9, anchor="w").pack(side="left")
+        for label, names in (("Home + Push", ["home", "push"]), ("Home + Power", ["home", "power"]),
+                             ("Push + Power", ["push", "power"]), ("All three", ["home", "push", "power"])):
+            b = tk.Button(both, text=label, command=lambda n=names: self.press(n))
+            b.pack(side="left", padx=2)
+            if "power" in names:
+                self.power_btns.append(b)
+
+        hold = tk.Frame(box)
+        hold.pack(fill="x", padx=4, pady=2)
+        tk.Label(hold, text="Press for:", width=9, anchor="w").pack(side="left")
+        self.ms = tk.StringVar(value="200")
+        for v in (200, 1000, 3000, 5000):
+            tk.Radiobutton(hold, text=f"{v / 1000:g} s", variable=self.ms, value=str(v), indicatoron=False,
+                           width=5, pady=3, selectcolor="#bcdcf5").pack(side="left", padx=2)
+        tk.Entry(hold, textvariable=self.ms, width=6).pack(side="left", padx=(8, 2))
+        tk.Label(hold, text="ms").pack(side="left")
+        self.allow_power = tk.BooleanVar(value=False)
+        tk.Checkbutton(hold, text="Allow Power (starts/stops therapy)", variable=self.allow_power,
+                       command=self._power_toggled).pack(side="right")
+        self._power_toggled()
+
+        pins = tk.Frame(box)
+        pins.pack(fill="x", padx=4, pady=(2, 5))
+        tk.Label(pins, text="Live:", width=9, anchor="w").pack(side="left")
         self.pin_lbl = {}
-        for name in ("home", "power", "push", "A", "B"):
-            lbl = tk.Label(pins, text=name, width=7, relief="groove", bg="#ddd")
+        for name, label in (("home", "Home"), ("push", "Push"), ("power", "Power"),
+                            ("A", "Knob A"), ("B", "Knob B")):
+            lbl = tk.Label(pins, text=label, width=7, relief="groove", bg="#ddd")
             lbl.pack(side="left", padx=2)
             self.pin_lbl[name] = lbl
-        tk.Label(pins, text="(green = pressed / low)").pack(side="left", padx=6)
-
-        hold = tk.Frame(left)
-        hold.pack(fill="x", **pad)
-        tk.Label(hold, text="Hold (ms):").pack(side="left")
-        self.ms = tk.StringVar(value="200")
-        tk.Entry(hold, textvariable=self.ms, width=7).pack(side="left")
-        for v in (200, 1000, 3000, 5000):
-            tk.Button(hold, text=f"{v / 1000:g} s",
-                      command=lambda v=v: self.ms.set(str(v))).pack(side="left", padx=2)
-        self.allow_power = tk.BooleanVar(value=False)
-        tk.Checkbutton(hold, text="Allow Power (starts/stops therapy)",
-                       variable=self.allow_power).pack(side="left", padx=10)
-
-        btns = tk.LabelFrame(left, text="Buttons (pressed together, held for the time above)")
-        btns.pack(fill="x", **pad)
-        combos = [
-            ("Home", ["home"]), ("Knob push", ["push"]), ("Power", ["power"]),
-            ("Home + Push", ["home", "push"]), ("Home + Power", ["home", "power"]),
-            ("Push + Power", ["push", "power"]), ("Home + Push + Power", ["home", "push", "power"]),
-        ]
-        for i, (label, names) in enumerate(combos):
-            red = "power" in names
-            b = tk.Button(btns, text=label, width=18, fg="#b00000" if red else "black",
-                          command=lambda n=names: self.press(n))
-            b.grid(row=i // 3, column=i % 3, padx=3, pady=3)
-
-        knob = tk.LabelFrame(left, text="Knob")
-        knob.pack(fill="x", **pad)
-        self.steps = tk.StringVar(value="1")
-        tk.Button(knob, text="< CCW", width=10, command=lambda: self.knob("ccw")).pack(side="left", padx=3)
-        tk.Label(knob, text="steps").pack(side="left")
-        tk.Spinbox(knob, from_=1, to=20, width=4, textvariable=self.steps).pack(side="left")
-        tk.Button(knob, text="CW >", width=10, command=lambda: self.knob("cw")).pack(side="left", padx=3)
-        tk.Label(knob, text="if it refuses, turn the knob on the device one detent",
-                 fg="gray").pack(side="left", padx=6)
+        tk.Label(pins, text="green = pressed", fg="gray").pack(side="left", padx=6)
 
         sbox = tk.LabelFrame(left, text="Screen (read from the GUI objects)")
         sbox.pack(fill="x", **pad)
@@ -529,12 +541,20 @@ class App:
             return
         self.send(f"combo {{{' '.join(names)}}} {ms}")
 
-    def knob(self, d):
-        try:
-            n = int(self.steps.get())
-        except ValueError:
-            n = 1
-        self.send(f"knob {d} {n}")
+    def knob(self, n):
+        """Turn n detents, right when positive."""
+        self.send(f"knob {'cw' if n > 0 else 'ccw'} {abs(n)}")
+
+    def _power_toggled(self):
+        on = self.allow_power.get()
+        for b in self.power_btns:
+            b.configure(state="normal" if on else "disabled", fg="#b00000" if on else "black")
+
+    def _pin(self, name, level):
+        """level: "0" pressed, "1" not, None unknown"""
+        self.pin_lbl[name].configure(bg={"0": "#6c6", None: "#ddd"}.get(level, "#eee"))
+        if name == "push":
+            self.dial.pushed(level == "0")
 
     def close(self):
         self.stop_apply.set()
@@ -566,10 +586,12 @@ class App:
                     m = re.match(r"combo \{.*\} (\d+)$", text)
                     if m:
                         timeout += int(m.group(1)) / 1000
-                    m = re.match(r"knob \w+ (\d+)$", text)
+                    m = re.match(r"knob (\w+) (\d+)$", text)
                     if m:
-                        timeout += int(m.group(1)) * 0.2
+                        timeout += int(m.group(2)) * 0.2
                     out = self.ocd.cmd(text, timeout)
+                    if m and out == "ok":
+                        self.events.put(("turned", int(m.group(2)) * (1 if m.group(1) == "cw" else -1)))
                     if text == "state":
                         if out.startswith("home="):
                             fails = 0
@@ -710,17 +732,19 @@ class App:
                         self.settings_tab.update_data(None)
                         if arg == "not connected":
                             self.live.offline("not connected")
-                        for lbl in self.pin_lbl.values():
-                            lbl.configure(bg="#ddd")
+                        for name in self.pin_lbl:
+                            self._pin(name, None)
                 elif kind == "state" and arg is None:
-                    for lbl in self.pin_lbl.values():
-                        lbl.configure(bg="#ddd")
+                    for name in self.pin_lbl:
+                        self._pin(name, None)
+                elif kind == "turned":
+                    self.dial.turned(arg)
                 elif kind == "state":
                     for part in arg.split():
                         if "=" in part:
                             k, v = part.split("=", 1)
                             if k in self.pin_lbl:
-                                self.pin_lbl[k].configure(bg="#6c6" if v == "0" else "#eee")
+                                self._pin(k, v)
                 elif kind == "humid":
                     self.humid_busy = False
                     if isinstance(arg, tuple):
