@@ -41,7 +41,7 @@ field layouts: gui-registry-notes.md (runs 1-7).
 How it works in short: window registry -> lists (vtable 0x080F5940) hold their
 rows in display order from +0x48; every row has +0x08 state byte (1 selected,
 2 editing) and var_id in bytes 2..3, +0x0C raw value; the page model (first
-child, 0x080F4094) +0x08 low byte 0 = page open. Enum editor: gui-registry-notes.md run 3.
+child, 0x080F4094) is the page's back button (+0x08 low byte 1 = highlighted); list +0x14 = selected index (0 back, 1 heading row, 2.. rows). There is no open flag (runs 6/7 were wrong, see run 8): the current page is the one that last had a highlighted row, so after Back it stays shown until another page gets a highlight. Enum editor: gui-registry-notes.md run 3.
 
 Verified on the device: numeric rows, Start Mask Fit, Start Warm Up
 and the report values (all matched, I:E shown as 1:x from raw/100+1). Not
