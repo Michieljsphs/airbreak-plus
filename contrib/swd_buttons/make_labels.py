@@ -29,6 +29,10 @@ for blk in re.split(r"(?m)^  \[\d+\] idx=", txt)[1:]:
         e["scale"], e["dp"] = int(sc.group(1)), int(sc.group(2))
         un = re.search(r'units_str\s*=\s*0x[0-9A-Fa-f]+ = "([^"]*)"', blk)
         if un: e["unit"] = un.group(1)
+        lim = {k: re.search(rf"(?m)^\s+{k}\s+= (-?\d+)", blk) for k in ("min", "max", "step")}
+        if all(lim.values()):
+            e.update({k: int(m2.group(1)) for k, m2 in lim.items()})
+            if "|RAW" in blk.split("callback")[0]: e["step"] = 1   # knob steps by one raw unit
     res[int(m.group(1), 16)] = e
 # rows whose descriptor has no name string (buttons): names as the menu shows them
 for vid, nm in {0x236: "Mask Fit", 0x25F: "Warm Up"}.items():
@@ -43,5 +47,14 @@ print(json.dumps({i: s for i in range(t.count) if (s := t.get(i))}))"""
 strings = json.loads(subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "python"), fw],
                                     capture_output=True, text=True, check=True).stdout)
 res["strings"] = strings
+# software ID of this build and where it is in flash: the settings writer compares it with the device
+info = subprocess.run(tool + [fw, "info"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")).stdout
+sid = re.search(r"(?m)^\s*SID\s+(\S+)", info).group(1)
+with open(fw, "rb") as f:
+    at = f.read().find(sid.encode() + b"\0")
+    f.seek(0); image = f.read()
+# the last words of both blocks hold their checksums, so any other build differs there
+ends = {str(0x08000000 + e - 4): int.from_bytes(image[e - 4:e], "little") for e in (0x40000, 0x100000)}
+if at >= 0: res["firmware"] = {"sid": sid, "addr": 0x08000000 + at, "ends": ends}
 json.dump(res, open(out, "w", encoding="utf-8"), indent=1)
-print(f"{len(res) - 1} variables, {len(strings)} strings, {sum('options' in e for e in res.values())} with option labels -> {out}")
+print(f"{sum(isinstance(k, int) for k in res)} variables, {len(strings)} strings, {sum('options' in e for e in res.values())} with option labels -> {out}")

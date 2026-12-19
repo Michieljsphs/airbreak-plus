@@ -21,7 +21,7 @@ VT_ACTION = 0x080F3B58    # starts something (Warm Up)
 VT_COMBINED = (0x080F3788, 0x080F2B1C)   # number with an Off/On/Auto variable behind it (Ramp Time)
 VT_USAGE, VT_AHI, VT_SEAL = 0x080F345C, 0x080F33E8, 0x080F34D0   # tall rows of the Sleep Report
 REPORT_VTS = (VT_USAGE, VT_AHI, VT_SEAL, 0x080F35B8, 0x080F362C, 0x080F3218)
-COMBINED_VARS = (0x240, 0x226, 0x224)    # Ramp Time, Tube Temp., Humidity Level
+COMBINED_VARS = (0x240, 0x226, 0x224, 0x218)   # Ramp Time, Tube Temp., Humidity Level, Rise Time
 NOT_SELECTED, SELECTED, EDITING = 0, 1, 2
 STATES = {SELECTED: "selected", EDITING: "editing"}
 H = 320
@@ -30,14 +30,15 @@ TITLES = {0x9: "My Options", 0x3E: "Sleep Report", 0x68: "Clinical menu", 0xC1: 
 
 
 def load_labels(path=os.path.join(HERE, "labels.json")):
-    """(variables by var_id, strings by string ID)"""
+    """(variables by var_id, strings by string ID, {"sid", "addr"} of the build they came from)"""
     try:
         with open(path, encoding="utf-8") as f:
             d = json.load(f)
     except (OSError, ValueError):
-        return {}, {}
+        return {}, {}, {}
     strings = {int(k): v for k, v in d.pop("strings", {}).items()}
-    return {int(k): v for k, v in d.items()}, strings
+    firmware = d.pop("firmware", {})
+    return {int(k): v for k, v in d.items()}, strings, firmware
 
 
 def _rect(w):
@@ -47,7 +48,7 @@ def _rect(w):
 
 class Screen:
     def __init__(self, labels=None):
-        self.labels, self.strings = load_labels() if labels is None else labels
+        self.labels, self.strings, self.firmware = load_labels() if labels is None else labels
         self.pages = []   # lists and tab bars: {"key", "addr", "rec", "kind", "kids": [(addr, vt, rec)]}
 
     # ---- once after connecting: the windows exist from boot and stay where they are

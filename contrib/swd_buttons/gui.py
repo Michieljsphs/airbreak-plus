@@ -14,10 +14,12 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
 from screen import Screen
 from mock import Mock
+from settings import Failed, Settings, Writer
+from settings_tab import SettingsTab
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -292,6 +294,52 @@ class Ocd:
         self.kill_stale()
 
 
+class MenuDev:
+    """What settings.Writer needs (see settings.py), on top of the OpenOCD connection."""
+
+    def __init__(self, app):
+        self.app, self.ocd = app, app.ocd
+        self.words = self.ocd.words
+        self.shown = 0.0
+
+    def _press(self, text, seconds=0.0):
+        out = self.ocd.cmd(text, 5 + seconds)
+        if self.ocd.trouble:
+            raise LinkLost(self.ocd.trouble)
+        if out != "ok":
+            raise Failed(out.splitlines()[0] if out else "no answer to a button press")
+
+    def knob(self, direction, n):
+        self._press(f"knob {direction} {n}", 0.2 * n)
+
+    def push(self):
+        self._press("push 150")
+
+    def home(self):
+        self._press("home 200")
+
+    def clinical(self):
+        self._press("combo {home push} 3300", 3.3)
+
+    def rest(self):
+        """After an odd number of detents our own pins still hold both knob lines low."""
+        if "A=0 B=0" in self.ocd.cmd("state"):
+            self._press("knob cw 1")
+
+    def wait(self, seconds):
+        time.sleep(seconds)
+        if time.time() - self.shown > 0.4:      # keep the drawing live meanwhile
+            self.shown = time.time()
+            self.app.show_screen()
+
+    def note(self, text):
+        self.app.events.put(("applying", text))
+        self.app.events.put(("log", text))
+
+    def stopped(self):
+        return self.app.stop_apply.is_set()
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -302,12 +350,21 @@ class App:
         self.connected = False
         self.screen = Screen()
         self.screen_busy = False
+        self.settings = Settings(self.screen)
+        self.settings_items = None
+        self.settings_busy = False
+        self.applying = False
+        self.stop_apply = threading.Event()
         threading.Thread(target=self._worker, daemon=True).start()
 
         pad = dict(padx=4, pady=4)
         left = tk.Frame(root)
         left.pack(side="left", fill="both", expand=True)
-        self._build_humid(root)
+        tabs = ttk.Notebook(root)
+        tabs.pack(side="right", fill="both", expand=True, padx=4, pady=4)
+        self.settings_tab = SettingsTab(tabs, self.apply_settings, self.stop_apply.set)
+        tabs.add(self.settings_tab, text="Settings")
+        self._build_humid(tabs)
         top = tk.Frame(left)
         top.pack(fill="x", **pad)
         self.conn_btn = tk.Button(top, text="Connect", width=12, command=self.toggle)
@@ -376,11 +433,12 @@ class App:
         self.root.after(500, self._poll)
         self.root.after(1000, self._poll_humid)
         self.root.after(1000, self._poll_screen)
+        self.root.after(1500, self._poll_settings)
 
     def _build_humid(self, root):
         self.hvars = load_humid_vars()
-        box = tk.LabelFrame(root, text="Live values (read-humid-start.sh)")
-        box.pack(side="right", fill="both", expand=True, padx=4, pady=4)
+        box = tk.Frame(root)
+        root.add(box, text="Live values (read-humid-start.sh)")
         row = tk.Frame(box)
         row.pack(fill="x")
         self.humid_on = tk.BooleanVar(value=True)
@@ -439,6 +497,19 @@ class App:
             self.jobs.put(("screen", None))
         self.root.after(500, self._poll_screen)
 
+    def _poll_settings(self):
+        if self.connected and not self.settings_busy and not self.applying:
+            self.settings_busy = True
+            self.jobs.put(("settings", None))
+        self.root.after(2000, self._poll_settings)
+
+    def apply_settings(self, changes):
+        if self.connected and not self.applying:
+            self.applying = True
+            self.stop_apply.clear()
+            self.settings_tab.set_busy(True, "starting ...")
+            self.jobs.put(("apply", changes))
+
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
         self.log.configure(state="normal")
@@ -450,12 +521,16 @@ class App:
         self.log.configure(state="disabled")
 
     def toggle(self):
+        self.stop_apply.set()
         self.conn_btn.configure(state="disabled")
         self.jobs.put(("disconnect" if self.connected else "connect", None))
 
     def send(self, text, show=True):
         if not self.connected:
             self.write("not connected")
+            return
+        if self.applying:
+            self.write("settings are being applied; press Stop first")
             return
         self.jobs.put(("cmd", (text, show)))
 
@@ -478,6 +553,7 @@ class App:
         self.send(f"knob {d} {n}")
 
     def close(self):
+        self.stop_apply.set()
         self.jobs.put(("quit", None))
 
     # --- worker thread: all OpenOCD traffic happens here ----------------------
@@ -489,6 +565,7 @@ class App:
                 if kind == "connect":
                     self.events.put(("status", "connecting..."))
                     self.ocd.start()
+                    self.screen.pages, self.settings_items = [], None
                     self.connected = True
                     fails = 0
                     self.events.put(("status", "connected"))
@@ -524,10 +601,13 @@ class App:
                         self.events.put(("humid", None))
                 elif kind == "screen":
                     if self.connected:
-                        snap = self.screen.snapshot(self.ocd.words)
-                        self.events.put(("screen", (self.screen.text(snap), snap)))
+                        self.show_screen()
                     else:
                         self.events.put(("screen", None))
+                elif kind == "settings":
+                    self.events.put(("settings", self._read_settings() if self.connected else None))
+                elif kind == "apply":
+                    self._apply(arg)
                 elif kind == "quit":
                     self.connected = False
                     self.ocd.stop()
@@ -550,6 +630,12 @@ class App:
                     if fails >= 3:
                         self._lost(f"3 reads in a row failed: {e}")
                     continue
+                if kind == "settings":
+                    self.events.put(("settings_err", f"reading the settings failed: {e}"))
+                    fails += 1
+                    if fails >= 3:
+                        self._lost(f"3 reads in a row failed: {e}")
+                    continue
                 if kind in ("humid", "cmd") and arg and (kind == "humid" or not arg[1]):
                     # a background read failed: show it, give up after 3 in a row
                     fails += 1
@@ -561,6 +647,51 @@ class App:
                 else:
                     self.events.put(("log", f"error: {e}"))
 
+    def show_screen(self):
+        snap = self.screen.snapshot(self.ocd.words)
+        self.events.put(("screen", (self.screen.text(snap), snap)))
+
+    def _read_settings(self):
+        words = self.ocd.words
+        if self.settings_items is None:
+            self.settings_problem = self.settings.firmware_problem(words)
+            self.settings_items = self.settings.load(words)
+        standby, mode = self.settings.run_mode(words)
+        return {"items": self.settings_items, "state": self.settings.read(words, self.settings_items),
+                "standby": standby, "mode": mode, "problem": self.settings_problem}
+
+    def _apply(self, changes):
+        """Write the changes one by one; the first failure ends it."""
+        writer, done, result = Writer(self.screen, MenuDev(self)), 0, None
+        try:
+            if not self.connected:
+                raise Failed("not connected")
+            writer.begin()
+            problem = None
+            for item, key in changes:
+                try:
+                    writer.set(item, key)
+                except Failed as e:
+                    problem = f"{item['name']}: {e}"
+                    break
+                done += 1
+                self.events.put(("log", f"{item['name']} = {writer.label(item, key)}: saved"))
+            try:
+                writer.finish()
+            except Failed as e:
+                problem = problem or f"could not go back to the home screen: {e}"
+            if problem:
+                raise Failed(problem)
+            result = f"{done} change{'s' * (done != 1)} saved and checked."
+        except Failed as e:
+            result = f"{done} of {len(changes)} saved, then stopped. {e}"
+        except Exception as e:
+            result = f"{done} of {len(changes)} saved, then an error: {e}. Check the device."
+            raise
+        finally:
+            self.events.put(("applied", result))
+        self.events.put(("settings", self._read_settings()))
+
     def _lost(self, why):
         self.connected = False
         self.events.put(("log", f"connection lost: {why}"))
@@ -569,6 +700,7 @@ class App:
         self.events.put(("state", None))
         self.events.put(("humid", None))
         self.events.put(("screen", None))
+        self.events.put(("settings", None))
         self.events.put(("humid_err", f"connection lost: {why}\n\nCheck the ST-Link, then press Connect."))
 
     def _drain(self):
@@ -585,6 +717,7 @@ class App:
                     self.conn_btn.configure(state="disabled" if busy else "normal",
                                             text="Disconnect" if ok else "Connect")
                     if not ok:
+                        self.settings_tab.update_data(None)
                         for lbl in self.pin_lbl.values():
                             lbl.configure(bg="#ddd")
                 elif kind == "state" and arg is None:
@@ -613,6 +746,18 @@ class App:
                     self.mock.draw(snap)
                 elif kind == "humid_err":
                     self._set_humid(arg)
+                elif kind == "settings":
+                    self.settings_busy = False
+                    self.settings_tab.update_data(arg)
+                elif kind == "settings_err":
+                    self.settings_busy = False
+                    self.write(arg)
+                elif kind == "applying":
+                    self.settings_tab.set_busy(True, arg + " ...")
+                elif kind == "applied":
+                    self.applying = False
+                    self.settings_tab.set_busy(False, arg)
+                    self.write(arg)
                 elif kind == "quit":
                     self.root.destroy()
                     return

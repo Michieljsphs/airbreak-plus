@@ -253,3 +253,13 @@ comparing RAM dumps with screenshots (explore/emu_probe.sh, emu_check.py), start
   +0x58/+0x5C both while being edited.
 - Other numbers are edited in the row itself; the number being edited is at +0x18.
 - Date is days since 1970, time is 0xHHMMSS.
+
+## Run 10: variable tables and editing (emulator, reads confirmed on the device)
+
+- Number variables: `0x20009688 + 8 * (var_id - 0x1E)` = {flags, value}. Option variables:
+  `0x200104A0 + 4 * (var_id - 0x20D)` = {flags u16, value u8}. Flag 2 (VIS) equals the visible bit of the menu
+  row, also while the menu is closed.
+- Var 0x20F = run mode: 1 standby, 4 therapy, 5 mask fit.
+- Home while editing leaves the editor and the page without saving (numbers and option lists).
+- Rows with an Off/On/Auto variable run Off, the numbers, Auto when turning clockwise.
+- The bytes at row +0x09 are leftovers from the heap; compare only the state byte and the var_id.

@@ -34,6 +34,13 @@ the same OpenOCD connection. Coupling and Min Tube are fields there
 `-o` to a new tmp/humid-live-DATE-TIME.csv. The variable table is taken from
 read-humid-start.sh itself; the estimate is a Python copy of its awk code.
 
+The **Settings** tab lists the device's settings. Pick new values and press
+Apply: the tool works the menu on the device with the buttons and the knob,
+and checks each value before and after saving. It only works in standby, and
+only if `labels.json` was made from the firmware on the device (see
+HANDOFF.md). Don't touch the device meanwhile. Stop leaves the current
+setting unchanged. The knob must rest at A=1 B=1.
+
 ## Reader (read-only)
 
 Prints a timestamped line each time one of the five pins changes.

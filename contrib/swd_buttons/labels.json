@@ -154,21 +154,30 @@
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 1,
+  "max": 65535,
+  "step": 1
  },
  "31": {
   "tag": "VID",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 1,
+  "max": 65535,
+  "step": 1
  },
  "32": {
   "tag": "RID",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "33": {
   "tag": "ATO",
@@ -176,21 +185,30 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "34": {
   "tag": "BLE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "35": {
   "tag": "DCR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -32768,
+  "max": 32767,
+  "step": 1
  },
  "36": {
   "tag": "IPC",
@@ -198,7 +216,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "37": {
   "tag": "MPA",
@@ -206,7 +227,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "38": {
   "tag": "IPP",
@@ -214,7 +238,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "39": {
   "tag": "BRR",
@@ -222,7 +249,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "40": {
   "tag": "MCP",
@@ -230,7 +260,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 1500,
+  "max": 1500,
+  "step": 10
  },
  "41": {
   "tag": "MTT",
@@ -238,7 +271,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "42": {
   "tag": "TGT",
@@ -246,7 +282,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "43": {
   "tag": "VA9",
@@ -254,7 +293,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "44": {
   "tag": "VAA",
@@ -262,7 +304,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "45": {
   "tag": "VAM",
@@ -270,7 +315,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "46": {
   "tag": "IVP",
@@ -278,7 +326,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 1500,
+  "max": 1500,
+  "step": 10
  },
  "47": {
   "tag": "PHT",
@@ -286,7 +337,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "cm"
+  "unit": "cm",
+  "min": 110,
+  "max": 250,
+  "step": 5
  },
  "48": {
   "tag": "PHI",
@@ -294,7 +348,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "inches"
+  "unit": "inches",
+  "min": 44,
+  "max": 100,
+  "step": 2
  },
  "49": {
   "tag": "ADR",
@@ -302,7 +359,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 120,
+  "step": 1
  },
  "50": {
   "tag": "LMA",
@@ -310,7 +370,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 0,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 80,
+  "step": 8
  },
  "51": {
   "tag": "APX",
@@ -318,7 +381,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 9,
+  "max": 60,
+  "step": 1
  },
  "52": {
   "tag": "SPX",
@@ -326,7 +392,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 69,
+  "max": 95,
+  "step": 1
  },
  "53": {
   "tag": "HDR",
@@ -334,7 +403,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -400,
+  "max": 2500,
+  "step": 1
  },
  "54": {
   "tag": "MAP",
@@ -342,7 +414,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "55": {
   "tag": "MKF",
@@ -350,7 +425,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2000,
+  "step": 1
  },
  "56": {
   "tag": "MKP",
@@ -358,7 +436,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2000,
+  "step": 1
  },
  "57": {
   "tag": "MSP",
@@ -366,7 +447,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "58": {
   "tag": "PM9",
@@ -374,7 +458,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "59": {
   "tag": "PMA",
@@ -382,7 +469,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "60": {
   "tag": "SPP",
@@ -390,7 +480,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "61": {
   "tag": "TEP",
@@ -398,7 +491,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 100,
+  "max": 1500,
+  "step": 1
  },
  "62": {
   "tag": "TIP",
@@ -406,7 +502,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 200,
+  "max": 1500,
+  "step": 1
  },
  "63": {
   "tag": "BP9",
@@ -414,7 +513,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "64": {
   "tag": "BP5",
@@ -422,7 +524,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "65": {
   "tag": "ATP",
@@ -430,7 +535,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 200,
+  "max": 1250,
+  "step": 1
  },
  "66": {
   "tag": "MKE",
@@ -438,7 +546,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "67": {
   "tag": "MKI",
@@ -446,7 +557,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "68": {
   "tag": "AEP",
@@ -454,7 +568,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "69": {
   "tag": "AIP",
@@ -462,7 +579,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "70": {
   "tag": "PI9",
@@ -470,7 +590,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "71": {
   "tag": "PIA",
@@ -478,7 +601,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "72": {
   "tag": "PIM",
@@ -486,7 +612,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "73": {
   "tag": "PE9",
@@ -494,7 +623,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "74": {
   "tag": "PEA",
@@ -502,7 +634,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "75": {
   "tag": "PEM",
@@ -510,21 +645,30 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "76": {
   "tag": "AHI",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "77": {
   "tag": "AIS",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "78": {
   "tag": "DUR",
@@ -532,21 +676,30 @@
   "num_options": 0,
   "scale": 1,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 120,
+  "step": 1
  },
  "79": {
   "tag": "HIS",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "80": {
   "tag": "RIN",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "81": {
   "tag": "MAV",
@@ -554,7 +707,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "82": {
   "tag": "AVM",
@@ -562,7 +718,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "83": {
   "tag": "AV9",
@@ -570,7 +729,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "84": {
   "tag": "AVA",
@@ -578,7 +740,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "85": {
   "tag": "AAV",
@@ -586,35 +751,50 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "86": {
   "tag": "CLI",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "87": {
   "tag": "OPI",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "88": {
   "tag": "UAI",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "89": {
   "tag": "HMS",
   "name": "Humidity Level",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 1,
+  "max": 8,
+  "step": 1
  },
  "90": {
   "tag": "HTS",
@@ -622,7 +802,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 160,
+  "max": 320,
+  "step": 10
  },
  "91": {
   "tag": "HTF",
@@ -630,7 +813,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0F"
+  "unit": "\u00b0F",
+  "min": 600,
+  "max": 890,
+  "step": 10
  },
  "92": {
   "tag": "AFL",
@@ -638,7 +824,10 @@
   "num_options": 0,
   "scale": 100,
   "dp": 2,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 25000,
+  "step": 1
  },
  "93": {
   "tag": "BFM",
@@ -646,7 +835,10 @@
   "num_options": 0,
   "scale": 100,
   "dp": 2,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 25000,
+  "step": 1
  },
  "94": {
   "tag": "ABH",
@@ -654,7 +846,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "mg/L"
+  "unit": "mg/L",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "95": {
   "tag": "ABM",
@@ -662,35 +857,50 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "mg/L"
+  "unit": "mg/L",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "96": {
   "tag": "PPA",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "97": {
   "tag": "TPA",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "98": {
   "tag": "HBP",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "99": {
   "tag": "TPM",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "100": {
   "tag": "HPT",
@@ -698,7 +908,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 950,
+  "step": 1
  },
  "101": {
   "tag": "HHM",
@@ -706,7 +919,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 950,
+  "step": 1
  },
  "102": {
   "tag": "HTT",
@@ -714,7 +930,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 400,
+  "step": 1
  },
  "103": {
   "tag": "HTM",
@@ -722,21 +941,30 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 400,
+  "step": 1
  },
  "104": {
   "tag": "HUP",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "105": {
   "tag": "HPM",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "106": {
   "tag": "QCD",
@@ -744,7 +972,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "dBm"
+  "unit": "dBm",
+  "min": -120,
+  "max": 0,
+  "step": 1
  },
  "107": {
   "tag": "RFL",
@@ -752,7 +983,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -1000,
+  "max": 1500,
+  "step": 1
  },
  "108": {
   "tag": "BFF",
@@ -760,7 +994,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -2000,
+  "max": 2000,
+  "step": 1
  },
  "109": {
   "tag": "DFL",
@@ -768,7 +1005,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -1000,
+  "max": 2000,
+  "step": 1
  },
  "110": {
   "tag": "RF9",
@@ -776,7 +1016,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "111": {
   "tag": "RF5",
@@ -784,7 +1027,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "112": {
   "tag": "EPR",
@@ -792,14 +1038,20 @@
   "num_options": 0,
   "scale": 50,
   "dp": 0,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 150,
+  "step": 50
  },
  "113": {
   "tag": "FFL",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 2
+  "dp": 2,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "114": {
   "tag": "HRR",
@@ -807,14 +1059,20 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "115": {
   "tag": "HRS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "116": {
   "tag": "HRT",
@@ -822,21 +1080,30 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 18,
+  "max": 300,
+  "step": 1
  },
  "117": {
   "tag": "NVS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "118": {
   "tag": "OXS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "119": {
   "tag": "SAO",
@@ -844,7 +1111,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "120": {
   "tag": "SOM",
@@ -852,7 +1122,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "121": {
   "tag": "SO9",
@@ -860,7 +1133,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "122": {
   "tag": "SOX",
@@ -868,7 +1144,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "123": {
   "tag": "SAR",
@@ -876,14 +1155,20 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 127,
+  "step": 1
  },
  "124": {
   "tag": "SAS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "125": {
   "tag": "SAU",
@@ -891,7 +1176,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "126": {
   "tag": "SAV",
@@ -899,7 +1187,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "127": {
   "tag": "IE9",
@@ -907,7 +1198,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "128": {
   "tag": "IEA",
@@ -915,7 +1209,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "129": {
   "tag": "IEM",
@@ -923,7 +1220,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "130": {
   "tag": "IER",
@@ -931,7 +1231,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "131": {
   "tag": "AIE",
@@ -939,7 +1242,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "132": {
   "tag": "IN5",
@@ -947,7 +1253,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "133": {
   "tag": "EX5",
@@ -955,7 +1264,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "134": {
   "tag": "INT",
@@ -963,7 +1275,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "135": {
   "tag": "EXT",
@@ -971,7 +1286,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "136": {
   "tag": "ISM",
@@ -979,7 +1297,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "137": {
   "tag": "IS9",
@@ -987,7 +1308,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "138": {
   "tag": "ISA",
@@ -995,7 +1319,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "139": {
   "tag": "MIS",
@@ -1003,7 +1330,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 500,
+  "step": 1
  },
  "140": {
   "tag": "LK9",
@@ -1011,7 +1341,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "141": {
   "tag": "LKF",
@@ -1019,7 +1352,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "142": {
   "tag": "LKM",
@@ -1027,7 +1363,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "143": {
   "tag": "LKP",
@@ -1035,7 +1374,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "144": {
   "tag": "LMX",
@@ -1043,7 +1385,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "145": {
   "tag": "LYK",
@@ -1051,7 +1396,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "146": {
   "tag": "LK7",
@@ -1059,7 +1407,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "147": {
   "tag": "MV5",
@@ -1067,7 +1418,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "148": {
   "tag": "MVT",
@@ -1075,7 +1429,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "149": {
   "tag": "VT9",
@@ -1083,7 +1440,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "150": {
   "tag": "VTA",
@@ -1091,7 +1451,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "151": {
   "tag": "VTM",
@@ -1099,14 +1462,20 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "152": {
   "tag": "RCF",
   "name": "Ambient High",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4090,
+  "step": 10
  },
  "153": {
   "tag": "RCM",
@@ -1114,21 +1483,30 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 500,
+  "step": 10
  },
  "154": {
   "tag": "RCH",
   "name": "Target RH (%)",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 70,
+  "max": 110,
+  "step": 1
  },
  "155": {
   "tag": "RCW",
   "name": "Inh. Shape",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 7,
+  "step": 1
  },
  "156": {
   "tag": "RR1",
@@ -1136,7 +1514,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "157": {
   "tag": "RR9",
@@ -1144,7 +1525,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "158": {
   "tag": "RRA",
@@ -1152,7 +1536,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "159": {
   "tag": "RRM",
@@ -1160,7 +1547,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "160": {
   "tag": "RRR",
@@ -1168,14 +1558,20 @@
   "num_options": 0,
   "scale": 5,
   "dp": 0,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "161": {
   "tag": "SNI",
   "name": null,
   "num_options": 0,
   "scale": 50,
-  "dp": 2
+  "dp": 2,
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "162": {
   "tag": "ATI",
@@ -1183,7 +1579,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "163": {
   "tag": "TDD",
@@ -1191,7 +1590,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "164": {
   "tag": "TID",
@@ -1199,7 +1601,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "165": {
   "tag": "TV9",
@@ -1207,7 +1612,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "166": {
   "tag": "TVA",
@@ -1215,7 +1623,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "167": {
   "tag": "TVM",
@@ -1223,7 +1634,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "168": {
   "tag": "VCR",
@@ -1231,7 +1645,10 @@
   "num_options": 0,
   "scale": 2,
   "dp": 1,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "169": {
   "tag": "VSR",
@@ -1239,21 +1656,30 @@
   "num_options": 0,
   "scale": 2,
   "dp": 1,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "170": {
   "tag": "CSD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "171": {
   "tag": "CSZ",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 0,
+  "step": 1
  },
  "172": {
   "tag": "CET",
@@ -1261,35 +1687,50 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 86400,
+  "step": 1
  },
  "173": {
   "tag": "NOC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "174": {
   "tag": "ZSE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "175": {
   "tag": "ZEW",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "176": {
   "tag": "ZRE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "177": {
   "tag": "LRP",
@@ -1297,7 +1738,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 150,
+  "step": 1
  },
  "178": {
   "tag": "LRE",
@@ -1305,7 +1749,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 150,
+  "step": 1
  },
  "179": {
   "tag": "ETI",
@@ -1313,14 +1760,20 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 86400,
+  "step": 1
  },
  "180": {
   "tag": "MSE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "181": {
   "tag": "OFT",
@@ -1328,7 +1781,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "182": {
   "tag": "OND",
@@ -1336,7 +1792,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "183": {
   "tag": "THD",
@@ -1344,7 +1803,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "184": {
   "tag": "ONT",
@@ -1352,35 +1814,50 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "185": {
   "tag": "CED",
   "name": "Date",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "186": {
   "tag": "LSD",
   "name": "Date",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "187": {
   "tag": "DSD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "188": {
   "tag": "ZEN",
   "name": "Date",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "189": {
   "tag": "PHM",
@@ -1388,21 +1865,30 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 65534,
+  "step": 1
  },
  "190": {
   "tag": "FBD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "191": {
   "tag": "FTD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "192": {
   "tag": "BFL",
@@ -1410,35 +1896,50 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -2000,
+  "max": 2000,
+  "step": 1
  },
  "193": {
   "tag": "FID",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "194": {
   "tag": "FLG",
   "name": null,
   "num_options": 0,
   "scale": 4095,
-  "dp": 4
+  "dp": 4,
+  "min": 2047,
+  "max": 8190,
+  "step": 1
  },
  "195": {
   "tag": "FLW",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -30000,
+  "max": 30000,
+  "step": 1
  },
  "196": {
   "tag": "FLZ",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -20000,
+  "max": 20000,
+  "step": 1
  },
  "197": {
   "tag": "BPR",
@@ -1446,7 +1947,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "198": {
   "tag": "CPR",
@@ -1454,147 +1958,210 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "199": {
   "tag": "PRS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "200": {
   "tag": "PSH",
   "name": null,
   "num_options": 0,
   "scale": 4096,
-  "dp": 4
+  "dp": 4,
+  "min": 40,
+  "max": 4100,
+  "step": 1
  },
  "201": {
   "tag": "PZH",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4096,
+  "step": 1
  },
  "202": {
   "tag": "NOS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "203": {
   "tag": "NSE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "204": {
   "tag": "SNB",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 3
+  "dp": 3,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "205": {
   "tag": "SNZ",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "206": {
   "tag": "PVD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 1,
+  "max": 65535,
+  "step": 1
  },
  "207": {
   "tag": "PVR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "208": {
   "tag": "RIR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "209": {
   "tag": "VIR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "210": {
   "tag": "CCP",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "211": {
   "tag": "CCS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "212": {
   "tag": "MDA",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 7,
+  "step": 1
  },
  "213": {
   "tag": "CUR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -4095,
+  "max": 4095,
+  "step": 1
  },
  "214": {
   "tag": "FAT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "215": {
   "tag": "FPW",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -4095,
+  "max": 4095,
+  "step": 1
  },
  "216": {
   "tag": "KPD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "217": {
   "tag": "KPT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "218": {
   "tag": "LEF",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 15,
+  "step": 1
  },
  "219": {
   "tag": "MHR",
@@ -1602,7 +2169,10 @@
   "num_options": 0,
   "scale": 3600,
   "dp": 0,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 2147482800,
+  "step": 1
  },
  "220": {
   "tag": "MHS",
@@ -1610,21 +2180,30 @@
   "num_options": 0,
   "scale": 3600,
   "dp": 0,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 2147482800,
+  "step": 1
  },
  "221": {
   "tag": "MHU",
   "name": "Run Hrs",
   "num_options": 0,
   "scale": 3600,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147482800,
+  "step": 1
  },
  "222": {
   "tag": "SPD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 40000,
+  "step": 1
  },
  "223": {
   "tag": "TEM",
@@ -1632,42 +2211,60 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": -50,
+  "max": 300,
+  "step": 1
  },
  "224": {
   "tag": "TEZ",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "225": {
   "tag": "UTT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "226": {
   "tag": "VLT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "227": {
   "tag": "SDU",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "228": {
   "tag": "CAF",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "229": {
   "tag": "UQD",
@@ -1675,21 +2272,30 @@
   "num_options": 0,
   "scale": 60,
   "dp": 1,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 62914500,
+  "step": 1
  },
  "230": {
   "tag": "URD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "231": {
   "tag": "VRD",
   "name": "Days 4hrs+",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "232": {
   "tag": "WRD",
@@ -1697,7 +2303,10 @@
   "num_options": 0,
   "scale": 60,
   "dp": 1,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 62914500,
+  "step": 1
  },
  "233": {
   "tag": "XRD",
@@ -1705,14 +2314,20 @@
   "num_options": 0,
   "scale": 60,
   "dp": 1,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 62914500,
+  "step": 1
  },
  "234": {
   "tag": "DRD",
   "name": "Days Used",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "235": {
   "tag": "ZAI",
@@ -1720,7 +2335,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "236": {
   "tag": "ZAE",
@@ -1728,7 +2346,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "237": {
   "tag": "LRS",
@@ -1736,7 +2357,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "238": {
   "tag": "ZAT",
@@ -1744,7 +2368,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "239": {
   "tag": "ZA1",
@@ -1752,7 +2379,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "240": {
   "tag": "ZAM",
@@ -1760,7 +2390,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "241": {
   "tag": "ZAR",
@@ -1768,7 +2401,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 0,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 0,
+  "max": 250,
+  "step": 1
  },
  "242": {
   "tag": "ZAZ",
@@ -1776,7 +2412,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 5,
+  "max": 200,
+  "step": 1
  },
  "243": {
   "tag": "ZA2",
@@ -1784,7 +2423,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "244": {
   "tag": "ZA3",
@@ -1792,7 +2434,10 @@
   "num_options": 0,
   "scale": 8,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 240,
+  "step": 1
  },
  "245": {
   "tag": "ZAY",
@@ -1800,7 +2445,10 @@
   "num_options": 0,
   "scale": 2,
   "dp": 1,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "246": {
   "tag": "ZAS",
@@ -1808,119 +2456,170 @@
   "num_options": 0,
   "scale": 2,
   "dp": 1,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 200,
+  "step": 1
  },
  "247": {
   "tag": "AQD",
   "name": "AHI",
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "248": {
   "tag": "ARD",
   "name": "AHI",
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "249": {
   "tag": "TRD",
   "name": "Total AI",
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "250": {
   "tag": "CRD",
   "name": "Central AI",
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 2400,
+  "step": 1
  },
  "251": {
   "tag": "ASR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "252": {
   "tag": "ASF",
   "name": "Ambient Light",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "253": {
   "tag": "ATH",
   "name": "Ambient Low",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4090,
+  "step": 5
  },
  "254": {
   "tag": "LBL",
   "name": "Low",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "255": {
   "tag": "LLL",
   "name": "Low",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "256": {
   "tag": "LBH",
   "name": "High",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "257": {
   "tag": "LLH",
   "name": "High",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "258": {
   "tag": "CSG",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "259": {
   "tag": "CSC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 1440,
+  "step": 1
  },
  "260": {
   "tag": "CSE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "261": {
   "tag": "CST",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 8640000,
+  "step": 1
  },
  "262": {
   "tag": "CSS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -1,
+  "max": 2147483647,
+  "step": 1
  },
  "263": {
   "tag": "HAH",
@@ -1928,7 +2627,10 @@
   "num_options": 0,
   "scale": 1000,
   "dp": 1,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "264": {
   "tag": "HAT",
@@ -1936,49 +2638,70 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 1250,
+  "step": 1
  },
  "265": {
   "tag": "HMP",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2500,
+  "step": 1
  },
  "266": {
   "tag": "HSC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 3,
+  "step": 1
  },
  "267": {
   "tag": "HTR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "268": {
   "tag": "HUR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "269": {
   "tag": "ZEC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "270": {
   "tag": "HET",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "271": {
   "tag": "HFL",
@@ -1986,7 +2709,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -2000,
+  "max": 2000,
+  "step": 1
  },
  "272": {
   "tag": "ZFL",
@@ -1994,7 +2720,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -2000,
+  "max": 2000,
+  "step": 1
  },
  "273": {
   "tag": "RFA",
@@ -2002,56 +2731,80 @@
   "num_options": 0,
   "scale": 500,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "274": {
   "tag": "AGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "275": {
   "tag": "XMP",
   "name": null,
   "num_options": 0,
   "scale": 50,
-  "dp": 1
+  "dp": 1,
+  "min": 200,
+  "max": 1500,
+  "step": 1
  },
  "276": {
   "tag": "AHC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "277": {
   "tag": "AIC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "278": {
   "tag": "APT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "279": {
   "tag": "HYC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "280": {
   "tag": "UAC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "281": {
   "tag": "BSP",
@@ -2059,7 +2812,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "282": {
   "tag": "HPR",
@@ -2067,7 +2823,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "283": {
   "tag": "LPR",
@@ -2075,7 +2834,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "284": {
   "tag": "PSP",
@@ -2083,7 +2845,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1250,
+  "step": 1
  },
  "285": {
   "tag": "BPF",
@@ -2091,7 +2856,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "286": {
   "tag": "LPF",
@@ -2099,7 +2867,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "287": {
   "tag": "ZMP",
@@ -2107,7 +2878,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "288": {
   "tag": "BPA",
@@ -2115,77 +2889,110 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "289": {
   "tag": "CAC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "290": {
   "tag": "OAC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "291": {
   "tag": "SDT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 15,
+  "step": 1
  },
  "292": {
   "tag": "NBF",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 256,
+  "step": 1
  },
  "293": {
   "tag": "CGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "294": {
   "tag": "RGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "295": {
   "tag": "TEE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "296": {
   "tag": "AMT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "297": {
   "tag": "ZEH",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "298": {
   "tag": "ZET",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "299": {
   "tag": "RCR",
@@ -2193,7 +3000,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "300": {
   "tag": "RTR",
@@ -2201,105 +3011,150 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "301": {
   "tag": "SBC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "302": {
   "tag": "SBD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "303": {
   "tag": "TBB",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "304": {
   "tag": "TBC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "305": {
   "tag": "TCT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "306": {
   "tag": "DGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "307": {
   "tag": "IGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "308": {
   "tag": "ZVT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "309": {
   "tag": "SSD",
   "name": "Date",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "310": {
   "tag": "DTT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2048,
+  "step": 1
  },
  "311": {
   "tag": "DUF",
   "name": "Days 4hrs+",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2048,
+  "step": 1
  },
  "312": {
   "tag": "ZD2",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "313": {
   "tag": "DUS",
   "name": "Days Used",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2048,
+  "step": 1
  },
  "314": {
   "tag": "ZD1",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "315": {
   "tag": "HOU",
@@ -2307,14 +3162,20 @@
   "num_options": 0,
   "scale": 3600,
   "dp": 0,
-  "unit": "hrs"
+  "unit": "hrs",
+  "min": 0,
+  "max": 235922400,
+  "step": 1
  },
  "316": {
   "tag": "EGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "317": {
   "tag": "APP",
@@ -2322,7 +3183,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "318": {
   "tag": "FLP",
@@ -2330,7 +3194,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "319": {
   "tag": "SRP",
@@ -2338,7 +3205,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "320": {
   "tag": "LRD",
@@ -2346,7 +3216,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 1200,
+  "step": 1
  },
  "321": {
   "tag": "SFK",
@@ -2354,7 +3227,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 2,
-  "unit": "L/s"
+  "unit": "L/s",
+  "min": -100,
+  "max": 100,
+  "step": 1
  },
  "322": {
   "tag": "ZLF",
@@ -2362,7 +3238,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 0,
+  "max": 1200,
+  "step": 1
  },
  "323": {
   "tag": "MFP",
@@ -2370,28 +3249,40 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "324": {
   "tag": "OXT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "325": {
   "tag": "QXI",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "326": {
   "tag": "QXK",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "327": {
   "tag": "ZDS",
@@ -2399,7 +3290,10 @@
   "num_options": 0,
   "scale": 500,
   "dp": 3,
-  "unit": "L"
+  "unit": "L",
+  "min": 0,
+  "max": 2000,
+  "step": 1
  },
  "328": {
   "tag": "ZLR",
@@ -2407,7 +3301,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 40,
+  "max": 150,
+  "step": 1
  },
  "329": {
   "tag": "ZLV",
@@ -2415,14 +3312,20 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 10,
+  "max": 300,
+  "step": 1
  },
  "330": {
   "tag": "ZTT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "331": {
   "tag": "ZMA",
@@ -2430,7 +3333,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 10,
+  "max": 300,
+  "step": 1
  },
  "332": {
   "tag": "ZMV",
@@ -2438,7 +3344,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 10,
+  "max": 400,
+  "step": 1
  },
  "333": {
   "tag": "ZTV",
@@ -2446,7 +3355,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "ml"
+  "unit": "ml",
+  "min": 0,
+  "max": 4500,
+  "step": 1
  },
  "334": {
   "tag": "ZVK",
@@ -2454,7 +3366,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "ml/kg IBW"
+  "unit": "ml/kg IBW",
+  "min": 0,
+  "max": 5000,
+  "step": 1
  },
  "335": {
   "tag": "ZTA",
@@ -2462,42 +3377,60 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 10,
+  "max": 300,
+  "step": 1
  },
  "336": {
   "tag": "ZLN",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "337": {
   "tag": "ZSU",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "338": {
   "tag": "RDC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "339": {
   "tag": "VGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "340": {
   "tag": "XGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "341": {
   "tag": "ZRC",
@@ -2505,7 +3438,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 45,
+  "step": 1
  },
  "342": {
   "tag": "ZAV",
@@ -2513,14 +3449,20 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "ml"
+  "unit": "ml",
+  "min": 0,
+  "max": 4000,
+  "step": 1
  },
  "343": {
   "tag": "ZTD",
   "name": "Vt",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4000,
+  "step": 1
  },
  "344": {
   "tag": "APF",
@@ -2528,7 +3470,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 3,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "345": {
   "tag": "APR",
@@ -2536,28 +3481,40 @@
   "num_options": 0,
   "scale": 50,
   "dp": 3,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 2250,
+  "step": 1
  },
  "346": {
   "tag": "AST",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "347": {
   "tag": "AVT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "348": {
   "tag": "ARS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "349": {
   "tag": "ZFP",
@@ -2565,301 +3522,430 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": -500,
+  "max": 2250,
+  "step": 1
  },
  "350": {
   "tag": "TIT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "351": {
   "tag": "ANT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "352": {
   "tag": "DDC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "353": {
   "tag": "D00",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "354": {
   "tag": "D01",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "355": {
   "tag": "D02",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "356": {
   "tag": "D03",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "357": {
   "tag": "D04",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "358": {
   "tag": "D05",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "359": {
   "tag": "D06",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "360": {
   "tag": "D07",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "361": {
   "tag": "D08",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "362": {
   "tag": "D09",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": -2147483648,
+  "max": 2147483647,
+  "step": 1
  },
  "363": {
   "tag": "ALL",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "364": {
   "tag": "BGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "365": {
   "tag": "NGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "366": {
   "tag": "UGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "367": {
   "tag": "BTM",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "368": {
   "tag": "CBP",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 2
+  "dp": 2,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "369": {
   "tag": "GIT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "370": {
   "tag": "L01",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "371": {
   "tag": "L02",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "372": {
   "tag": "L03",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "373": {
   "tag": "L04",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "374": {
   "tag": "L05",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "375": {
   "tag": "L06",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "376": {
   "tag": "L07",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "377": {
   "tag": "L08",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "378": {
   "tag": "L09",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "379": {
   "tag": "L10",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "380": {
   "tag": "L11",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "381": {
   "tag": "L12",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "382": {
   "tag": "L13",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "383": {
   "tag": "L14",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "384": {
   "tag": "L15",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "385": {
   "tag": "L16",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "386": {
   "tag": "L17",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "387": {
   "tag": "L18",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "388": {
   "tag": "L19",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "389": {
   "tag": "L20",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 4
+  "dp": 4,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "390": {
   "tag": "MGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "391": {
   "tag": "PDS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 2
+  "dp": 2,
+  "min": 0,
+  "max": 16,
+  "step": 1
  },
  "392": {
   "tag": "PDT",
@@ -2867,28 +3953,40 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 86400,
+  "step": 1
  },
  "393": {
   "tag": "PDD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "394": {
   "tag": "PGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "395": {
   "tag": "HBT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "396": {
   "tag": "PRP",
@@ -2896,70 +3994,100 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "%"
+  "unit": "%",
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "397": {
   "tag": "RDT",
   "name": "Graph Width (h)",
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 2,
+  "max": 120,
+  "step": 1
  },
  "398": {
   "tag": "RFR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "399": {
   "tag": "SCT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "400": {
   "tag": "SET",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 365,
+  "step": 1
  },
  "401": {
   "tag": "SGT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "402": {
   "tag": "SQT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "403": {
   "tag": "SRT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "404": {
   "tag": "STK",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "405": {
   "tag": "STW",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "406": {
   "tag": "TET",
@@ -2967,7 +4095,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 0,
-  "unit": "\u00b0C"
+  "unit": "\u00b0C",
+  "min": 0,
+  "max": 700,
+  "step": 1
  },
  "407": {
   "tag": "ZDT",
@@ -2975,35 +4106,50 @@
   "num_options": 0,
   "scale": 1,
   "dp": 1,
-  "unit": "min."
+  "unit": "min.",
+  "min": 0,
+  "max": 20,
+  "step": 1
  },
  "408": {
   "tag": "ZEU",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "409": {
   "tag": "ZTU",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "410": {
   "tag": "ZEV",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "411": {
   "tag": "ZJA",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "412": {
   "tag": "ZLT",
@@ -3011,21 +4157,30 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "s"
+  "unit": "s",
+  "min": 0,
+  "max": 86400,
+  "step": 1
  },
  "413": {
   "tag": "ZMN",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65530,
+  "step": 1
  },
  "414": {
   "tag": "ZNT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "415": {
   "tag": "ZPR",
@@ -3033,336 +4188,480 @@
   "num_options": 0,
   "scale": 1,
   "dp": 1,
-  "unit": "ms"
+  "unit": "ms",
+  "min": 40,
+  "max": 10000,
+  "step": 1
  },
  "416": {
   "tag": "ZPT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "417": {
   "tag": "ZCT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "418": {
   "tag": "ZT1",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "419": {
   "tag": "ZT2",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "420": {
   "tag": "ZT3",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "421": {
   "tag": "ZT4",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "422": {
   "tag": "ZT5",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "423": {
   "tag": "ZT6",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "424": {
   "tag": "ZT7",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "425": {
   "tag": "ZTM",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "426": {
   "tag": "ZTS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "427": {
   "tag": "RDP",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "428": {
   "tag": "ZXX",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "429": {
   "tag": "ZUT",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "430": {
   "tag": "ZUD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "431": {
   "tag": "ZUR",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "432": {
   "tag": "ZUC",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "433": {
   "tag": "ZUS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "434": {
   "tag": "ZUF",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "435": {
   "tag": "ZTI",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "436": {
   "tag": "ZIS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "437": {
   "tag": "ZSS",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "438": {
   "tag": "ZS1",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "439": {
   "tag": "ZS2",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "440": {
   "tag": "ZS3",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "441": {
   "tag": "ZS4",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "442": {
   "tag": "ZKM",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "443": {
   "tag": "TMD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 32767,
+  "step": 1
  },
  "444": {
   "tag": "ZML",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "445": {
   "tag": "ZVI",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "446": {
   "tag": "ZMD",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 255,
+  "step": 1
  },
  "447": {
   "tag": "ZOV",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 4095,
+  "step": 1
  },
  "448": {
   "tag": "ZMU",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "449": {
   "tag": "MPB",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 35000,
+  "step": 1
  },
  "450": {
   "tag": "ZFE",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "451": {
   "tag": "S10",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "452": {
   "tag": "S20",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "453": {
   "tag": "S40",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "454": {
   "tag": "S11",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "455": {
   "tag": "S22",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "456": {
   "tag": "S44",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "457": {
   "tag": "S1S",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "458": {
   "tag": "S1M",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "459": {
   "tag": "SEE",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "460": {
   "tag": "SMM",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "461": {
   "tag": "SLD",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "462": {
   "tag": "SPL",
   "name": null,
   "num_options": 0,
   "scale": 10,
-  "dp": 1
+  "dp": 1,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "463": {
   "tag": "ZPP",
@@ -3370,21 +4669,30 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1500,
+  "step": 1
  },
  "464": {
   "tag": "ZPU",
   "name": null,
   "num_options": 0,
   "scale": 1000,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100000,
+  "step": 1
  },
  "465": {
   "tag": "ZS5",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "466": {
   "tag": "STP",
@@ -3392,7 +4700,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "467": {
   "tag": "MPI",
@@ -3400,7 +4711,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "468": {
   "tag": "STU",
@@ -3408,7 +4722,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "469": {
   "tag": "MNE",
@@ -3416,7 +4733,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "470": {
   "tag": "MXI",
@@ -3424,7 +4744,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "471": {
   "tag": "SPT",
@@ -3432,7 +4755,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 500,
+  "step": 10
  },
  "472": {
   "tag": "STV",
@@ -3440,7 +4766,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "473": {
   "tag": "EPP",
@@ -3448,7 +4777,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "474": {
   "tag": "EPS",
@@ -3456,7 +4788,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "475": {
   "tag": "RST",
@@ -3464,7 +4799,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "ms"
+  "unit": "ms",
+  "min": 150,
+  "max": 900,
+  "step": 50
  },
  "476": {
   "tag": "ITN",
@@ -3472,7 +4810,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 5,
+  "max": 200,
+  "step": 5
  },
  "477": {
   "tag": "ITX",
@@ -3480,7 +4821,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 15,
+  "max": 200,
+  "step": 5
  },
  "478": {
   "tag": "RRT",
@@ -3488,7 +4832,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 25,
+  "max": 250,
+  "step": 5
  },
  "479": {
   "tag": "ITT",
@@ -3496,7 +4843,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "s"
+  "unit": "s",
+  "min": 15,
+  "max": 200,
+  "step": 5
  },
  "480": {
   "tag": "EEP",
@@ -3504,7 +4854,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "481": {
   "tag": "MNS",
@@ -3512,7 +4865,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1250,
+  "step": 10
  },
  "482": {
   "tag": "MXS",
@@ -3520,7 +4876,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1250,
+  "step": 10
  },
  "483": {
   "tag": "STE",
@@ -3528,7 +4887,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "484": {
   "tag": "EAX",
@@ -3536,7 +4898,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "485": {
   "tag": "EAI",
@@ -3544,7 +4909,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "486": {
   "tag": "ANS",
@@ -3552,7 +4920,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1250,
+  "step": 10
  },
  "487": {
   "tag": "AXS",
@@ -3560,7 +4931,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1250,
+  "step": 10
  },
  "488": {
   "tag": "EAS",
@@ -3568,7 +4942,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "489": {
   "tag": "EPI",
@@ -3576,7 +4953,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "490": {
   "tag": "WPM",
@@ -3584,7 +4964,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1000,
+  "step": 10
  },
  "491": {
   "tag": "WPA",
@@ -3592,7 +4975,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1400,
+  "step": 10
  },
  "492": {
   "tag": "IBR",
@@ -3600,7 +4986,10 @@
   "num_options": 0,
   "scale": 5,
   "dp": 1,
-  "unit": "bpm"
+  "unit": "bpm",
+  "min": 40,
+  "max": 150,
+  "step": 5
  },
  "493": {
   "tag": "WMV",
@@ -3608,7 +4997,10 @@
   "num_options": 0,
   "scale": 10,
   "dp": 1,
-  "unit": "L/min"
+  "unit": "L/min",
+  "min": 10,
+  "max": 300,
+  "step": 1
  },
  "494": {
   "tag": "IVS",
@@ -3616,7 +5008,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 50,
+  "max": 1500,
+  "step": 10
  },
  "495": {
   "tag": "RMT",
@@ -3624,7 +5019,10 @@
   "num_options": 0,
   "scale": 1,
   "dp": 0,
-  "unit": "min."
+  "unit": "min.",
+  "min": 5,
+  "max": 45,
+  "step": 5
  },
  "496": {
   "tag": "ZLP",
@@ -3632,7 +5030,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1400,
+  "step": 1
  },
  "497": {
   "tag": "ZDE",
@@ -3640,7 +5041,10 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 1400,
+  "step": 1
  },
  "498": {
   "tag": "RDF",
@@ -3648,14 +5052,20 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 510,
+  "step": 10
  },
  "499": {
   "tag": "RDM",
   "name": "Warm-up Timer",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 96,
+  "step": 1
  },
  "500": {
   "tag": "RDH",
@@ -3663,35 +5073,50 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 150,
+  "step": 10
  },
  "501": {
   "tag": "RDW",
   "name": "Exh. Shape",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 7,
+  "step": 1
  },
  "502": {
   "tag": "UDT",
   "name": "Date",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 24836,
+  "step": 1
  },
  "503": {
   "tag": "ZIC",
   "name": "Calculating\u2026",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 5120,
+  "step": 1
  },
  "504": {
   "tag": "ZIT",
   "name": "Learning\u2026",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 5120,
+  "step": 1
  },
  "505": {
   "tag": "RTI",
@@ -3699,28 +5124,40 @@
   "num_options": 0,
   "scale": 50,
   "dp": 1,
-  "unit": "cmH2O"
+  "unit": "cmH2O",
+  "min": 0,
+  "max": 250,
+  "step": 10
  },
  "506": {
   "tag": "UTI",
   "name": "Time",
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 1522491,
+  "step": 1
  },
  "507": {
   "tag": "AER",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 65535,
+  "step": 1
  },
  "508": {
   "tag": "ELV",
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 2147483647,
+  "step": 1
  },
  "509": {
   "tag": "ALB",
@@ -5445,21 +6882,30 @@
   "name": null,
   "num_options": 0,
   "scale": 1,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 1000,
+  "step": 1
  },
  "692": {
   "tag": "HPI",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "693": {
   "tag": "HUI",
   "name": null,
   "num_options": 0,
   "scale": 100,
-  "dp": 0
+  "dp": 0,
+  "min": 0,
+  "max": 100,
+  "step": 1
  },
  "strings": {
   "0": "Home",
@@ -5831,5 +7277,13 @@
   "377": "Start PS",
   "378": "Inh. Shape",
   "379": "Warm-up Timer"
+ },
+ "firmware": {
+  "sid": "SX567-0401+6CJS",
+  "addr": 134479872,
+  "ends": {
+   "134479868": 2808283135,
+   "135266300": 2715549695
+  }
  }
 }
