@@ -3,8 +3,8 @@
     python emu_shots.py fix IN.png OUT.png          undo the emulator's red/blue swap
     python emu_shots.py compare DIR OUT.png NAME..  drawn screen above, emulator below
 
-The firmware sets the panel to BGR (command 0x36, value 0x08). AS10-emulator up to d369fd5 ignores
-that and writes red as blue. Don't use `fix` on screenshots of an emulator that does it right.
+The firmware writes blue in the top bits of a pixel; AS10-emulator up to d369fd5 reads them as red. Don't
+use `fix` or `compare` on screenshots of a later version, which has the colours right.
 """
 import os
 import struct

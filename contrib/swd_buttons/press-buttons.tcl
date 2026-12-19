@@ -11,6 +11,28 @@ proc release {port pin} {
     set m [rd $port]
     mww $port [expr {$m & ~(3 << (2*$pin))}]
 }
+# 1 if the pin is an output, so held by this script (the firmware uses them all as inputs)
+proc ours {port pin} { return [expr {(([rd $port] >> (2*$pin)) & 3) == 1}] }
+# EXTI lines 2 and 11 carry the knob interrupts. Single mask bits through the bit-band alias, so a
+# change by the firmware in between can't be undone.
+set EXTI 0x40013C00
+proc knob_irq {on} {
+    foreach line {2 11} { mww [expr {0x42000000 + 0x13C00 * 32 + 4 * $line}] $on }
+}
+# Let go of the knob lines. Both going from low to high would count as one more detent, so the
+# firmware doesn't get to see it: mask the two lines, release, drop the pending edges, unmask.
+proc knob_release {} {
+    global GPIOB GPIOF EXTI
+    if {![ours $GPIOB 2] && ![ours $GPIOF 11]} { return }
+    set failed [catch {
+        knob_irq 0
+        release $GPIOB 2; release $GPIOF 11
+        sleep 1
+        mww [expr {$EXTI + 0x14}] 0x804
+    } msg]
+    knob_irq 1
+    if {$failed} { error $msg }
+}
 proc pull {port pin} {
     set o [rd [expr {$port + 0x04}]]
     mww [expr {$port + 0x04}] [expr {$o | (1 << $pin)}]
@@ -65,11 +87,24 @@ proc knob_step {dir {gap 15} {settle 40}} {
     sleep $settle
     return "ok A=[idr $GPIOB 2] B=[idr $GPIOF 11]"
 }
-proc knob {dir {n 1}} { for {set i 0} {$i < $n} {incr i} { knob_step $dir }; return ok }
+# Turn n detents, then let go, so that the knob on the device works again.
+proc knob {dir {n 1}} {
+    global GPIOB GPIOF
+    knob_release
+    if {![idr $GPIOB 2] || ![idr $GPIOF 11]} { error "knob rests at A=0 B=0, turn it one detent by hand" }
+    set failed [catch { for {set i 0} {$i < $n} {incr i} { knob_step $dir } } msg]
+    knob_release
+    if {$failed} { error $msg }
+    return ok
+}
 proc release_all {} {
-    global GPIOB GPIOF GPIOG
+    global GPIOG EXTI
     release $GPIOG 7; release $GPIOG 8; release $GPIOG 11
-    release $GPIOB 2; release $GPIOF 11
+    knob_release
+    # if the link broke in the middle of knob_release: the firmware wants both edges of both lines
+    set want 0x804
+    if {([rd [expr {$EXTI + 8}]] & [rd [expr {$EXTI + 12}]] & $want) == $want
+        && ([rd $EXTI] & $want) != $want} { knob_irq 1 }
     return released
 }
 proc state {} {
