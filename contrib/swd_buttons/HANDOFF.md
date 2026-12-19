@@ -56,7 +56,7 @@ Open points:
   Fixed titles in `TITLES`: My Options (0x9), Clinical menu (0x68, the page with Mode).
 - Rows without a var_id name (buttons such as var 0x61/0x7D/0x6E/0x52) and
   the live therapy screen (gauges, graph) are not decoded.
-- Step c: a drawn 240x320 mock.
+- Step c is built: `mock.py` draws a 240x320 canvas next to the Screen text from `Screen.snapshot()` (title bar, open page rows name/value, selected row highlighted, editing value in orange, Reports two-column, otherwise "no menu open"). Not yet checked visually on the device. Known gaps: hidden rows (e.g. Pressure Relief) are drawn because no visibility flag was found in the row objects (emWin window status would be needed), real row positions/fonts/colours are guesses, no therapy screen or home tab names.
 
 Tools (read-only, own OpenOCD on port 6667, button window must be
 disconnected): explore/snap.py, enum_editor.py, lists.py, pages.py, peek.py.
