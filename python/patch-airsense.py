@@ -1846,8 +1846,42 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         Each takes a free reclaimed slot; without one there is no timer or no
         Home hold.
         """
-        self._custom_patch_settings_warmup_timer()
+        timer = self._custom_patch_settings_warmup_timer()
+        if timer is not None:
+            self._custom_patch_settings_warmup_kept()
         self._custom_patch_settings_warmup_hold()
+
+    # Hidden saved g[8] slot that keeps the Warm-up Timer time while a Home hold
+    # has switched the timer off. Stored as time + WARMUP_TIMER_KEPT (see
+    # warmup_temp.c), so a slot's stock 0/1 is not taken for a time.
+    WARMUP_KEPT_G8_CANDIDATES = ('RPW', 'RSA', 'RXW', 'RPF')
+    WARMUP_TIMER_KEPT = 0x80
+    WARMUP_TIMER_DEFAULT = 40  # 22:00
+
+    def _custom_patch_settings_warmup_kept(self):
+        """Keep the Warm-up Timer time while a Home hold has switched it off."""
+        if 'buttons' not in self.cdx_hooks:
+            return
+        kept = self._custom_claim_first_free(
+            self.WARMUP_KEPT_G8_CANDIDATES, self.custom_g8_reclaimed,
+            self.custom_g8_claims, self.custom_claim_g8_var)
+        if kept is None:
+            self._custom_detail('Warm-up Timer: no free reclaimed g[8] slot to keep the time, '
+                                'the Home hold leaves the timer alone')
+            return
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        # No menu row. Room for every kept time; the default holds 22:00.
+        self.redefine_g8_var(kept, 0x0007, 0, dep, self.asf.str_id_empty,
+                             self.WARMUP_TIMER_KEPT + self.WARMUP_TIMER_DEFAULT,
+                             self.WARMUP_TIMER_KEPT + 2 * self.WARMUP_TIMER_OFF + 1,
+                             0, 0x00000003, self.asf.str_id_empty, 0)
+        if kept == 'RSA':
+            # Not a stock member of the storage group.
+            self.custom_storage_add(kept)
+        vid = self.asf.resolve_var_id(kept)
+        addr = self._write_payload_u16('warmup_temp', 'warmup_last_var_id', vid)
+        self._custom_detail('Warm-up Timer: kept time on %s var_id=0x%04X at 0x%08X' %
+                            (kept, vid, addr))
 
     # Hidden g[8] slot that hands a Home hold from the GUI task to the climate
     # task (see warmup_temp.c). RSA first: it is not saved.
@@ -1855,7 +1889,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     WARMUP_HOLD_REQUEST = 2
 
     def _custom_patch_settings_warmup_hold(self):
-        """Home released after 2 s: start or stop Warm-up, or the tube off in the rest."""
+        """Home released after 2 s: Warm-up Timer off/on, or the tube off in the rest."""
         if 'buttons' not in self.cdx_hooks:
             self._custom_detail('Warm-up: no button hooks on %s, no Home hold' %
                                 self.asf.cdx_ver)
@@ -1877,8 +1911,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                             (slot, vid, addr))
         self.button_hook_add('home_hold', 'warmup_temp', 'warmup_hold',
                              hold_ms=2000, consume=True)
-        self._custom_detail('Warm-up: Home released after 2 s starts or stops Warm-up, '
-                            'or switches the tube off for the drying after therapy '
+        self._custom_detail('Warm-up: Home released after 2 s switches the Warm-up Timer '
+                            'off and on, or the tube off for the drying after therapy '
                             '(not during therapy)')
 
     # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).

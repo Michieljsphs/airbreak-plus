@@ -11,6 +11,15 @@ warmup_timer_var_id:
     .short 0xffff
 .size warmup_timer_var_id, . - warmup_timer_var_id
 
+/* Variable ID of the hidden saved slot that keeps the Warm-up Timer time
+ * while a Home hold has switched it off, 0xffff for none.
+ */
+.global warmup_last_var_id
+.type warmup_last_var_id, %object
+warmup_last_var_id:
+    .short 0xffff
+.size warmup_last_var_id, . - warmup_last_var_id
+
 /* Variable ID of the hidden slot that hands a Home hold from the GUI task to
  * the climate task, 0xffff for none (no Home hold).
  */
