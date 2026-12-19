@@ -146,14 +146,17 @@ is warming.
 
 - **Blue curve:** your breathing (flow). Above the middle line you breathe in,
   below it you breathe out.
-- **Green line:** the pressure the machine delivers.
+- **Green line:** the pressure the machine delivers. Its lowest value sits on
+  the middle line, so it rises from there when you breathe in.
 - **Width:** the graph shows the last 12 seconds, about 2 to 3 breaths. It
   is drawn from left to right and starts again at the left edge, with a small
   black gap where it is drawing now.
 - **Automatic zoom:** each time the graph starts again at the left, it zooms so
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.
-  There are no numbers on the graph, so it shows the shape of your breathing
+  In the first 12 seconds after you start therapy the graph zooms as it
+  draws, and when the pressure climbs (for example during the ramp) the green
+  line rezooms at once instead of running off the top. There are no numbers on the graph, so it shows the shape of your breathing
   rather than exact values.
 
 **Graph** is the bar screen with the [climate chart](climate_graph.md) over the
