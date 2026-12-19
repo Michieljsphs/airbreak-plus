@@ -1,0 +1,4280 @@
+{
+ "0": {
+  "tag": "BID",
+  "name": null,
+  "num_options": 0
+ },
+ "1": {
+  "tag": "FGT",
+  "name": null,
+  "num_options": 0
+ },
+ "2": {
+  "tag": "PCB",
+  "name": null,
+  "num_options": 0
+ },
+ "3": {
+  "tag": "PCD",
+  "name": null,
+  "num_options": 0
+ },
+ "4": {
+  "tag": "PNA",
+  "name": null,
+  "num_options": 0
+ },
+ "5": {
+  "tag": "SID",
+  "name": null,
+  "num_options": 0
+ },
+ "6": {
+  "tag": "SRN",
+  "name": null,
+  "num_options": 0
+ },
+ "7": {
+  "tag": "CID",
+  "name": null,
+  "num_options": 0
+ },
+ "8": {
+  "tag": "QTI",
+  "name": null,
+  "num_options": 0
+ },
+ "9": {
+  "tag": "QVI",
+  "name": null,
+  "num_options": 0
+ },
+ "10": {
+  "tag": "QSI",
+  "name": null,
+  "num_options": 0
+ },
+ "11": {
+  "tag": "QCO",
+  "name": null,
+  "num_options": 0
+ },
+ "12": {
+  "tag": "QCV",
+  "name": null,
+  "num_options": 0
+ },
+ "13": {
+  "tag": "LCT",
+  "name": null,
+  "num_options": 0
+ },
+ "14": {
+  "tag": "AVR",
+  "name": null,
+  "num_options": 0
+ },
+ "15": {
+  "tag": "FSN",
+  "name": null,
+  "num_options": 0
+ },
+ "16": {
+  "tag": "HID",
+  "name": null,
+  "num_options": 0
+ },
+ "17": {
+  "tag": "MDB",
+  "name": null,
+  "num_options": 0
+ },
+ "18": {
+  "tag": "RSS",
+  "name": null,
+  "num_options": 0
+ },
+ "19": {
+  "tag": "DRX",
+  "name": null,
+  "num_options": 0
+ },
+ "20": {
+  "tag": "DTX",
+  "name": null,
+  "num_options": 0
+ },
+ "21": {
+  "tag": "EXW",
+  "name": null,
+  "num_options": 0
+ },
+ "22": {
+  "tag": "EXR",
+  "name": null,
+  "num_options": 0
+ },
+ "23": {
+  "tag": "CRX",
+  "name": null,
+  "num_options": 0
+ },
+ "24": {
+  "tag": "ZRD",
+  "name": null,
+  "num_options": 0
+ },
+ "25": {
+  "tag": "ZRG",
+  "name": null,
+  "num_options": 0
+ },
+ "26": {
+  "tag": "ZXT",
+  "name": null,
+  "num_options": 0
+ },
+ "27": {
+  "tag": "ZMT",
+  "name": null,
+  "num_options": 0
+ },
+ "28": {
+  "tag": "ZME",
+  "name": null,
+  "num_options": 0
+ },
+ "29": {
+  "tag": "ZPM",
+  "name": null,
+  "num_options": 0
+ },
+ "30": {
+  "tag": "MID",
+  "name": null,
+  "num_options": 0
+ },
+ "31": {
+  "tag": "VID",
+  "name": null,
+  "num_options": 0
+ },
+ "32": {
+  "tag": "RID",
+  "name": null,
+  "num_options": 0
+ },
+ "33": {
+  "tag": "ATO",
+  "name": null,
+  "num_options": 0
+ },
+ "34": {
+  "tag": "BLE",
+  "name": null,
+  "num_options": 0
+ },
+ "35": {
+  "tag": "DCR",
+  "name": null,
+  "num_options": 0
+ },
+ "36": {
+  "tag": "IPC",
+  "name": "Set Pressure",
+  "num_options": 0
+ },
+ "37": {
+  "tag": "MPA",
+  "name": "Max Pressure",
+  "num_options": 0
+ },
+ "38": {
+  "tag": "IPP",
+  "name": "IPAP",
+  "num_options": 0
+ },
+ "39": {
+  "tag": "BRR",
+  "name": null,
+  "num_options": 0
+ },
+ "40": {
+  "tag": "MCP",
+  "name": null,
+  "num_options": 0
+ },
+ "41": {
+  "tag": "MTT",
+  "name": null,
+  "num_options": 0
+ },
+ "42": {
+  "tag": "TGT",
+  "name": "TgMV",
+  "num_options": 0
+ },
+ "43": {
+  "tag": "VA9",
+  "name": null,
+  "num_options": 0
+ },
+ "44": {
+  "tag": "VAA",
+  "name": null,
+  "num_options": 0
+ },
+ "45": {
+  "tag": "VAM",
+  "name": null,
+  "num_options": 0
+ },
+ "46": {
+  "tag": "IVP",
+  "name": null,
+  "num_options": 0
+ },
+ "47": {
+  "tag": "PHT",
+  "name": "Height",
+  "num_options": 0
+ },
+ "48": {
+  "tag": "PHI",
+  "name": "Height",
+  "num_options": 0
+ },
+ "49": {
+  "tag": "ADR",
+  "name": null,
+  "num_options": 0
+ },
+ "50": {
+  "tag": "LMA",
+  "name": "Low MV",
+  "num_options": 0
+ },
+ "51": {
+  "tag": "APX",
+  "name": "Apnea Alarm",
+  "num_options": 0
+ },
+ "52": {
+  "tag": "SPX",
+  "name": "Low SpO2",
+  "num_options": 0
+ },
+ "53": {
+  "tag": "HDR",
+  "name": null,
+  "num_options": 0
+ },
+ "54": {
+  "tag": "MAP",
+  "name": null,
+  "num_options": 0
+ },
+ "55": {
+  "tag": "MKF",
+  "name": null,
+  "num_options": 0
+ },
+ "56": {
+  "tag": "MKP",
+  "name": null,
+  "num_options": 0
+ },
+ "57": {
+  "tag": "MSP",
+  "name": null,
+  "num_options": 0
+ },
+ "58": {
+  "tag": "PM9",
+  "name": null,
+  "num_options": 0
+ },
+ "59": {
+  "tag": "PMA",
+  "name": null,
+  "num_options": 0
+ },
+ "60": {
+  "tag": "SPP",
+  "name": "Set Pressure",
+  "num_options": 0
+ },
+ "61": {
+  "tag": "TEP",
+  "name": "Pressure",
+  "num_options": 0
+ },
+ "62": {
+  "tag": "TIP",
+  "name": "Pressure",
+  "num_options": 0
+ },
+ "63": {
+  "tag": "BP9",
+  "name": null,
+  "num_options": 0
+ },
+ "64": {
+  "tag": "BP5",
+  "name": null,
+  "num_options": 0
+ },
+ "65": {
+  "tag": "ATP",
+  "name": null,
+  "num_options": 0
+ },
+ "66": {
+  "tag": "MKE",
+  "name": null,
+  "num_options": 0
+ },
+ "67": {
+  "tag": "MKI",
+  "name": null,
+  "num_options": 0
+ },
+ "68": {
+  "tag": "AEP",
+  "name": null,
+  "num_options": 0
+ },
+ "69": {
+  "tag": "AIP",
+  "name": null,
+  "num_options": 0
+ },
+ "70": {
+  "tag": "PI9",
+  "name": null,
+  "num_options": 0
+ },
+ "71": {
+  "tag": "PIA",
+  "name": null,
+  "num_options": 0
+ },
+ "72": {
+  "tag": "PIM",
+  "name": null,
+  "num_options": 0
+ },
+ "73": {
+  "tag": "PE9",
+  "name": null,
+  "num_options": 0
+ },
+ "74": {
+  "tag": "PEA",
+  "name": null,
+  "num_options": 0
+ },
+ "75": {
+  "tag": "PEM",
+  "name": null,
+  "num_options": 0
+ },
+ "76": {
+  "tag": "AHI",
+  "name": null,
+  "num_options": 0
+ },
+ "77": {
+  "tag": "AIS",
+  "name": null,
+  "num_options": 0
+ },
+ "78": {
+  "tag": "DUR",
+  "name": null,
+  "num_options": 0
+ },
+ "79": {
+  "tag": "HIS",
+  "name": null,
+  "num_options": 0
+ },
+ "80": {
+  "tag": "RIN",
+  "name": null,
+  "num_options": 0
+ },
+ "81": {
+  "tag": "MAV",
+  "name": null,
+  "num_options": 0
+ },
+ "82": {
+  "tag": "AVM",
+  "name": null,
+  "num_options": 0
+ },
+ "83": {
+  "tag": "AV9",
+  "name": null,
+  "num_options": 0
+ },
+ "84": {
+  "tag": "AVA",
+  "name": null,
+  "num_options": 0
+ },
+ "85": {
+  "tag": "AAV",
+  "name": "Va",
+  "num_options": 0
+ },
+ "86": {
+  "tag": "CLI",
+  "name": null,
+  "num_options": 0
+ },
+ "87": {
+  "tag": "OPI",
+  "name": null,
+  "num_options": 0
+ },
+ "88": {
+  "tag": "UAI",
+  "name": null,
+  "num_options": 0
+ },
+ "89": {
+  "tag": "HMS",
+  "name": "Humidity Level",
+  "num_options": 0
+ },
+ "90": {
+  "tag": "HTS",
+  "name": "Tube Temp.",
+  "num_options": 0
+ },
+ "91": {
+  "tag": "HTF",
+  "name": "Tube Temp.",
+  "num_options": 0
+ },
+ "92": {
+  "tag": "AFL",
+  "name": null,
+  "num_options": 0
+ },
+ "93": {
+  "tag": "BFM",
+  "name": null,
+  "num_options": 0
+ },
+ "94": {
+  "tag": "ABH",
+  "name": null,
+  "num_options": 0
+ },
+ "95": {
+  "tag": "ABM",
+  "name": null,
+  "num_options": 0
+ },
+ "96": {
+  "tag": "PPA",
+  "name": null,
+  "num_options": 0
+ },
+ "97": {
+  "tag": "TPA",
+  "name": null,
+  "num_options": 0
+ },
+ "98": {
+  "tag": "HBP",
+  "name": null,
+  "num_options": 0
+ },
+ "99": {
+  "tag": "TPM",
+  "name": null,
+  "num_options": 0
+ },
+ "100": {
+  "tag": "HPT",
+  "name": null,
+  "num_options": 0
+ },
+ "101": {
+  "tag": "HHM",
+  "name": null,
+  "num_options": 0
+ },
+ "102": {
+  "tag": "HTT",
+  "name": null,
+  "num_options": 0
+ },
+ "103": {
+  "tag": "HTM",
+  "name": null,
+  "num_options": 0
+ },
+ "104": {
+  "tag": "HUP",
+  "name": null,
+  "num_options": 0
+ },
+ "105": {
+  "tag": "HPM",
+  "name": null,
+  "num_options": 0
+ },
+ "106": {
+  "tag": "QCD",
+  "name": "Signal",
+  "num_options": 0
+ },
+ "107": {
+  "tag": "RFL",
+  "name": null,
+  "num_options": 0
+ },
+ "108": {
+  "tag": "BFF",
+  "name": null,
+  "num_options": 0
+ },
+ "109": {
+  "tag": "DFL",
+  "name": null,
+  "num_options": 0
+ },
+ "110": {
+  "tag": "RF9",
+  "name": null,
+  "num_options": 0
+ },
+ "111": {
+  "tag": "RF5",
+  "name": null,
+  "num_options": 0
+ },
+ "112": {
+  "tag": "EPR",
+  "name": "EPR Level",
+  "num_options": 0
+ },
+ "113": {
+  "tag": "FFL",
+  "name": null,
+  "num_options": 0
+ },
+ "114": {
+  "tag": "HRR",
+  "name": "Pulse",
+  "num_options": 0
+ },
+ "115": {
+  "tag": "HRS",
+  "name": null,
+  "num_options": 0
+ },
+ "116": {
+  "tag": "HRT",
+  "name": "Pulse",
+  "num_options": 0
+ },
+ "117": {
+  "tag": "NVS",
+  "name": null,
+  "num_options": 0
+ },
+ "118": {
+  "tag": "OXS",
+  "name": null,
+  "num_options": 0
+ },
+ "119": {
+  "tag": "SAO",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "120": {
+  "tag": "SOM",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "121": {
+  "tag": "SO9",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "122": {
+  "tag": "SOX",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "123": {
+  "tag": "SAR",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "124": {
+  "tag": "SAS",
+  "name": null,
+  "num_options": 0
+ },
+ "125": {
+  "tag": "SAU",
+  "name": null,
+  "num_options": 0
+ },
+ "126": {
+  "tag": "SAV",
+  "name": "SpO2",
+  "num_options": 0
+ },
+ "127": {
+  "tag": "IE9",
+  "name": null,
+  "num_options": 0
+ },
+ "128": {
+  "tag": "IEA",
+  "name": null,
+  "num_options": 0
+ },
+ "129": {
+  "tag": "IEM",
+  "name": null,
+  "num_options": 0
+ },
+ "130": {
+  "tag": "IER",
+  "name": "I:E",
+  "num_options": 0
+ },
+ "131": {
+  "tag": "AIE",
+  "name": null,
+  "num_options": 0
+ },
+ "132": {
+  "tag": "IN5",
+  "name": "Ti",
+  "num_options": 0
+ },
+ "133": {
+  "tag": "EX5",
+  "name": null,
+  "num_options": 0
+ },
+ "134": {
+  "tag": "INT",
+  "name": null,
+  "num_options": 0
+ },
+ "135": {
+  "tag": "EXT",
+  "name": null,
+  "num_options": 0
+ },
+ "136": {
+  "tag": "ISM",
+  "name": null,
+  "num_options": 0
+ },
+ "137": {
+  "tag": "IS9",
+  "name": null,
+  "num_options": 0
+ },
+ "138": {
+  "tag": "ISA",
+  "name": null,
+  "num_options": 0
+ },
+ "139": {
+  "tag": "MIS",
+  "name": null,
+  "num_options": 0
+ },
+ "140": {
+  "tag": "LK9",
+  "name": null,
+  "num_options": 0
+ },
+ "141": {
+  "tag": "LKF",
+  "name": "Leak",
+  "num_options": 0
+ },
+ "142": {
+  "tag": "LKM",
+  "name": null,
+  "num_options": 0
+ },
+ "143": {
+  "tag": "LKP",
+  "name": null,
+  "num_options": 0
+ },
+ "144": {
+  "tag": "LMX",
+  "name": null,
+  "num_options": 0
+ },
+ "145": {
+  "tag": "LYK",
+  "name": "Leak",
+  "num_options": 0
+ },
+ "146": {
+  "tag": "LK7",
+  "name": "Leak",
+  "num_options": 0
+ },
+ "147": {
+  "tag": "MV5",
+  "name": "MV",
+  "num_options": 0
+ },
+ "148": {
+  "tag": "MVT",
+  "name": null,
+  "num_options": 0
+ },
+ "149": {
+  "tag": "VT9",
+  "name": null,
+  "num_options": 0
+ },
+ "150": {
+  "tag": "VTA",
+  "name": null,
+  "num_options": 0
+ },
+ "151": {
+  "tag": "VTM",
+  "name": null,
+  "num_options": 0
+ },
+ "152": {
+  "tag": "RCF",
+  "name": "Ambient High",
+  "num_options": 0
+ },
+ "153": {
+  "tag": "RCM",
+  "name": "ASV Max",
+  "num_options": 0
+ },
+ "154": {
+  "tag": "RCH",
+  "name": "Target RH (%)",
+  "num_options": 0
+ },
+ "155": {
+  "tag": "RCW",
+  "name": "Start Lead",
+  "num_options": 0
+ },
+ "156": {
+  "tag": "RR1",
+  "name": "RR",
+  "num_options": 0
+ },
+ "157": {
+  "tag": "RR9",
+  "name": null,
+  "num_options": 0
+ },
+ "158": {
+  "tag": "RRA",
+  "name": null,
+  "num_options": 0
+ },
+ "159": {
+  "tag": "RRM",
+  "name": null,
+  "num_options": 0
+ },
+ "160": {
+  "tag": "RRR",
+  "name": "RR",
+  "num_options": 0
+ },
+ "161": {
+  "tag": "SNI",
+  "name": null,
+  "num_options": 0
+ },
+ "162": {
+  "tag": "ATI",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "163": {
+  "tag": "TDD",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "164": {
+  "tag": "TID",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "165": {
+  "tag": "TV9",
+  "name": null,
+  "num_options": 0
+ },
+ "166": {
+  "tag": "TVA",
+  "name": null,
+  "num_options": 0
+ },
+ "167": {
+  "tag": "TVM",
+  "name": null,
+  "num_options": 0
+ },
+ "168": {
+  "tag": "VCR",
+  "name": "Spont Cyc",
+  "num_options": 0
+ },
+ "169": {
+  "tag": "VSR",
+  "name": "Spont Trig",
+  "num_options": 0
+ },
+ "170": {
+  "tag": "CSD",
+  "name": null,
+  "num_options": 0
+ },
+ "171": {
+  "tag": "CSZ",
+  "name": null,
+  "num_options": 0
+ },
+ "172": {
+  "tag": "CET",
+  "name": null,
+  "num_options": 0
+ },
+ "173": {
+  "tag": "NOC",
+  "name": null,
+  "num_options": 0
+ },
+ "174": {
+  "tag": "ZSE",
+  "name": null,
+  "num_options": 0
+ },
+ "175": {
+  "tag": "ZEW",
+  "name": null,
+  "num_options": 0
+ },
+ "176": {
+  "tag": "ZRE",
+  "name": null,
+  "num_options": 0
+ },
+ "177": {
+  "tag": "LRP",
+  "name": null,
+  "num_options": 0
+ },
+ "178": {
+  "tag": "LRE",
+  "name": null,
+  "num_options": 0
+ },
+ "179": {
+  "tag": "ETI",
+  "name": null,
+  "num_options": 0
+ },
+ "180": {
+  "tag": "MSE",
+  "name": null,
+  "num_options": 0
+ },
+ "181": {
+  "tag": "OFT",
+  "name": null,
+  "num_options": 0
+ },
+ "182": {
+  "tag": "OND",
+  "name": null,
+  "num_options": 0
+ },
+ "183": {
+  "tag": "THD",
+  "name": null,
+  "num_options": 0
+ },
+ "184": {
+  "tag": "ONT",
+  "name": null,
+  "num_options": 0
+ },
+ "185": {
+  "tag": "CED",
+  "name": "Date",
+  "num_options": 0
+ },
+ "186": {
+  "tag": "LSD",
+  "name": "Date",
+  "num_options": 0
+ },
+ "187": {
+  "tag": "DSD",
+  "name": null,
+  "num_options": 0
+ },
+ "188": {
+  "tag": "ZEN",
+  "name": "Date",
+  "num_options": 0
+ },
+ "189": {
+  "tag": "PHM",
+  "name": "Total Used Hrs",
+  "num_options": 0
+ },
+ "190": {
+  "tag": "FBD",
+  "name": null,
+  "num_options": 0
+ },
+ "191": {
+  "tag": "FTD",
+  "name": null,
+  "num_options": 0
+ },
+ "192": {
+  "tag": "BFL",
+  "name": null,
+  "num_options": 0
+ },
+ "193": {
+  "tag": "FID",
+  "name": null,
+  "num_options": 0
+ },
+ "194": {
+  "tag": "FLG",
+  "name": null,
+  "num_options": 0
+ },
+ "195": {
+  "tag": "FLW",
+  "name": null,
+  "num_options": 0
+ },
+ "196": {
+  "tag": "FLZ",
+  "name": null,
+  "num_options": 0
+ },
+ "197": {
+  "tag": "BPR",
+  "name": null,
+  "num_options": 0
+ },
+ "198": {
+  "tag": "CPR",
+  "name": null,
+  "num_options": 0
+ },
+ "199": {
+  "tag": "PRS",
+  "name": null,
+  "num_options": 0
+ },
+ "200": {
+  "tag": "PSH",
+  "name": null,
+  "num_options": 0
+ },
+ "201": {
+  "tag": "PZH",
+  "name": null,
+  "num_options": 0
+ },
+ "202": {
+  "tag": "NOS",
+  "name": null,
+  "num_options": 0
+ },
+ "203": {
+  "tag": "NSE",
+  "name": null,
+  "num_options": 0
+ },
+ "204": {
+  "tag": "SNB",
+  "name": null,
+  "num_options": 0
+ },
+ "205": {
+  "tag": "SNZ",
+  "name": null,
+  "num_options": 0
+ },
+ "206": {
+  "tag": "PVD",
+  "name": null,
+  "num_options": 0
+ },
+ "207": {
+  "tag": "PVR",
+  "name": null,
+  "num_options": 0
+ },
+ "208": {
+  "tag": "RIR",
+  "name": null,
+  "num_options": 0
+ },
+ "209": {
+  "tag": "VIR",
+  "name": null,
+  "num_options": 0
+ },
+ "210": {
+  "tag": "CCP",
+  "name": null,
+  "num_options": 0
+ },
+ "211": {
+  "tag": "CCS",
+  "name": null,
+  "num_options": 0
+ },
+ "212": {
+  "tag": "MDA",
+  "name": null,
+  "num_options": 0
+ },
+ "213": {
+  "tag": "CUR",
+  "name": null,
+  "num_options": 0
+ },
+ "214": {
+  "tag": "FAT",
+  "name": null,
+  "num_options": 0
+ },
+ "215": {
+  "tag": "FPW",
+  "name": null,
+  "num_options": 0
+ },
+ "216": {
+  "tag": "KPD",
+  "name": null,
+  "num_options": 0
+ },
+ "217": {
+  "tag": "KPT",
+  "name": null,
+  "num_options": 0
+ },
+ "218": {
+  "tag": "LEF",
+  "name": null,
+  "num_options": 0
+ },
+ "219": {
+  "tag": "MHR",
+  "name": "Run Hrs",
+  "num_options": 0
+ },
+ "220": {
+  "tag": "MHS",
+  "name": null,
+  "num_options": 0
+ },
+ "221": {
+  "tag": "MHU",
+  "name": "Run Hrs",
+  "num_options": 0
+ },
+ "222": {
+  "tag": "SPD",
+  "name": null,
+  "num_options": 0
+ },
+ "223": {
+  "tag": "TEM",
+  "name": null,
+  "num_options": 0
+ },
+ "224": {
+  "tag": "TEZ",
+  "name": null,
+  "num_options": 0
+ },
+ "225": {
+  "tag": "UTT",
+  "name": null,
+  "num_options": 0
+ },
+ "226": {
+  "tag": "VLT",
+  "name": null,
+  "num_options": 0
+ },
+ "227": {
+  "tag": "SDU",
+  "name": null,
+  "num_options": 0
+ },
+ "228": {
+  "tag": "CAF",
+  "name": null,
+  "num_options": 0
+ },
+ "229": {
+  "tag": "UQD",
+  "name": "Usage",
+  "num_options": 0
+ },
+ "230": {
+  "tag": "URD",
+  "name": null,
+  "num_options": 0
+ },
+ "231": {
+  "tag": "VRD",
+  "name": "Days 4hrs+",
+  "num_options": 0
+ },
+ "232": {
+  "tag": "WRD",
+  "name": "Avg. Usage",
+  "num_options": 0
+ },
+ "233": {
+  "tag": "XRD",
+  "name": "Used Hrs",
+  "num_options": 0
+ },
+ "234": {
+  "tag": "DRD",
+  "name": "Days Used",
+  "num_options": 0
+ },
+ "235": {
+  "tag": "ZAI",
+  "name": "Pressure",
+  "num_options": 0
+ },
+ "236": {
+  "tag": "ZAE",
+  "name": "Exp. Pressure",
+  "num_options": 0
+ },
+ "237": {
+  "tag": "LRS",
+  "name": null,
+  "num_options": 0
+ },
+ "238": {
+  "tag": "ZAT",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "239": {
+  "tag": "ZA1",
+  "name": "I:E",
+  "num_options": 0
+ },
+ "240": {
+  "tag": "ZAM",
+  "name": "MV",
+  "num_options": 0
+ },
+ "241": {
+  "tag": "ZAR",
+  "name": "RR",
+  "num_options": 0
+ },
+ "242": {
+  "tag": "ZAZ",
+  "name": "Ti",
+  "num_options": 0
+ },
+ "243": {
+  "tag": "ZA2",
+  "name": "TgMV",
+  "num_options": 0
+ },
+ "244": {
+  "tag": "ZA3",
+  "name": "Va",
+  "num_options": 0
+ },
+ "245": {
+  "tag": "ZAY",
+  "name": "Spont Cyc",
+  "num_options": 0
+ },
+ "246": {
+  "tag": "ZAS",
+  "name": "Spont Trig",
+  "num_options": 0
+ },
+ "247": {
+  "tag": "AQD",
+  "name": "AHI",
+  "num_options": 0
+ },
+ "248": {
+  "tag": "ARD",
+  "name": "AHI",
+  "num_options": 0
+ },
+ "249": {
+  "tag": "TRD",
+  "name": "Total AI",
+  "num_options": 0
+ },
+ "250": {
+  "tag": "CRD",
+  "name": "Central AI",
+  "num_options": 0
+ },
+ "251": {
+  "tag": "ASR",
+  "name": null,
+  "num_options": 0
+ },
+ "252": {
+  "tag": "ASF",
+  "name": "Ambient Light",
+  "num_options": 0
+ },
+ "253": {
+  "tag": "ATH",
+  "name": "Ambient Low",
+  "num_options": 0
+ },
+ "254": {
+  "tag": "LBL",
+  "name": "Low",
+  "num_options": 0
+ },
+ "255": {
+  "tag": "LLL",
+  "name": "Low",
+  "num_options": 0
+ },
+ "256": {
+  "tag": "LBH",
+  "name": "High",
+  "num_options": 0
+ },
+ "257": {
+  "tag": "LLH",
+  "name": "High",
+  "num_options": 0
+ },
+ "258": {
+  "tag": "CSG",
+  "name": null,
+  "num_options": 0
+ },
+ "259": {
+  "tag": "CSC",
+  "name": null,
+  "num_options": 0
+ },
+ "260": {
+  "tag": "CSE",
+  "name": null,
+  "num_options": 0
+ },
+ "261": {
+  "tag": "CST",
+  "name": null,
+  "num_options": 0
+ },
+ "262": {
+  "tag": "CSS",
+  "name": null,
+  "num_options": 0
+ },
+ "263": {
+  "tag": "HAH",
+  "name": null,
+  "num_options": 0
+ },
+ "264": {
+  "tag": "HAT",
+  "name": null,
+  "num_options": 0
+ },
+ "265": {
+  "tag": "HMP",
+  "name": null,
+  "num_options": 0
+ },
+ "266": {
+  "tag": "HSC",
+  "name": null,
+  "num_options": 0
+ },
+ "267": {
+  "tag": "HTR",
+  "name": null,
+  "num_options": 0
+ },
+ "268": {
+  "tag": "HUR",
+  "name": null,
+  "num_options": 0
+ },
+ "269": {
+  "tag": "ZEC",
+  "name": null,
+  "num_options": 0
+ },
+ "270": {
+  "tag": "HET",
+  "name": null,
+  "num_options": 0
+ },
+ "271": {
+  "tag": "HFL",
+  "name": null,
+  "num_options": 0
+ },
+ "272": {
+  "tag": "ZFL",
+  "name": null,
+  "num_options": 0
+ },
+ "273": {
+  "tag": "RFA",
+  "name": null,
+  "num_options": 0
+ },
+ "274": {
+  "tag": "AGT",
+  "name": null,
+  "num_options": 0
+ },
+ "275": {
+  "tag": "XMP",
+  "name": null,
+  "num_options": 0
+ },
+ "276": {
+  "tag": "AHC",
+  "name": null,
+  "num_options": 0
+ },
+ "277": {
+  "tag": "AIC",
+  "name": null,
+  "num_options": 0
+ },
+ "278": {
+  "tag": "APT",
+  "name": null,
+  "num_options": 0
+ },
+ "279": {
+  "tag": "HYC",
+  "name": null,
+  "num_options": 0
+ },
+ "280": {
+  "tag": "UAC",
+  "name": null,
+  "num_options": 0
+ },
+ "281": {
+  "tag": "BSP",
+  "name": null,
+  "num_options": 0
+ },
+ "282": {
+  "tag": "HPR",
+  "name": null,
+  "num_options": 0
+ },
+ "283": {
+  "tag": "LPR",
+  "name": null,
+  "num_options": 0
+ },
+ "284": {
+  "tag": "PSP",
+  "name": "PS",
+  "num_options": 0
+ },
+ "285": {
+  "tag": "BPF",
+  "name": null,
+  "num_options": 0
+ },
+ "286": {
+  "tag": "LPF",
+  "name": null,
+  "num_options": 0
+ },
+ "287": {
+  "tag": "ZMP",
+  "name": null,
+  "num_options": 0
+ },
+ "288": {
+  "tag": "BPA",
+  "name": null,
+  "num_options": 0
+ },
+ "289": {
+  "tag": "CAC",
+  "name": null,
+  "num_options": 0
+ },
+ "290": {
+  "tag": "OAC",
+  "name": null,
+  "num_options": 0
+ },
+ "291": {
+  "tag": "SDT",
+  "name": null,
+  "num_options": 0
+ },
+ "292": {
+  "tag": "NBF",
+  "name": null,
+  "num_options": 0
+ },
+ "293": {
+  "tag": "CGT",
+  "name": null,
+  "num_options": 0
+ },
+ "294": {
+  "tag": "RGT",
+  "name": null,
+  "num_options": 0
+ },
+ "295": {
+  "tag": "TEE",
+  "name": null,
+  "num_options": 0
+ },
+ "296": {
+  "tag": "AMT",
+  "name": null,
+  "num_options": 0
+ },
+ "297": {
+  "tag": "ZEH",
+  "name": null,
+  "num_options": 0
+ },
+ "298": {
+  "tag": "ZET",
+  "name": null,
+  "num_options": 0
+ },
+ "299": {
+  "tag": "RCR",
+  "name": "Spont Cyc",
+  "num_options": 0
+ },
+ "300": {
+  "tag": "RTR",
+  "name": "Spont Trig",
+  "num_options": 0
+ },
+ "301": {
+  "tag": "SBC",
+  "name": null,
+  "num_options": 0
+ },
+ "302": {
+  "tag": "SBD",
+  "name": null,
+  "num_options": 0
+ },
+ "303": {
+  "tag": "TBB",
+  "name": null,
+  "num_options": 0
+ },
+ "304": {
+  "tag": "TBC",
+  "name": null,
+  "num_options": 0
+ },
+ "305": {
+  "tag": "TCT",
+  "name": null,
+  "num_options": 0
+ },
+ "306": {
+  "tag": "DGT",
+  "name": null,
+  "num_options": 0
+ },
+ "307": {
+  "tag": "IGT",
+  "name": null,
+  "num_options": 0
+ },
+ "308": {
+  "tag": "ZVT",
+  "name": null,
+  "num_options": 0
+ },
+ "309": {
+  "tag": "SSD",
+  "name": "Date",
+  "num_options": 0
+ },
+ "310": {
+  "tag": "DTT",
+  "name": null,
+  "num_options": 0
+ },
+ "311": {
+  "tag": "DUF",
+  "name": "Days 4hrs+",
+  "num_options": 0
+ },
+ "312": {
+  "tag": "ZD2",
+  "name": null,
+  "num_options": 0
+ },
+ "313": {
+  "tag": "DUS",
+  "name": "Days Used",
+  "num_options": 0
+ },
+ "314": {
+  "tag": "ZD1",
+  "name": null,
+  "num_options": 0
+ },
+ "315": {
+  "tag": "HOU",
+  "name": "Used Hrs",
+  "num_options": 0
+ },
+ "316": {
+  "tag": "EGT",
+  "name": null,
+  "num_options": 0
+ },
+ "317": {
+  "tag": "APP",
+  "name": null,
+  "num_options": 0
+ },
+ "318": {
+  "tag": "FLP",
+  "name": null,
+  "num_options": 0
+ },
+ "319": {
+  "tag": "SRP",
+  "name": null,
+  "num_options": 0
+ },
+ "320": {
+  "tag": "LRD",
+  "name": "Leak",
+  "num_options": 0
+ },
+ "321": {
+  "tag": "SFK",
+  "name": null,
+  "num_options": 0
+ },
+ "322": {
+  "tag": "ZLF",
+  "name": "Leak",
+  "num_options": 0
+ },
+ "323": {
+  "tag": "MFP",
+  "name": null,
+  "num_options": 0
+ },
+ "324": {
+  "tag": "OXT",
+  "name": null,
+  "num_options": 0
+ },
+ "325": {
+  "tag": "QXI",
+  "name": null,
+  "num_options": 0
+ },
+ "326": {
+  "tag": "QXK",
+  "name": null,
+  "num_options": 0
+ },
+ "327": {
+  "tag": "ZDS",
+  "name": null,
+  "num_options": 0
+ },
+ "328": {
+  "tag": "ZLR",
+  "name": "Target Pt Rate",
+  "num_options": 0
+ },
+ "329": {
+  "tag": "ZLV",
+  "name": "Target Va",
+  "num_options": 0
+ },
+ "330": {
+  "tag": "ZTT",
+  "name": null,
+  "num_options": 0
+ },
+ "331": {
+  "tag": "ZMA",
+  "name": "TgVa",
+  "num_options": 0
+ },
+ "332": {
+  "tag": "ZMV",
+  "name": "MV",
+  "num_options": 0
+ },
+ "333": {
+  "tag": "ZTV",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "334": {
+  "tag": "ZVK",
+  "name": "Vt/kg",
+  "num_options": 0
+ },
+ "335": {
+  "tag": "ZTA",
+  "name": "Target Va",
+  "num_options": 0
+ },
+ "336": {
+  "tag": "ZLN",
+  "name": null,
+  "num_options": 0
+ },
+ "337": {
+  "tag": "ZSU",
+  "name": null,
+  "num_options": 0
+ },
+ "338": {
+  "tag": "RDC",
+  "name": null,
+  "num_options": 0
+ },
+ "339": {
+  "tag": "VGT",
+  "name": null,
+  "num_options": 0
+ },
+ "340": {
+  "tag": "XGT",
+  "name": null,
+  "num_options": 0
+ },
+ "341": {
+  "tag": "ZRC",
+  "name": null,
+  "num_options": 0
+ },
+ "342": {
+  "tag": "ZAV",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "343": {
+  "tag": "ZTD",
+  "name": "Vt",
+  "num_options": 0
+ },
+ "344": {
+  "tag": "APF",
+  "name": null,
+  "num_options": 0
+ },
+ "345": {
+  "tag": "APR",
+  "name": null,
+  "num_options": 0
+ },
+ "346": {
+  "tag": "AST",
+  "name": null,
+  "num_options": 0
+ },
+ "347": {
+  "tag": "AVT",
+  "name": null,
+  "num_options": 0
+ },
+ "348": {
+  "tag": "ARS",
+  "name": null,
+  "num_options": 0
+ },
+ "349": {
+  "tag": "ZFP",
+  "name": null,
+  "num_options": 0
+ },
+ "350": {
+  "tag": "TIT",
+  "name": null,
+  "num_options": 0
+ },
+ "351": {
+  "tag": "ANT",
+  "name": null,
+  "num_options": 0
+ },
+ "352": {
+  "tag": "DDC",
+  "name": null,
+  "num_options": 0
+ },
+ "353": {
+  "tag": "D00",
+  "name": null,
+  "num_options": 0
+ },
+ "354": {
+  "tag": "D01",
+  "name": null,
+  "num_options": 0
+ },
+ "355": {
+  "tag": "D02",
+  "name": null,
+  "num_options": 0
+ },
+ "356": {
+  "tag": "D03",
+  "name": null,
+  "num_options": 0
+ },
+ "357": {
+  "tag": "D04",
+  "name": null,
+  "num_options": 0
+ },
+ "358": {
+  "tag": "D05",
+  "name": null,
+  "num_options": 0
+ },
+ "359": {
+  "tag": "D06",
+  "name": null,
+  "num_options": 0
+ },
+ "360": {
+  "tag": "D07",
+  "name": null,
+  "num_options": 0
+ },
+ "361": {
+  "tag": "D08",
+  "name": null,
+  "num_options": 0
+ },
+ "362": {
+  "tag": "D09",
+  "name": null,
+  "num_options": 0
+ },
+ "363": {
+  "tag": "ALL",
+  "name": null,
+  "num_options": 0
+ },
+ "364": {
+  "tag": "BGT",
+  "name": null,
+  "num_options": 0
+ },
+ "365": {
+  "tag": "NGT",
+  "name": null,
+  "num_options": 0
+ },
+ "366": {
+  "tag": "UGT",
+  "name": null,
+  "num_options": 0
+ },
+ "367": {
+  "tag": "BTM",
+  "name": null,
+  "num_options": 0
+ },
+ "368": {
+  "tag": "CBP",
+  "name": null,
+  "num_options": 0
+ },
+ "369": {
+  "tag": "GIT",
+  "name": null,
+  "num_options": 0
+ },
+ "370": {
+  "tag": "L01",
+  "name": null,
+  "num_options": 0
+ },
+ "371": {
+  "tag": "L02",
+  "name": null,
+  "num_options": 0
+ },
+ "372": {
+  "tag": "L03",
+  "name": null,
+  "num_options": 0
+ },
+ "373": {
+  "tag": "L04",
+  "name": null,
+  "num_options": 0
+ },
+ "374": {
+  "tag": "L05",
+  "name": null,
+  "num_options": 0
+ },
+ "375": {
+  "tag": "L06",
+  "name": null,
+  "num_options": 0
+ },
+ "376": {
+  "tag": "L07",
+  "name": null,
+  "num_options": 0
+ },
+ "377": {
+  "tag": "L08",
+  "name": null,
+  "num_options": 0
+ },
+ "378": {
+  "tag": "L09",
+  "name": null,
+  "num_options": 0
+ },
+ "379": {
+  "tag": "L10",
+  "name": null,
+  "num_options": 0
+ },
+ "380": {
+  "tag": "L11",
+  "name": null,
+  "num_options": 0
+ },
+ "381": {
+  "tag": "L12",
+  "name": null,
+  "num_options": 0
+ },
+ "382": {
+  "tag": "L13",
+  "name": null,
+  "num_options": 0
+ },
+ "383": {
+  "tag": "L14",
+  "name": null,
+  "num_options": 0
+ },
+ "384": {
+  "tag": "L15",
+  "name": null,
+  "num_options": 0
+ },
+ "385": {
+  "tag": "L16",
+  "name": null,
+  "num_options": 0
+ },
+ "386": {
+  "tag": "L17",
+  "name": null,
+  "num_options": 0
+ },
+ "387": {
+  "tag": "L18",
+  "name": null,
+  "num_options": 0
+ },
+ "388": {
+  "tag": "L19",
+  "name": null,
+  "num_options": 0
+ },
+ "389": {
+  "tag": "L20",
+  "name": null,
+  "num_options": 0
+ },
+ "390": {
+  "tag": "MGT",
+  "name": null,
+  "num_options": 0
+ },
+ "391": {
+  "tag": "PDS",
+  "name": null,
+  "num_options": 0
+ },
+ "392": {
+  "tag": "PDT",
+  "name": null,
+  "num_options": 0
+ },
+ "393": {
+  "tag": "PDD",
+  "name": null,
+  "num_options": 0
+ },
+ "394": {
+  "tag": "PGT",
+  "name": null,
+  "num_options": 0
+ },
+ "395": {
+  "tag": "HBT",
+  "name": null,
+  "num_options": 0
+ },
+ "396": {
+  "tag": "PRP",
+  "name": null,
+  "num_options": 0
+ },
+ "397": {
+  "tag": "RDT",
+  "name": "Graph Width (h)",
+  "num_options": 0
+ },
+ "398": {
+  "tag": "RFR",
+  "name": null,
+  "num_options": 0
+ },
+ "399": {
+  "tag": "SCT",
+  "name": null,
+  "num_options": 0
+ },
+ "400": {
+  "tag": "SET",
+  "name": null,
+  "num_options": 0
+ },
+ "401": {
+  "tag": "SGT",
+  "name": null,
+  "num_options": 0
+ },
+ "402": {
+  "tag": "SQT",
+  "name": null,
+  "num_options": 0
+ },
+ "403": {
+  "tag": "SRT",
+  "name": null,
+  "num_options": 0
+ },
+ "404": {
+  "tag": "STK",
+  "name": null,
+  "num_options": 0
+ },
+ "405": {
+  "tag": "STW",
+  "name": null,
+  "num_options": 0
+ },
+ "406": {
+  "tag": "TET",
+  "name": null,
+  "num_options": 0
+ },
+ "407": {
+  "tag": "ZDT",
+  "name": null,
+  "num_options": 0
+ },
+ "408": {
+  "tag": "ZEU",
+  "name": null,
+  "num_options": 0
+ },
+ "409": {
+  "tag": "ZTU",
+  "name": null,
+  "num_options": 0
+ },
+ "410": {
+  "tag": "ZEV",
+  "name": null,
+  "num_options": 0
+ },
+ "411": {
+  "tag": "ZJA",
+  "name": null,
+  "num_options": 0
+ },
+ "412": {
+  "tag": "ZLT",
+  "name": null,
+  "num_options": 0
+ },
+ "413": {
+  "tag": "ZMN",
+  "name": null,
+  "num_options": 0
+ },
+ "414": {
+  "tag": "ZNT",
+  "name": null,
+  "num_options": 0
+ },
+ "415": {
+  "tag": "ZPR",
+  "name": null,
+  "num_options": 0
+ },
+ "416": {
+  "tag": "ZPT",
+  "name": null,
+  "num_options": 0
+ },
+ "417": {
+  "tag": "ZCT",
+  "name": null,
+  "num_options": 0
+ },
+ "418": {
+  "tag": "ZT1",
+  "name": null,
+  "num_options": 0
+ },
+ "419": {
+  "tag": "ZT2",
+  "name": null,
+  "num_options": 0
+ },
+ "420": {
+  "tag": "ZT3",
+  "name": null,
+  "num_options": 0
+ },
+ "421": {
+  "tag": "ZT4",
+  "name": null,
+  "num_options": 0
+ },
+ "422": {
+  "tag": "ZT5",
+  "name": null,
+  "num_options": 0
+ },
+ "423": {
+  "tag": "ZT6",
+  "name": null,
+  "num_options": 0
+ },
+ "424": {
+  "tag": "ZT7",
+  "name": null,
+  "num_options": 0
+ },
+ "425": {
+  "tag": "ZTM",
+  "name": null,
+  "num_options": 0
+ },
+ "426": {
+  "tag": "ZTS",
+  "name": null,
+  "num_options": 0
+ },
+ "427": {
+  "tag": "RDP",
+  "name": null,
+  "num_options": 0
+ },
+ "428": {
+  "tag": "ZXX",
+  "name": null,
+  "num_options": 0
+ },
+ "429": {
+  "tag": "ZUT",
+  "name": null,
+  "num_options": 0
+ },
+ "430": {
+  "tag": "ZUD",
+  "name": null,
+  "num_options": 0
+ },
+ "431": {
+  "tag": "ZUR",
+  "name": null,
+  "num_options": 0
+ },
+ "432": {
+  "tag": "ZUC",
+  "name": null,
+  "num_options": 0
+ },
+ "433": {
+  "tag": "ZUS",
+  "name": null,
+  "num_options": 0
+ },
+ "434": {
+  "tag": "ZUF",
+  "name": null,
+  "num_options": 0
+ },
+ "435": {
+  "tag": "ZTI",
+  "name": null,
+  "num_options": 0
+ },
+ "436": {
+  "tag": "ZIS",
+  "name": null,
+  "num_options": 0
+ },
+ "437": {
+  "tag": "ZSS",
+  "name": null,
+  "num_options": 0
+ },
+ "438": {
+  "tag": "ZS1",
+  "name": null,
+  "num_options": 0
+ },
+ "439": {
+  "tag": "ZS2",
+  "name": null,
+  "num_options": 0
+ },
+ "440": {
+  "tag": "ZS3",
+  "name": null,
+  "num_options": 0
+ },
+ "441": {
+  "tag": "ZS4",
+  "name": null,
+  "num_options": 0
+ },
+ "442": {
+  "tag": "ZKM",
+  "name": null,
+  "num_options": 0
+ },
+ "443": {
+  "tag": "TMD",
+  "name": null,
+  "num_options": 0
+ },
+ "444": {
+  "tag": "ZML",
+  "name": null,
+  "num_options": 0
+ },
+ "445": {
+  "tag": "ZVI",
+  "name": null,
+  "num_options": 0
+ },
+ "446": {
+  "tag": "ZMD",
+  "name": null,
+  "num_options": 0
+ },
+ "447": {
+  "tag": "ZOV",
+  "name": null,
+  "num_options": 0
+ },
+ "448": {
+  "tag": "ZMU",
+  "name": null,
+  "num_options": 0
+ },
+ "449": {
+  "tag": "MPB",
+  "name": null,
+  "num_options": 0
+ },
+ "450": {
+  "tag": "ZFE",
+  "name": null,
+  "num_options": 0
+ },
+ "451": {
+  "tag": "S10",
+  "name": null,
+  "num_options": 0
+ },
+ "452": {
+  "tag": "S20",
+  "name": null,
+  "num_options": 0
+ },
+ "453": {
+  "tag": "S40",
+  "name": null,
+  "num_options": 0
+ },
+ "454": {
+  "tag": "S11",
+  "name": null,
+  "num_options": 0
+ },
+ "455": {
+  "tag": "S22",
+  "name": null,
+  "num_options": 0
+ },
+ "456": {
+  "tag": "S44",
+  "name": null,
+  "num_options": 0
+ },
+ "457": {
+  "tag": "S1S",
+  "name": null,
+  "num_options": 0
+ },
+ "458": {
+  "tag": "S1M",
+  "name": null,
+  "num_options": 0
+ },
+ "459": {
+  "tag": "SEE",
+  "name": null,
+  "num_options": 0
+ },
+ "460": {
+  "tag": "SMM",
+  "name": null,
+  "num_options": 0
+ },
+ "461": {
+  "tag": "SLD",
+  "name": null,
+  "num_options": 0
+ },
+ "462": {
+  "tag": "SPL",
+  "name": null,
+  "num_options": 0
+ },
+ "463": {
+  "tag": "ZPP",
+  "name": "Set Pressure",
+  "num_options": 0
+ },
+ "464": {
+  "tag": "ZPU",
+  "name": null,
+  "num_options": 0
+ },
+ "465": {
+  "tag": "ZS5",
+  "name": null,
+  "num_options": 0
+ },
+ "466": {
+  "tag": "STP",
+  "name": "Start Pressure",
+  "num_options": 0
+ },
+ "467": {
+  "tag": "MPI",
+  "name": "Min Pressure",
+  "num_options": 0
+ },
+ "468": {
+  "tag": "STU",
+  "name": "Start Pressure",
+  "num_options": 0
+ },
+ "469": {
+  "tag": "MNE",
+  "name": "Min EPAP",
+  "num_options": 0
+ },
+ "470": {
+  "tag": "MXI",
+  "name": "Max IPAP",
+  "num_options": 0
+ },
+ "471": {
+  "tag": "SPT",
+  "name": "PS",
+  "num_options": 0
+ },
+ "472": {
+  "tag": "STV",
+  "name": "Start EPAP",
+  "num_options": 0
+ },
+ "473": {
+  "tag": "EPP",
+  "name": "EPAP",
+  "num_options": 0
+ },
+ "474": {
+  "tag": "EPS",
+  "name": "Start EPAP",
+  "num_options": 0
+ },
+ "475": {
+  "tag": "RST",
+  "name": "Rise Time",
+  "num_options": 0
+ },
+ "476": {
+  "tag": "ITN",
+  "name": "Ti Min",
+  "num_options": 0
+ },
+ "477": {
+  "tag": "ITX",
+  "name": "Ti Max",
+  "num_options": 0
+ },
+ "478": {
+  "tag": "RRT",
+  "name": "Resp. Rate",
+  "num_options": 0
+ },
+ "479": {
+  "tag": "ITT",
+  "name": "Ti",
+  "num_options": 0
+ },
+ "480": {
+  "tag": "EEP",
+  "name": "EPAP",
+  "num_options": 0
+ },
+ "481": {
+  "tag": "MNS",
+  "name": "Min PS",
+  "num_options": 0
+ },
+ "482": {
+  "tag": "MXS",
+  "name": "Max PS",
+  "num_options": 0
+ },
+ "483": {
+  "tag": "STE",
+  "name": "Start EPAP",
+  "num_options": 0
+ },
+ "484": {
+  "tag": "EAX",
+  "name": "Max EPAP",
+  "num_options": 0
+ },
+ "485": {
+  "tag": "EAI",
+  "name": "Min EPAP",
+  "num_options": 0
+ },
+ "486": {
+  "tag": "ANS",
+  "name": "Min PS",
+  "num_options": 0
+ },
+ "487": {
+  "tag": "AXS",
+  "name": "Max PS",
+  "num_options": 0
+ },
+ "488": {
+  "tag": "EAS",
+  "name": "Start EPAP",
+  "num_options": 0
+ },
+ "489": {
+  "tag": "EPI",
+  "name": "EPAP",
+  "num_options": 0
+ },
+ "490": {
+  "tag": "WPM",
+  "name": "Min PS",
+  "num_options": 0
+ },
+ "491": {
+  "tag": "WPA",
+  "name": "Max PS",
+  "num_options": 0
+ },
+ "492": {
+  "tag": "IBR",
+  "name": "Target Pt Rate",
+  "num_options": 0
+ },
+ "493": {
+  "tag": "WMV",
+  "name": "Target Va",
+  "num_options": 0
+ },
+ "494": {
+  "tag": "IVS",
+  "name": "Start EPAP",
+  "num_options": 0
+ },
+ "495": {
+  "tag": "RMT",
+  "name": "Ramp Time",
+  "num_options": 0
+ },
+ "496": {
+  "tag": "ZLP",
+  "name": "PS",
+  "num_options": 0
+ },
+ "497": {
+  "tag": "ZDE",
+  "name": null,
+  "num_options": 0
+ },
+ "498": {
+  "tag": "RDF",
+  "name": "Start PS",
+  "num_options": 0
+ },
+ "499": {
+  "tag": "RDM",
+  "name": "Start Coupling",
+  "num_options": 0
+ },
+ "500": {
+  "tag": "RDH",
+  "name": "EPS",
+  "num_options": 0
+ },
+ "501": {
+  "tag": "RDW",
+  "name": "Exh. Shape",
+  "num_options": 0
+ },
+ "502": {
+  "tag": "UDT",
+  "name": "Date",
+  "num_options": 0
+ },
+ "503": {
+  "tag": "ZIC",
+  "name": "Calculating\u2026",
+  "num_options": 0
+ },
+ "504": {
+  "tag": "ZIT",
+  "name": "Learning\u2026",
+  "num_options": 0
+ },
+ "505": {
+  "tag": "RTI",
+  "name": "FL Boost",
+  "num_options": 0
+ },
+ "506": {
+  "tag": "UTI",
+  "name": "Time",
+  "num_options": 0
+ },
+ "507": {
+  "tag": "AER",
+  "name": null,
+  "num_options": 0
+ },
+ "508": {
+  "tag": "ELV",
+  "name": null,
+  "num_options": 0
+ },
+ "509": {
+  "tag": "ALB",
+  "name": null,
+  "num_options": 0
+ },
+ "510": {
+  "tag": "SED",
+  "name": null,
+  "num_options": 0
+ },
+ "511": {
+  "tag": "SYC",
+  "name": null,
+  "num_options": 0
+ },
+ "512": {
+  "tag": "SYH",
+  "name": null,
+  "num_options": 0
+ },
+ "513": {
+  "tag": "SYS",
+  "name": null,
+  "num_options": 0
+ },
+ "514": {
+  "tag": "SYT",
+  "name": null,
+  "num_options": 0
+ },
+ "515": {
+  "tag": "TYS",
+  "name": null,
+  "num_options": 0
+ },
+ "516": {
+  "tag": "LNC",
+  "name": null,
+  "num_options": 0
+ },
+ "517": {
+  "tag": "SDS",
+  "name": null,
+  "num_options": 0
+ },
+ "518": {
+  "tag": "ZRS",
+  "name": null,
+  "num_options": 0
+ },
+ "519": {
+  "tag": "RYS",
+  "name": null,
+  "num_options": 0
+ },
+ "520": {
+  "tag": "EMS",
+  "name": null,
+  "num_options": 0
+ },
+ "521": {
+  "tag": "TSS",
+  "name": null,
+  "num_options": 0
+ },
+ "522": {
+  "tag": "ZPC",
+  "name": null,
+  "num_options": 0
+ },
+ "523": {
+  "tag": "ZOX",
+  "name": null,
+  "num_options": 0
+ },
+ "524": {
+  "tag": "ZPK",
+  "name": null,
+  "num_options": 0
+ },
+ "525": {
+  "tag": "MOP",
+  "name": "Mode",
+  "num_options": 12,
+  "options": [
+   {
+    "label": "CPAP",
+    "allowed": true
+   },
+   {
+    "label": "AutoSet",
+    "allowed": true
+   },
+   {
+    "label": "APAP",
+    "allowed": true
+   },
+   {
+    "label": "S",
+    "allowed": true
+   },
+   {
+    "label": "ST",
+    "allowed": true
+   },
+   {
+    "label": "T",
+    "allowed": true
+   },
+   {
+    "label": "VAuto",
+    "allowed": true
+   },
+   {
+    "label": "ASV",
+    "allowed": true
+   },
+   {
+    "label": "ASVAuto",
+    "allowed": true
+   },
+   {
+    "label": "iVAPS",
+    "allowed": true
+   },
+   {
+    "label": "PAC",
+    "allowed": true
+   },
+   {
+    "label": "AutoSet for Her",
+    "allowed": true
+   }
+  ]
+ },
+ "526": {
+  "tag": "ROP",
+  "name": null,
+  "num_options": 6
+ },
+ "527": {
+  "tag": "ZRM",
+  "name": null,
+  "num_options": 12
+ },
+ "528": {
+  "tag": "BLL",
+  "name": null,
+  "num_options": 2
+ },
+ "529": {
+  "tag": "BLS",
+  "name": null,
+  "num_options": 3
+ },
+ "530": {
+  "tag": "LAN",
+  "name": "Language",
+  "num_options": 21,
+  "options": [
+   {
+    "label": "English",
+    "allowed": true
+   },
+   {
+    "label": "Fran\u00e7ais",
+    "allowed": true
+   },
+   {
+    "label": "Deutsch",
+    "allowed": true
+   },
+   {
+    "label": "Italiano",
+    "allowed": false
+   },
+   {
+    "label": "Espa\u00f1ol",
+    "allowed": false
+   },
+   {
+    "label": "Espa\u00f1ol",
+    "allowed": false
+   },
+   {
+    "label": "Portugu\u00eas",
+    "allowed": false
+   },
+   {
+    "label": "Portugu\u00eas",
+    "allowed": false
+   },
+   {
+    "label": "Nederlands",
+    "allowed": true
+   },
+   {
+    "label": "Svenska",
+    "allowed": false
+   },
+   {
+    "label": "Dansk",
+    "allowed": false
+   },
+   {
+    "label": "Norsk",
+    "allowed": false
+   },
+   {
+    "label": "Suomi",
+    "allowed": false
+   },
+   {
+    "label": "\u30cb\u30db\u30f3\u30b4",
+    "allowed": false
+   },
+   {
+    "label": "\u0420\u0443\u0441\u0441\u043a\u0438\u0439",
+    "allowed": true
+   },
+   {
+    "label": "T\u00fcrk\u00e7e",
+    "allowed": true
+   },
+   {
+    "label": "\u7e41\u9ad4\u4e2d\u6587",
+    "allowed": false
+   },
+   {
+    "label": "\u7b80\u4f53\u4e2d\u6587",
+    "allowed": false
+   },
+   {
+    "label": "Polski",
+    "allowed": true
+   },
+   {
+    "label": "\u65e5\u672c\u8a9e",
+    "allowed": false
+   },
+   {
+    "label": "\u010cesky",
+    "allowed": false
+   }
+  ]
+ },
+ "531": {
+  "tag": "MSK",
+  "name": "Mask",
+  "num_options": 4,
+  "options": [
+   {
+    "label": "Pillows",
+    "allowed": true
+   },
+   {
+    "label": "Full Face",
+    "allowed": true
+   },
+   {
+    "label": "Nasal",
+    "allowed": true
+   },
+   {
+    "label": "Pediatric",
+    "allowed": false
+   }
+  ]
+ },
+ "532": {
+  "tag": "TBT",
+  "name": "Tube",
+  "num_options": 3,
+  "options": [
+   {
+    "label": "SlimLine",
+    "allowed": true
+   },
+   {
+    "label": "Standard",
+    "allowed": true
+   },
+   {
+    "label": "3m",
+    "allowed": true
+   }
+  ]
+ },
+ "533": {
+  "tag": "REM",
+  "name": null,
+  "num_options": 5
+ },
+ "534": {
+  "tag": "ACC",
+  "name": "Essentials",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Plus",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "535": {
+  "tag": "EBE",
+  "name": "Easy-Breathe",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "536": {
+  "tag": "RSC",
+  "name": "Rise Time",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Min",
+    "allowed": true
+   }
+  ]
+ },
+ "537": {
+  "tag": "IHU",
+  "name": "Height Units",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "cm",
+    "allowed": true
+   },
+   {
+    "label": "inches",
+    "allowed": true
+   }
+  ]
+ },
+ "538": {
+  "tag": "ILE",
+  "name": "iVAPS LT",
+  "num_options": 2
+ },
+ "539": {
+  "tag": "BRE",
+  "name": "Backup Rate",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "10",
+    "allowed": true
+   }
+  ]
+ },
+ "540": {
+  "tag": "ABF",
+  "name": "AB Filter",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "541": {
+  "tag": "ALV",
+  "name": "Alarm Vol/Test",
+  "num_options": 3,
+  "options": [
+   {
+    "label": "Low",
+    "allowed": true
+   },
+   {
+    "label": "Med",
+    "allowed": true
+   },
+   {
+    "label": "High",
+    "allowed": true
+   }
+  ]
+ },
+ "542": {
+  "tag": "NMF",
+  "name": "Non-Vent Mask",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "543": {
+  "tag": "HLE",
+  "name": "High Leak",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "544": {
+  "tag": "AET",
+  "name": null,
+  "num_options": 6,
+  "options": [
+   {
+    "label": "Hypopnea",
+    "allowed": true
+   },
+   {
+    "label": "Central Apnea",
+    "allowed": true
+   },
+   {
+    "label": "Obstructive Apnea",
+    "allowed": true
+   },
+   {
+    "label": "Apnea",
+    "allowed": true
+   },
+   {
+    "label": "Arousal",
+    "allowed": true
+   }
+  ]
+ },
+ "545": {
+  "tag": "AFC",
+  "name": "Response",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Standard",
+    "allowed": true
+   },
+   {
+    "label": "Soft",
+    "allowed": true
+   }
+  ]
+ },
+ "546": {
+  "tag": "ALR",
+  "name": "Leak Alert",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "547": {
+  "tag": "CCO",
+  "name": "Climate Ctrl",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Auto",
+    "allowed": true
+   },
+   {
+    "label": "Manual",
+    "allowed": true
+   }
+  ]
+ },
+ "548": {
+  "tag": "HMX",
+  "name": "Humidity Level",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "549": {
+  "tag": "HTB",
+  "name": null,
+  "num_options": 3,
+  "options": [
+   {
+    "label": "None",
+    "allowed": true
+   },
+   {
+    "label": "15mm",
+    "allowed": true
+   },
+   {
+    "label": "19mm",
+    "allowed": true
+   }
+  ]
+ },
+ "550": {
+  "tag": "HTX",
+  "name": "Tube Temp.",
+  "num_options": 3,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   },
+   {
+    "label": "Auto",
+    "allowed": true
+   }
+  ]
+ },
+ "551": {
+  "tag": "HUM",
+  "name": null,
+  "num_options": 3,
+  "options": [
+   {
+    "label": "End Cap",
+    "allowed": true
+   },
+   {
+    "label": "Internal",
+    "allowed": true
+   },
+   {
+    "label": "External",
+    "allowed": false
+   }
+  ]
+ },
+ "552": {
+  "tag": "HOS",
+  "name": null,
+  "num_options": 3
+ },
+ "553": {
+  "tag": "HCM",
+  "name": null,
+  "num_options": 3
+ },
+ "554": {
+  "tag": "TMU",
+  "name": "Temp. Units",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "\u00b0C",
+    "allowed": true
+   },
+   {
+    "label": "\u00b0F",
+    "allowed": true
+   }
+  ]
+ },
+ "555": {
+  "tag": "HME",
+  "name": "Ext. Humidifier",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "556": {
+  "tag": "ZFC",
+  "name": null,
+  "num_options": 2
+ },
+ "557": {
+  "tag": "QGI",
+  "name": null,
+  "num_options": 2
+ },
+ "558": {
+  "tag": "QCS",
+  "name": null,
+  "num_options": 6
+ },
+ "559": {
+  "tag": "QFC",
+  "name": "Airplane Mode",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "560": {
+  "tag": "QNC",
+  "name": null,
+  "num_options": 2
+ },
+ "561": {
+  "tag": "LCA",
+  "name": null,
+  "num_options": 2
+ },
+ "562": {
+  "tag": "EPA",
+  "name": "EPR",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "563": {
+  "tag": "EPX",
+  "name": "Pressure Relief",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "564": {
+  "tag": "EPT",
+  "name": "EPR Type",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Ramp Only",
+    "allowed": true
+   },
+   {
+    "label": "Full Time",
+    "allowed": true
+   }
+  ]
+ },
+ "565": {
+  "tag": "TLF",
+  "name": "Therapy LED",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "566": {
+  "tag": "MFT",
+  "name": null,
+  "num_options": 2
+ },
+ "567": {
+  "tag": "RSA",
+  "name": null,
+  "num_options": 2
+ },
+ "568": {
+  "tag": "RPF",
+  "name": null,
+  "num_options": 2
+ },
+ "569": {
+  "tag": "RPO",
+  "name": "Custom VAuto",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "570": {
+  "tag": "RPH",
+  "name": "Custom T/C",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "571": {
+  "tag": "RPW",
+  "name": null,
+  "num_options": 2
+ },
+ "572": {
+  "tag": "RXF",
+  "name": "Header",
+  "num_options": 3,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "Clock",
+    "allowed": true
+   },
+   {
+    "label": "Climate",
+    "allowed": true
+   }
+  ]
+ },
+ "573": {
+  "tag": "RXM",
+  "name": "ASV Sens",
+  "num_options": 5,
+  "options": [
+   {
+    "label": "Very Low",
+    "allowed": true
+   },
+   {
+    "label": "Low",
+    "allowed": true
+   },
+   {
+    "label": "Med",
+    "allowed": true
+   },
+   {
+    "label": "High",
+    "allowed": true
+   },
+   {
+    "label": "Very High",
+    "allowed": true
+   }
+  ]
+ },
+ "574": {
+  "tag": "RXH",
+  "name": "Therapy scr.",
+  "num_options": 7,
+  "options": [
+   {
+    "label": "Auto",
+    "allowed": true
+   },
+   {
+    "label": "Simple",
+    "allowed": true
+   },
+   {
+    "label": "Bar",
+    "allowed": true
+   },
+   {
+    "label": "Auto+Graph",
+    "allowed": true
+   },
+   {
+    "label": "Simple+Graph",
+    "allowed": true
+   },
+   {
+    "label": "Bar+Graph",
+    "allowed": true
+   },
+   {
+    "label": "Graph",
+    "allowed": true
+   }
+  ]
+ },
+ "575": {
+  "tag": "RXW",
+  "name": null,
+  "num_options": 2
+ },
+ "576": {
+  "tag": "RMA",
+  "name": "Ramp Time",
+  "num_options": 3,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   },
+   {
+    "label": "Auto",
+    "allowed": true
+   }
+  ]
+ },
+ "577": {
+  "tag": "ZRP",
+  "name": null,
+  "num_options": 2
+ },
+ "578": {
+  "tag": "SCF",
+  "name": "Confirm Stop",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "579": {
+  "tag": "SST",
+  "name": "SmartStart",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "580": {
+  "tag": "TCV",
+  "name": null,
+  "num_options": 9
+ },
+ "581": {
+  "tag": "VCS",
+  "name": "Cycle",
+  "num_options": 5,
+  "options": [
+   {
+    "label": "Very Low",
+    "allowed": true
+   },
+   {
+    "label": "Low",
+    "allowed": true
+   },
+   {
+    "label": "Med",
+    "allowed": true
+   },
+   {
+    "label": "High",
+    "allowed": true
+   },
+   {
+    "label": "Very High",
+    "allowed": true
+   }
+  ]
+ },
+ "582": {
+  "tag": "VTS",
+  "name": "Trigger",
+  "num_options": 5,
+  "options": [
+   {
+    "label": "Very Low",
+    "allowed": true
+   },
+   {
+    "label": "Low",
+    "allowed": true
+   },
+   {
+    "label": "Med",
+    "allowed": true
+   },
+   {
+    "label": "High",
+    "allowed": true
+   },
+   {
+    "label": "Very High",
+    "allowed": true
+   }
+  ]
+ },
+ "583": {
+  "tag": "CSR",
+  "name": null,
+  "num_options": 3,
+  "options": [
+   {
+    "label": "No CSR Event",
+    "allowed": true
+   },
+   {
+    "label": "CSR Start",
+    "allowed": true
+   },
+   {
+    "label": "CSR End",
+    "allowed": true
+   }
+  ]
+ },
+ "584": {
+  "tag": "MST",
+  "name": null,
+  "num_options": 3
+ },
+ "585": {
+  "tag": "HTC",
+  "name": null,
+  "num_options": 9
+ },
+ "586": {
+  "tag": "IMF",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "587": {
+  "tag": "BOL",
+  "name": null,
+  "num_options": 5
+ },
+ "588": {
+  "tag": "CAL",
+  "name": null,
+  "num_options": 20
+ },
+ "589": {
+  "tag": "MDC",
+  "name": null,
+  "num_options": 3
+ },
+ "590": {
+  "tag": "LCD",
+  "name": null,
+  "num_options": 7
+ },
+ "591": {
+  "tag": "LET",
+  "name": null,
+  "num_options": 2
+ },
+ "592": {
+  "tag": "RES",
+  "name": null,
+  "num_options": 4
+ },
+ "593": {
+  "tag": "ROT",
+  "name": null,
+  "num_options": 3
+ },
+ "594": {
+  "tag": "PBR",
+  "name": null,
+  "num_options": 6
+ },
+ "595": {
+  "tag": "CDS",
+  "name": null,
+  "num_options": 3
+ },
+ "596": {
+  "tag": "SDC",
+  "name": null,
+  "num_options": 2
+ },
+ "597": {
+  "tag": "SCS",
+  "name": null,
+  "num_options": 2
+ },
+ "598": {
+  "tag": "TUD",
+  "name": null,
+  "num_options": 2
+ },
+ "599": {
+  "tag": "MQD",
+  "name": "Mask Fit",
+  "num_options": 2
+ },
+ "600": {
+  "tag": "ZRH",
+  "name": null,
+  "num_options": 2
+ },
+ "601": {
+  "tag": "KEY",
+  "name": null,
+  "num_options": 12
+ },
+ "602": {
+  "tag": "UTY",
+  "name": null,
+  "num_options": 2
+ },
+ "603": {
+  "tag": "CTY",
+  "name": null,
+  "num_options": 2
+ },
+ "604": {
+  "tag": "ZBO",
+  "name": null,
+  "num_options": 2
+ },
+ "605": {
+  "tag": "HUC",
+  "name": null,
+  "num_options": 2
+ },
+ "606": {
+  "tag": "HUS",
+  "name": null,
+  "num_options": 8,
+  "options": [
+   {
+    "label": "Warming",
+    "allowed": true
+   },
+   {
+    "label": "Ready",
+    "allowed": true
+   },
+   {
+    "label": "Cooling",
+    "allowed": true
+   }
+  ]
+ },
+ "607": {
+  "tag": "WUP",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Run Warmup",
+    "allowed": true
+   },
+   {
+    "label": "Stop Warmup",
+    "allowed": true
+   }
+  ]
+ },
+ "608": {
+  "tag": "HON",
+  "name": null,
+  "num_options": 2
+ },
+ "609": {
+  "tag": "CEN",
+  "name": null,
+  "num_options": 2
+ },
+ "610": {
+  "tag": "CDT",
+  "name": null,
+  "num_options": 2
+ },
+ "611": {
+  "tag": "ZCU",
+  "name": null,
+  "num_options": 2
+ },
+ "612": {
+  "tag": "ZMR",
+  "name": null,
+  "num_options": 2
+ },
+ "613": {
+  "tag": "ZCC",
+  "name": null,
+  "num_options": 6
+ },
+ "614": {
+  "tag": "ZCS",
+  "name": null,
+  "num_options": 8
+ },
+ "615": {
+  "tag": "ZSD",
+  "name": null,
+  "num_options": 2
+ },
+ "616": {
+  "tag": "CSM",
+  "name": null,
+  "num_options": 3
+ },
+ "617": {
+  "tag": "ZTG",
+  "name": null,
+  "num_options": 2
+ },
+ "618": {
+  "tag": "ZTF",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "619": {
+  "tag": "ZRJ",
+  "name": null,
+  "num_options": 2
+ },
+ "620": {
+  "tag": "ZBD",
+  "name": null,
+  "num_options": 3
+ },
+ "621": {
+  "tag": "ZBR",
+  "name": null,
+  "num_options": 2
+ },
+ "622": {
+  "tag": "RMM",
+  "name": null,
+  "num_options": 5
+ },
+ "623": {
+  "tag": "ZRA",
+  "name": null,
+  "num_options": 2
+ },
+ "624": {
+  "tag": "CYI",
+  "name": null,
+  "num_options": 5,
+  "options": [
+   {
+    "label": "Ti Min",
+    "allowed": true
+   },
+   {
+    "label": "Ti Max",
+    "allowed": true
+   },
+   {
+    "label": "Timed",
+    "allowed": true
+   }
+  ]
+ },
+ "625": {
+  "tag": "TRI",
+  "name": null,
+  "num_options": 5,
+  "options": [
+   {
+    "label": "Ti Min",
+    "allowed": false
+   },
+   {
+    "label": "Ti Max",
+    "allowed": false
+   },
+   {
+    "label": "Timed",
+    "allowed": true
+   }
+  ]
+ },
+ "626": {
+  "tag": "UPM",
+  "name": null,
+  "num_options": 2
+ },
+ "627": {
+  "tag": "UPS",
+  "name": null,
+  "num_options": 2
+ },
+ "628": {
+  "tag": "UPK",
+  "name": null,
+  "num_options": 2
+ },
+ "629": {
+  "tag": "EBW",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "630": {
+  "tag": "ZHT",
+  "name": null,
+  "num_options": 5
+ },
+ "631": {
+  "tag": "MFM",
+  "name": null,
+  "num_options": 3
+ },
+ "632": {
+  "tag": "MFA",
+  "name": null,
+  "num_options": 2
+ },
+ "633": {
+  "tag": "ZFM",
+  "name": null,
+  "num_options": 3
+ },
+ "634": {
+  "tag": "OXC",
+  "name": null,
+  "num_options": 2
+ },
+ "635": {
+  "tag": "ZLS",
+  "name": null,
+  "num_options": 4
+ },
+ "636": {
+  "tag": "ZLC",
+  "name": null,
+  "num_options": 2
+ },
+ "637": {
+  "tag": "AOA",
+  "name": null,
+  "num_options": 2
+ },
+ "638": {
+  "tag": "AAA",
+  "name": null,
+  "num_options": 12,
+  "options": [
+   {
+    "label": "Jan",
+    "allowed": true
+   },
+   {
+    "label": "Feb",
+    "allowed": true
+   },
+   {
+    "label": "Mar",
+    "allowed": true
+   },
+   {
+    "label": "Apr",
+    "allowed": true
+   },
+   {
+    "label": "May",
+    "allowed": true
+   },
+   {
+    "label": "Jun",
+    "allowed": true
+   },
+   {
+    "label": "Jul",
+    "allowed": true
+   },
+   {
+    "label": "Aug",
+    "allowed": true
+   },
+   {
+    "label": "Sep",
+    "allowed": true
+   },
+   {
+    "label": "Oct",
+    "allowed": true
+   },
+   {
+    "label": "Nov",
+    "allowed": true
+   },
+   {
+    "label": "Dec",
+    "allowed": true
+   }
+  ]
+ },
+ "639": {
+  "tag": "CRC",
+  "name": null,
+  "num_options": 2
+ },
+ "640": {
+  "tag": "ZCR",
+  "name": null,
+  "num_options": 2
+ },
+ "641": {
+  "tag": "CYM",
+  "name": null,
+  "num_options": 2
+ },
+ "642": {
+  "tag": "ERC",
+  "name": null,
+  "num_options": 2
+ },
+ "643": {
+  "tag": "ERE",
+  "name": null,
+  "num_options": 2
+ },
+ "644": {
+  "tag": "ETR",
+  "name": null,
+  "num_options": 7
+ },
+ "645": {
+  "tag": "FON",
+  "name": null,
+  "num_options": 10
+ },
+ "646": {
+  "tag": "KPM",
+  "name": null,
+  "num_options": 11
+ },
+ "647": {
+  "tag": "CMS",
+  "name": null,
+  "num_options": 3
+ },
+ "648": {
+  "tag": "CNM",
+  "name": null,
+  "num_options": 7
+ },
+ "649": {
+  "tag": "CMT",
+  "name": null,
+  "num_options": 3
+ },
+ "650": {
+  "tag": "ZPV",
+  "name": null,
+  "num_options": 2
+ },
+ "651": {
+  "tag": "PMS",
+  "name": null,
+  "num_options": 2
+ },
+ "652": {
+  "tag": "PRD",
+  "name": "Press. Units",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "cmH2O",
+    "allowed": true
+   },
+   {
+    "label": "hPa",
+    "allowed": true
+   }
+  ]
+ },
+ "653": {
+  "tag": "PSM",
+  "name": null,
+  "num_options": 10
+ },
+ "654": {
+  "tag": "PSU",
+  "name": null,
+  "num_options": 4
+ },
+ "655": {
+  "tag": "AKM",
+  "name": null,
+  "num_options": 4
+ },
+ "656": {
+  "tag": "ASM",
+  "name": null,
+  "num_options": 9
+ },
+ "657": {
+  "tag": "SEP",
+  "name": "Period",
+  "num_options": 6,
+  "options": [
+   {
+    "label": "1 Day",
+    "allowed": true
+   },
+   {
+    "label": "1 Week",
+    "allowed": true
+   },
+   {
+    "label": "1 Month",
+    "allowed": true
+   },
+   {
+    "label": "3 Months",
+    "allowed": true
+   },
+   {
+    "label": "6 Months",
+    "allowed": true
+   },
+   {
+    "label": "1 Year",
+    "allowed": true
+   }
+  ]
+ },
+ "658": {
+  "tag": "SRC",
+  "name": null,
+  "num_options": 2
+ },
+ "659": {
+  "tag": "TMM",
+  "name": null,
+  "num_options": 3
+ },
+ "660": {
+  "tag": "BVP",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "661": {
+  "tag": "ZLB",
+  "name": null,
+  "num_options": 2
+ },
+ "662": {
+  "tag": "ZLE",
+  "name": null,
+  "num_options": 2
+ },
+ "663": {
+  "tag": "ZTE",
+  "name": null,
+  "num_options": 2
+ },
+ "664": {
+  "tag": "ZEL",
+  "name": null,
+  "num_options": 2
+ },
+ "665": {
+  "tag": "ZPD",
+  "name": null,
+  "num_options": 2
+ },
+ "666": {
+  "tag": "ZRF",
+  "name": null,
+  "num_options": 3
+ },
+ "667": {
+  "tag": "ZRO",
+  "name": null,
+  "num_options": 2,
+  "options": [
+   {
+    "label": "Off",
+    "allowed": true
+   },
+   {
+    "label": "On",
+    "allowed": true
+   }
+  ]
+ },
+ "668": {
+  "tag": "ZRT",
+  "name": null,
+  "num_options": 10
+ },
+ "669": {
+  "tag": "ECK",
+  "name": null,
+  "num_options": 2
+ },
+ "670": {
+  "tag": "ZWR",
+  "name": null,
+  "num_options": 2
+ },
+ "671": {
+  "tag": "ZWT",
+  "name": null,
+  "num_options": 2
+ },
+ "672": {
+  "tag": "ZWD",
+  "name": null,
+  "num_options": 2
+ },
+ "673": {
+  "tag": "ZUI",
+  "name": null,
+  "num_options": 7
+ },
+ "674": {
+  "tag": "ZPA",
+  "name": null,
+  "num_options": 2
+ },
+ "675": {
+  "tag": "RPM",
+  "name": null,
+  "num_options": 3
+ },
+ "676": {
+  "tag": "ZHA",
+  "name": null,
+  "num_options": 2
+ },
+ "677": {
+  "tag": "RUM",
+  "name": null,
+  "num_options": 3
+ },
+ "678": {
+  "tag": "ZOA",
+  "name": null,
+  "num_options": 2
+ },
+ "679": {
+  "tag": "ZKA",
+  "name": null,
+  "num_options": 2
+ },
+ "680": {
+  "tag": "SPM",
+  "name": null,
+  "num_options": 8
+ },
+ "681": {
+  "tag": "ZSA",
+  "name": null,
+  "num_options": 2
+ },
+ "682": {
+  "tag": "ZEA",
+  "name": null,
+  "num_options": 2
+ },
+ "683": {
+  "tag": "ZUM",
+  "name": null,
+  "num_options": 2
+ },
+ "684": {
+  "tag": "ZMS",
+  "name": null,
+  "num_options": 2
+ },
+ "685": {
+  "tag": "ZLM",
+  "name": null,
+  "num_options": 2
+ },
+ "686": {
+  "tag": "AIR",
+  "name": "myAir",
+  "num_options": 2,
+  "options": [
+   {
+    "label": "No",
+    "allowed": true
+   },
+   {
+    "label": "Yes",
+    "allowed": true
+   }
+  ]
+ },
+ "687": {
+  "tag": "MAM",
+  "name": null,
+  "num_options": 2
+ },
+ "688": {
+  "tag": "DLA",
+  "name": null,
+  "num_options": 52
+ },
+ "689": {
+  "tag": "ZYS",
+  "name": null,
+  "num_options": 6
+ },
+ "690": {
+  "tag": "ANV",
+  "name": null,
+  "num_options": 0
+ },
+ "691": {
+  "tag": "PCC",
+  "name": null,
+  "num_options": 0
+ },
+ "692": {
+  "tag": "HPI",
+  "name": null,
+  "num_options": 0
+ },
+ "693": {
+  "tag": "HUI",
+  "name": null,
+  "num_options": 0
+ }
+}
