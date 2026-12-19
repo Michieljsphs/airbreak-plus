@@ -113,7 +113,7 @@ Lower targets reduce the requested moisture; higher targets increase it.
 Manual humidity levels remain available and work alongside this setting.
 
 With custom settings, **Target RH (%)** appears in clinical **Comfort**:
-70-120%, in steps of 1 percentage point (70-100% on firmware versions that
+70-110%, in steps of 1 percentage point (70-100% on firmware versions that
 do not support values above 100%). The setting is saved across restarts
 and is also available over UART as `RCH`. The default is 85%, unless a different
 value is selected when building the image.

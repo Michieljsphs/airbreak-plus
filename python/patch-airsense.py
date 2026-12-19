@@ -2603,14 +2603,15 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     #   vmov.f32 s3,#1.0 ; vcmp.f32 s0,s3 ; vmov.f32 s2,#1.0 ; ... ; bpl -> vmov.f32 s0,s2
     # s2 stays 1.0 because the T^2/T^3 power loops use it as the identity, so only
     # the compare constant (s3) and the clamped value (s0 <- s3) are changed to
-    # 1.25. Verified by byte signature in the stock 0302/0305/0306/0401/0402
+    # 1.125 (the nearest VFP immediate above the 110% menu maximum, so a stored
+    # value left over from an older 120% build is still capped). Verified by byte signature in the stock 0302/0305/0306/0401/0402
     # images; SX584 images were not available, so they stay limited to 100%.
     # Even with the clamp lifted the model still limits what a higher target can do:
     # feed-forward duty <= 1.0, required plate temperature <= 63 C, steady-state
     # plate duty <= 0.85, PI limiter regulating towards 68 C above 63 C, and
     # plate+tube duty <= 100 (97 via the setter).
     TARGET_RH_CLAMP_STOCK = bytes.fromhex('f7ee001a')      # vmov.f32 s3,#1.0
-    TARGET_RH_CLAMP_PATCH = bytes.fromhex('f7ee041a')      # vmov.f32 s3,#1.25
+    TARGET_RH_CLAMP_PATCH = bytes.fromhex('f7ee021a')      # vmov.f32 s3,#1.125
     TARGET_RH_CLAMPED_STOCK = bytes.fromhex('b0ee410a')    # vmov.f32 s0,s2
     TARGET_RH_CLAMPED_PATCH = bytes.fromhex('b0ee610a')    # vmov.f32 s0,s3
     TARGET_RH_CLAMP_OFFSET = 0x2c                          # from the function start
@@ -2624,7 +2625,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'SX567-0401': 0xdff80,
         'SX567-0402': 0xe01f8,
     }
-    TARGET_RH_MAX_PERCENT = 120
+    TARGET_RH_MAX_PERCENT = 110
     TARGET_RH_STOCK_MAX_PERCENT = 100
 
     def target_rh_max_percent(self):
@@ -2634,7 +2635,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return self.TARGET_RH_STOCK_MAX_PERCENT
 
     def _patch_target_rh_clamp(self):
-        """Raise the stock RH clamp in the absolute-humidity function to 1.25."""
+        """Raise the stock RH clamp in the absolute-humidity function to 1.125."""
         func = self.TARGET_RH_CLAMP_FUNCTIONS[self.asf.cdx_ver]
         if self.asf.read_bytes(func, len(self.TARGET_RH_CLAMP_SIGNATURE)) != self.TARGET_RH_CLAMP_SIGNATURE:
             raise ValueError('unexpected RH clamp function bytes at 0x%X' % func)
