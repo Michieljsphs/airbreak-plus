@@ -154,9 +154,10 @@ is warming.
 - **Automatic zoom:** each time the graph starts again at the left, it zooms so
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.
-  In the first 12 seconds after you start therapy the graph zooms as it
-  draws, and when the pressure climbs (for example during the ramp) the green
-  line rezooms at once instead of running off the top. There are no numbers on the graph, so it shows the shape of your breathing
+  After you start therapy the graph begins at the left edge with a fixed wide
+  zoom, and only zooms in once the first 12 seconds are drawn. When the
+  pressure climbs (for example during the ramp) the green line rezooms at
+  once instead of running off the top. There are no numbers on the graph, so it shows the shape of your breathing
   rather than exact values.
 
 **Graph** is the bar screen with the [climate chart](climate_graph.md) over the
