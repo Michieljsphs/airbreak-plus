@@ -169,3 +169,25 @@ children are in state/visible use (not solved yet).
 So the live text is: find the list whose first child (page model `0x080F4094`)
 low byte at +0x08 reads 0 (open), walk its children, label each row by var_id
 from labels.json, mark the one with state byte 1 as selected.
+
+## Run 6: which list fields change when Options opens (explore/run6-lists-open.log)
+
+Only the My Options list (obj 0x9 @ `0x680315E8`) changed; the other 7 lists
+(including the duplicate obj 0x26) never changed, so obj 0x26 is not the page
+you reach through Options. Three words changed, always together:
+
+| Snapshot | list +0x14 | list +0x28 | list +0x98 low byte |
+|----------|-----------|-----------|---------------------|
+| t=0 (home, after earlier runs) | 9 | 6 | 0 |
+| t=13.1 s | 0 | 0 | 1 |
+| t=19.2 s | 1 | 1 | 0 |
+| t=31.7 s | 0 | 0 | 1 |
+
+Reading (a guess, step times were not noted): +0x14 is the selected child
+index, remembered from the last visit (9 = Mask when the header counts as
+child 0, matching the Mask editor from runs 3-4), reset to 0 when the list
+opens and 1 after one detent. +0x28 follows it (6 at t=0, so probably a
+scroll/top row, not an exact copy). +0x98 low byte 1 right after opening and 0
+after a knob move: probably a "just opened / not yet moved" flag. Closing to
+Home did not change anything visible in the list, so "is Options open" is
+better taken from the home tab bar / page model than from the list itself.
