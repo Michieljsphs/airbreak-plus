@@ -2112,9 +2112,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._custom_detail('Warm-up: no free reclaimed g[8] slot, no Home hold')
             return
         dep = self.asf.find_var_table_index(4, 'RGT')
-        # No menu row; 0 = nothing pending.
+        # No menu row; 0 = nothing pending. The bitmask lists the values the
+        # firmware accepts, so it must include the request value.
         self.redefine_g8_var(slot, 0x0007, 0, dep, self.asf.str_id_empty,
-                             0, self.WARMUP_HOLD_REQUEST + 1, 0, 0x00000003,
+                             0, self.WARMUP_HOLD_REQUEST + 1, 0,
+                             (1 << (self.WARMUP_HOLD_REQUEST + 1)) - 1,
                              self.asf.str_id_empty, 0)
         vid = self.asf.resolve_var_id(slot)
         addr = self._write_payload_u16('warmup_temp', 'warmup_hold_var_id', vid)
