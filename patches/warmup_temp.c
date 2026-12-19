@@ -79,15 +79,18 @@ enum {
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 65,
     MODE_STANDBY = 1,
-    /* State machine states: Warm-up warming and holding, and the rest (the
-     * drying blow after therapy or Warm-up). */
-    STATE_WARMING = 3,
+    /* State machine state of the rest (the drying blow after therapy or
+     * Warm-up). */
     STATE_REST = 4,
-    STATE_HOLD = 5,
     /* Warm-up Timer row: 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45. */
     TIMER_OFF = 48,
+    /* 22:00, used when a Home hold switches the timer on without a kept time. */
+    TIMER_DEFAULT = 40,
+    /* The kept time is saved with this added, so a value a reclaimed slot still
+     * holds from its stock use (0 or 1) is not taken for 12:00. */
+    TIMER_KEPT = 0x80,
     /* What a Home hold writes into the hand-over slot. Not 0 or 1, which a
-     * reclaimed slot may still hold from its stock use, and not an old kept
+     * reclaimed slot may still hold from its stock use, and not a kept
      * Warm-up Timer time (0x80 and up). */
     HOLD_REQUEST = 2,
     /* The humidifier state machine inside the climate controller. */
@@ -108,6 +111,7 @@ extern float climate_reference_temperature_get(struct obj *sensors);
 extern const unsigned short warmup_timer_var_id;
 extern void (*const warmup_update_original)(void *controller);
 extern const unsigned short warmup_hold_var_id;
+extern const unsigned short warmup_last_var_id;
 extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
 
@@ -233,9 +237,10 @@ void warmup_timer_update(void *controller)
         }
     }
     /* A Home hold outside therapy, handed over from the GUI task. In the
-     * rest it switches the tube off until the rest ends; during Warm-up it
-     * stops Warm-up (which then rests, as stock); otherwise it starts
-     * Warm-up, under the timer's conditions. One blink for on, two for off. */
+     * rest it switches the tube off until the rest ends (two blinks).
+     * Otherwise it switches the Warm-up Timer off, keeping its time in a
+     * hidden saved slot, or back on at that time (22:00 without a valid
+     * one): one blink for on, two for off. */
     if (warmup_hold_var_id != 0xffffu) {
         unsigned request = (unsigned)variable_get_by_id(warmup_hold_var_id);
         if (request) {
@@ -246,13 +251,17 @@ void warmup_timer_update(void *controller)
             } else if (w->state == STATE_REST) {
                 w->tube_off = 1;
                 on = 0;
-            } else if (w->state == STATE_WARMING || w->state == STATE_HOLD) {
-                variable_set_by_id(VAR_ID_WUP, 0);
-                on = 0;
-            } else if (w->mode == MODE_STANDBY &&
-                       METHOD(w->inputs, INPUT_HUMIDIFIER_ACTIVE, geti_t)(w->inputs)) {
-                variable_set_by_id(VAR_ID_WUP, 1);
-                on = 1;
+            } else if (warmup_timer_var_id != 0xffffu && warmup_last_var_id != 0xffffu) {
+                on = timer == TIMER_OFF;
+                if (on) {
+                    timer = (unsigned)variable_get_by_id(warmup_last_var_id) - TIMER_KEPT;
+                    if (timer > 2 * TIMER_OFF || timer == TIMER_OFF)
+                        timer = TIMER_DEFAULT;
+                } else {
+                    variable_set_by_id(warmup_last_var_id, timer + TIMER_KEPT);
+                    timer = TIMER_OFF;
+                }
+                variable_set_by_id(warmup_timer_var_id, timer);
             }
             if (on >= 0 && warmup_blink)
                 warmup_blink(on);
