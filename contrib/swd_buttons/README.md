@@ -1,0 +1,53 @@
+# SWD button tools (AirSense 10)
+
+Two small OpenOCD tools that work over SWD with an ST-Link while the
+machine keeps running. Neither one halts or resets the CPU.
+
+Front-panel pins (all active low: 1 = released, 0 = pressed):
+
+| Pin  | Function   |
+|------|------------|
+| PG7  | Home       |
+| PG8  | Power      |
+| PG11 | Knob push  |
+| PB2  | Knob A     |
+| PF11 | Knob B     |
+
+## Reader (read-only)
+
+Prints a timestamped line each time one of the five pins changes.
+It only reads; it never writes to the device.
+
+    ./contrib/swd_buttons/read-buttons.sh
+    DURATION_MS=30000 ./contrib/swd_buttons/read-buttons.sh   # default 75 s
+
+## Press injector (writes GPIO registers)
+
+Simulates button presses by switching a pin to open-drain output and
+pulling it low, like the real switch. It never drives a pin high.
+
+Use it only with the AirSense in standby (home screen, no therapy).
+`power` starts and stops therapy.
+
+Run both commands from the repo root in WSL.
+
+Terminal 1, which keeps running and listens on OpenOCD's Tcl port 6666:
+
+    ./contrib/swd_buttons/press-buttons.sh
+
+Terminal 2:
+
+    python3 contrib/swd_buttons/press.py state
+    python3 contrib/swd_buttons/press.py home
+    python3 contrib/swd_buttons/press.py push
+    python3 contrib/swd_buttons/press.py "knob cw 3"
+    python3 contrib/swd_buttons/press.py "knob ccw 3"
+    python3 contrib/swd_buttons/press.py release_all
+
+Knob turns only work while both knob lines read high, because the tool
+can't drive a line high. If `knob` refuses with "not at rest", turn the
+knob one detent by hand and try again. Run `release_all` when you are
+done, so every pin goes back to an input.
+
+Both scripts attach the ST-Link to WSL with `usbattach.sh` when it is
+not attached yet. That needs the one-time `usbipd bind` as admin.
