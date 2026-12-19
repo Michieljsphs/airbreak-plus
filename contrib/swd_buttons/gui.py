@@ -788,7 +788,7 @@ class App:
             try:
                 writer.finish()
             except Failed as e:
-                problem = problem or f"could not go back to the home screen: {e}"
+                problem = problem or f"could not release the knob: {e}"
             if problem:
                 raise Failed(problem)
             result = f"{done} change{'s' * (done != 1)} saved and checked."
