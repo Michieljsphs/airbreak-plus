@@ -144,3 +144,28 @@ firmware's variable descriptors give the name and enum option labels:
 Remaining for the live view: the display order of rows within a list (list
 object, vtable `0x080F5940`), and numeric value formatting (row +0x0C raw value
 vs. scaling/unit from the descriptor, unit text is in the value text object).
+
+## Run 5: row order inside a list (explore/lists.py, log: explore/run5-lists.log)
+
+Static dump of all 8 menu list objects (vtable `0x080F5940`), no navigation needed.
+**A list holds its children in display order as an array of object pointers
+starting at list+0x48** (word +0x40 is the list's own address, +0x44 a size/flag
+word, not a count). The array continues until the first word that is not a
+registered object (a back reference to the first child appears at +0xB8 in
+My Options). Child types: first child vtable `0x080F4094` = the page/model
+object (heading); then rows: `0x080F3788` numeric, `0x080F3714` enum,
+others (`0x080F3A90`, `0x080F3B58`, `0x080F41F4`, `0x080F2BB8`, ...) not
+decoded yet.
+
+My Options (list obj 0x9 @ `0x680315E8`), display order with var IDs:
+Ramp Time (0x1EF), Climate Ctrl (0x223), Tube Temp. (0x5A), Tube Temp.
+(0x5B), Humidity Level (0x59), Pressure Relief (0x233), Leak Alert (0x222),
+SmartStart (0x243), Mask (0x213), Tube (0x214), two rows without var
+(`0x080F3A90`, `0x080F3B58`), Airplane Mode (0x22F), a page/model object and
+another `0x080F3A90` row. A second list (obj 0x26) has the same rows:
+duplicate menu pages, so the open page must be told apart by which list's
+children are in state/visible use (not solved yet).
+
+So the live text is: find the list whose first child (page model `0x080F4094`)
+low byte at +0x08 reads 0 (open), walk its children, label each row by var_id
+from labels.json, mark the one with state byte 1 as selected.
