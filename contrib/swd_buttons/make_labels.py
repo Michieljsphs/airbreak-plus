@@ -6,6 +6,7 @@ Option labels come from the descriptor's base string ID; 'allowed' is the
 permission-mask bit (the editor hides options that are not allowed, e.g. Pediatric mask).
 """
 import json, os, re, subprocess, sys
+HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 fw = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "stm32.bin")
 out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), "labels.json")
@@ -47,6 +48,10 @@ print(json.dumps({i: s for i in range(t.count) if (s := t.get(i))}))"""
 strings = json.loads(subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "python"), fw],
                                     capture_output=True, text=True, check=True).stdout)
 res["strings"] = strings
+sys.path.insert(0, HERE)
+import icons  # noqa: E402
+with open(fw, "rb") as f:
+    print(icons.export(f.read(), os.path.join(HERE, "icons")), "icons -> icons/")
 # software ID of this build and where it is in flash: the settings writer compares it with the device
 info = subprocess.run(tool + [fw, "info"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, env=dict(os.environ, PYTHONIOENCODING="utf-8")).stdout
 sid = re.search(r"(?m)^\s*SID\s+(\S+)", info).group(1)

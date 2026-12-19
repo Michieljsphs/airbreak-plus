@@ -22,6 +22,9 @@ VT_COMBINED = (0x080F3788, 0x080F2B1C)   # number with an Off/On/Auto variable b
 VT_USAGE, VT_AHI, VT_SEAL = 0x080F345C, 0x080F33E8, 0x080F34D0   # tall rows of the Sleep Report
 REPORT_VTS = (VT_USAGE, VT_AHI, VT_SEAL, 0x080F35B8, 0x080F362C, 0x080F3218)
 COMBINED_VARS = (0x240, 0x226, 0x224, 0x218)   # Ramp Time, Tube Temp., Humidity Level, Rise Time
+NO_DATA = 0x10            # variable flag: nothing measured yet
+G4_RAM, G4_VAR, G8_RAM = 0x20009688, 0x1E, 0x200104A0   # {flags, value} of numbers; of options
+PATIENT, CLINICAL = (0x4, 0x9, 0x3E), (0x62, 0x68, 0x10A, 0xC1)   # pages without and with the open lock
 NOT_SELECTED, SELECTED, EDITING = 0, 1, 2
 STATES = {SELECTED: "selected", EDITING: "editing"}
 H = 320
@@ -49,6 +52,7 @@ def _rect(w):
 class Screen:
     def __init__(self, labels=None):
         self.labels, self.strings, self.firmware = load_labels() if labels is None else labels
+        self.clinical = False     # stays as it was on pages both menus share (About)
         self.pages = []   # lists and tab bars: {"key", "addr", "rec", "kind", "kids": [(addr, vt, rec)]}
 
     # ---- once after connecting: the windows exist from boot and stay where they are
@@ -91,16 +95,16 @@ class Screen:
 
     # ---- every poll
     def snapshot(self, words):
-        """{"current": page or None, "editor": popup or None}
+        """{"current": page or None, "editor": popup or None, "clinical": open lock in the header}
 
         page   = {"title", "key", "kind": "list" | "home", "rows", "pos": (index, count)}
-        row    = {"name", "text", "state", "here", "kind", "rect"}; only rows the firmware shows.
+        row    = {"name", "text", "state", "here", "kind", "rect", "icon": bitmap address or 0}; only rows the firmware shows.
                  "here": the knob is on this row; headings and report rows have no other sign of it.
         editor = {"name", "text", "options": [{"name", "here", "chosen", "rect"}]}
         """
         if not self.pages:
             self.discover(words)
-        snap = {"current": None, "editor": None}
+        snap = {"current": None, "editor": None, "clinical": False}
         page = None
         for p in self.pages:
             if words(p["rec"] + 0x24, 1)[0] & VISIBLE:
@@ -123,6 +127,9 @@ class Screen:
             rows.append(row)
             if row["state"] == EDITING and (vt == VT_ENUM or vt == VT_COMBINED[0]):
                 snap["editor"] = self._editor(words, a, vt, row)
+        if page["key"] in PATIENT + CLINICAL:
+            self.clinical = page["key"] in CLINICAL
+        snap["clinical"] = self.clinical
         snap["current"] = {"title": page["title"], "key": page["key"], "kind": page["kind"], "rows": rows,
                            "pos": (shown.index(here) if here in shown else 0, len(shown))}
         return snap
@@ -139,7 +146,7 @@ class Screen:
         """Name, value and state of one row or tile."""
         w = words(addr + 8, 5)                      # header, value, flags, +0x14, +0x18
         ident, raw, flags = w[0] >> 16, w[1], w[2]
-        row = {"name": "", "text": "", "state": w[0] & 0xFF, "kind": "row"}
+        row = {"name": "", "text": "", "state": w[0] & 0xFF, "kind": "row", "icon": 0}
         text = lambda i: self.strings.get(i, "")
         lab = self.labels.get(ident, {})
         if vt == VT_HEADING:
@@ -147,7 +154,7 @@ class Screen:
         elif vt == VT_BUTTON:
             row.update(name=text(ident), kind="link" if index else "back")
         elif vt == VT_TILE:
-            row.update(name=text(w[4] & 0xFFFF), kind="tile")
+            row.update(name=text(w[4] & 0xFFFF), kind="tile", icon=flags)
         elif vt == VT_LINK:
             row.update(name=text(flags >> 16) or lab.get("name") or "", kind="link")
         elif vt == VT_ACTION:
@@ -156,6 +163,13 @@ class Screen:
             second = w[3] & 0xFFFF
             row.update(name=f"{text(flags >> 16)} {text(second)}".strip(), kind="tall",
                        text=f"{raw // 60}:{raw % 60:02d}" if vt == VT_USAGE else self._value(ident, vt, raw, 0))
+            if vt != VT_USAGE:
+                var_flags, value = self._variable(words, ident)
+                if vt == VT_SEAL:                   # two bitmaps: good (also without data) and bad
+                    good = var_flags & NO_DATA or value
+                    row["icon"] = w[4] if good else words(addr + 0x1C, 1)[0]
+                elif var_flags & NO_DATA:
+                    row["text"] = "--"
         else:
             if row["state"] == EDITING and w[3] >> 20 == 0x080:
                 raw = w[4]                          # the number while it is being edited
@@ -163,6 +177,15 @@ class Screen:
             if vt in VT_COMBINED:
                 row["text"] = self._combined(words, w[4], ident, vt, flags, row["state"]) or row["text"]
         return row
+
+    @staticmethod
+    def _variable(words, var):
+        """(flags, stored value)"""
+        if var >= G8_VAR:
+            w = words(G8_RAM + 4 * (var - G8_VAR), 1)[0]
+            return w & 0xFFFF, w >> 16 & 0xFF
+        flags, value = words(G4_RAM + 8 * (var - G4_VAR), 2)
+        return flags & 0xFFFF, value
 
     def _combined(self, words, model, ident, vt, flags, state):
         """Text of a number with an Off/On/Auto variable. The row's own copy of the number goes

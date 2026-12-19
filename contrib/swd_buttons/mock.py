@@ -1,14 +1,20 @@
 """Drawn 240x320 copy of the AirSense screen, from Screen.snapshot() (see screen.py).
 
-Row positions come from the device's window records; colours and layout were taken from
-screenshots of the same firmware in the Renode emulator. Not drawn: the header contents (climate
-values), icons, the numeric editor's dial and the therapy screen.
+Row positions come from the device's window records; layout and icon positions were taken from
+screenshots of the same firmware in the Renode emulator. The icons are the firmware's own bitmaps
+(icons/, written by make_labels.py); without them simple shapes are drawn. The emulator shows red
+and blue swapped (it ignores the panel's BGR setting), the colours here are the real ones. Not drawn:
+the header's climate values, the numeric editor's dial and the therapy screen.
 """
+import os
 import tkinter as tk
 
+import icons
+
 W, H, TOP = 240, 320, 33
-BG, ROW, HEAD, EDGE, SEL = "#000000", "#626562", "#414041", "#949594", "#cd9900"
-POPUP, FG, DIM, GREEN = "#202420", "#ffffff", "#9a9a9a", "#41c88c"
+BG, ROW, HEAD, EDGE, SEL = "#000000", "#626562", "#414041", "#949594", "#0099cd"
+POPUP, FG, DIM, GREEN = "#202420", "#ffffff", "#9a9a9a", "#8cc841"
+ICONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
 FONT, SMALL, BIG = ("Verdana", -17), ("Verdana", -11), ("Verdana", -26, "bold")
 
 
@@ -16,6 +22,7 @@ class Mock:
     def __init__(self, parent):
         self.canvas = tk.Canvas(parent, width=W, height=H, bg=BG, highlightthickness=1,
                                 highlightbackground="#555")
+        self.files, self.images = icons.files(ICONS), {}
         self.draw(None)
 
     def draw(self, snap):
@@ -34,6 +41,17 @@ class Mock:
             self._editor(snap["editor"])
         c.create_rectangle(0, 0, W, TOP - 1, fill=BG, outline="")
         c.create_text(10, 16, text=page["title"], fill=DIM, anchor="w", font=SMALL)
+        if snap["clinical"]:
+            self._icon(icons.UNLOCKED, 216, 0)
+
+    def _icon(self, addr, x, y):
+        """Draw a bitmap of the firmware; False if it was not exported."""
+        if addr not in self.files:
+            return False
+        if addr not in self.images:
+            self.images[addr] = tk.PhotoImage(master=self.canvas, file=self.files[addr])
+        self.canvas.create_image(x, y, image=self.images[addr], anchor="nw")
+        return True
 
     def _middle(self, text):
         self.canvas.create_text(W // 2, H // 2, text=text, fill=DIM, font=FONT)
@@ -57,8 +75,14 @@ class Mock:
         self._box(r["rect"], SEL if r["state"] else HEAD if r["kind"] == "heading" else ROW)
         if r["kind"] == "tall":
             self.canvas.create_text(x0 + 5, mid, text=r["name"].replace(" ", "\n", 1), anchor="w", font=FONT, fill=FG)
+            if r["icon"] and self._icon(r["icon"], x1 - 57, y0 + 8):
+                return None
             return self._text(x1 - 4, mid, r["text"], "e", BIG)
+        if r["kind"] == "back" and self._icon(icons.BACK, x0 + 5, y0 + 12):
+            return self._text(x0 + 22, mid, r["name"])
         self._text(x0 + 5, mid, ("< " if r["kind"] == "back" else "") + r["name"])
+        if r["kind"] == "link" and self._icon(icons.NEXT, x1 - 16, y0 + 12):
+            return None
         if r["state"] == 2:                         # edited in place
             self._box((x1 - 12 - 9 * len(r["text"]), y0, x1, y1), FG, edge=False)
         self._text(x1 - 4, mid, ">" if r["kind"] == "link" else r["text"], "e",
@@ -68,7 +92,8 @@ class Mock:
         x0, y0, x1, y1 = r["rect"]
         self._box(r["rect"], SEL if r["state"] else ROW)
         self._text((x0 + x1) // 2, y1 - 20, r["name"], "center")
-        if r["state"]:
+        self._icon(r["icon"], x0 + 59, y0 + (10 if y1 - y0 > 130 else 5))
+        if r["state"] and not self._icon(icons.TILE_ARROW, x1 - 28, (y0 + y1) // 2 - 14):
             self._text(x1 - 10, (y0 + y1) // 2, ">", "e", BIG)
 
     def _bar(self, index, count):
@@ -82,8 +107,15 @@ class Mock:
             x0, y0, x1, y1 = o["rect"]
             mid = (y0 + y1) // 2 + 1
             self._box(o["rect"], SEL if o["here"] else ROW)
+            back = o["name"].startswith("< ")
+            if back and self._icon(icons.BACK, x0 + 5, y0 + 10):
+                self._text(x0 + 22, mid, o["name"][2:])
+                continue
             self._text(x0 + 5, mid, o["name"])
-            if not o["name"].startswith("< "):
+            if self._icon(icons.RADIO_RING, 205, y0 + 8) if not back else True:
+                if o["chosen"]:
+                    self._icon(icons.RADIO_DOT, 205, y0 + 8)
+            else:
                 self.canvas.create_oval(x1 - 26, mid - 10, x1 - 8, mid + 8, outline=FG, width=2)
                 if o["chosen"]:
                     self.canvas.create_oval(x1 - 22, mid - 6, x1 - 12, mid + 4, fill=FG, outline="")
