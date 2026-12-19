@@ -30,18 +30,36 @@ test/develop unless asked.
 
 ## Current task: reconstructed live screen in gui.py
 
-Step b is built: `screen.py` + a "Screen" box in gui.py show, as text, every
-list page that has a selected/editing row ("Page 0x680315e8: [Mask] = Full Face
-(selected)") and the home tab index. It reads only RAM (about 0.03 s per poll,
-objects discovered once after Connect), labels come from `labels.json`
-(`make_labels.py`, offline). Findings: gui-registry-notes.md (runs 1-6).
+State: the "Screen" box in gui.py (logic in `screen.py`) shows, as text, the home
+tab index and every open page with its selected/editing row and the values of
+read-only report rows, e.g. `Page with Mode, ...: [Mode] = VAuto (selected)`.
+It reads only RAM (about 0.03 s per poll; objects are discovered once after
+Connect). Names, enum option labels, scales and units come from `labels.json`
+(`make_labels.py`, offline, firmware SX567-0401 = stm32.bin). Findings and
+field layouts: gui-registry-notes.md (runs 1-7).
 
-Open points: the page title (which list is on screen; lists do not change when
-Options closes, so use the row state bytes as now or find the page model's
-open flag), numeric value scaling and units (raw row +0x0C, e.g. Tube Temp
-0x12C = 300, probably tenths of a degree; scale is in the descriptors),
-rows without a var_id (vtables 0x080F3A90, 0x080F3B58, 0x080F41F4, 0x080F2BB8),
-Reports/therapy screens, then step c (a drawn 240x320 mock).
-Tools: explore/snap.py, enum_editor.py, lists.py, peek.py (read-only, own
-OpenOCD, button window must be disconnected). The ST-Link dropped off WSL
-several times during the exploration: reattach with ./usbattach.sh 'ST-?Link'.
+How it works in short: window registry -> lists (vtable 0x080F5940) hold their
+rows in display order from +0x48; every row has +0x08 state byte (1 selected,
+2 editing) and var_id in bytes 2..3, +0x0C raw value; the page model (first
+child, 0x080F4094) +0x08 low byte 0 = page open. Enum editor: gui-registry-notes.md run 3.
+
+Verified on the device: numeric rows, Start Mask Fit and Start Warm
+Up are recognised. Not verified: scaled numeric values against the real screen,
+and the report values (added last; values come from the descriptor scale, e.g.
+Usage 61 shows "1.0 hrs", check against the Reports page).
+
+Open points:
+- Reports: compare the "report:" line with the Reports screen (lists with
+  keys 0x3E and 0xC1 hold Usage/AHI/Days Used/Pressure/Leak/...; 0x5B is a
+  short summary page, 0xF6 the device info page). Value formats (hours,
+  percent, mm:ss) may need adjusting.
+- Page titles are not in memory (the device has the Climate header on, so the
+  titles are not visible anyway); pages are named after their first named row.
+  Only My Options (0x9) has a fixed title in `TITLES`.
+- Rows without a var_id name (buttons such as var 0x61/0x7D/0x6E/0x52) and
+  the live therapy screen (gauges, graph) are not decoded.
+- Step c: a drawn 240x320 mock.
+
+Tools (read-only, own OpenOCD on port 6667, button window must be
+disconnected): explore/snap.py, enum_editor.py, lists.py, pages.py, peek.py.
+The ST-Link dropped off WSL several times: reattach with ./usbattach.sh 'ST-?Link'.
