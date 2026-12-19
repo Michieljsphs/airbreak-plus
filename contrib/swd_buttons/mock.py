@@ -32,7 +32,7 @@ class Mock:
             return self._middle("not connected")
         page = snap["current"]
         if page is None:
-            return self._middle("no menu on the screen")
+            return self._message(snap["message"]) if snap["message"] else self._middle("no menu on the screen")
         for r in page["rows"]:
             (self._tile if r["kind"] == "tile" else self._row)(r)
         if page["kind"] == "list":
@@ -43,6 +43,8 @@ class Mock:
         c.create_text(10, 16, text=page["title"], fill=DIM, anchor="w", font=SMALL)
         if snap["clinical"]:
             self._icon(icons.UNLOCKED, 216, 0)
+        if snap["message"]:
+            self._message(snap["message"])
 
     def _icon(self, addr, x, y):
         """Draw a bitmap of the firmware; False if it was not exported."""
@@ -100,6 +102,20 @@ class Mock:
         self.canvas.create_line(235, TOP, 235, H, fill=HEAD)
         y = TOP + (index * (H - TOP - 62) // (count - 1) if count > 1 else 0)
         self.canvas.create_rectangle(233, y, 239, y + 62, fill=EDGE, outline="")
+
+    def _message(self, msg):
+        """Title, text and the buttons at the bottom; the selected button has the bar's colour."""
+        self._box((0, TOP, W, H), POPUP, edge=False)
+        self._box((10, 54, 229, 89), HEAD)
+        self._text(W // 2, 72, msg["title"], "center")
+        top = 270 - 36 * len(msg["buttons"])
+        self._box((10, 90, 229, top - 1), HEAD)
+        self.canvas.create_text(W // 2, (90 + top) // 2, text=msg["text"], width=212, justify="center",
+                                fill=FG, font=FONT)
+        for i, (name, selected) in enumerate(msg["buttons"]):
+            y = top + 36 * i
+            self._box((10, y, 229, y + 35), SEL if selected else ROW)
+            self._text(W // 2, y + 18, name, "center")
 
     def _editor(self, ed):
         self._box((0, TOP, W, H), POPUP, edge=False)

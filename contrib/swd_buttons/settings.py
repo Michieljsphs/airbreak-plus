@@ -21,6 +21,7 @@ MODES = {0: "reset", 1: "standby", 4: "therapy", 5: "mask fit", 7: "system error
 G4, G4_VAR = 0x20009688, 0x1E      # number variables: {flags, value}, 8 bytes each
 G8 = 0x200104A0                    # option variables: {flags u16, value u8}, 4 bytes each
 VIS, EDT = 2, 4
+MESSAGE_WAIT = 120        # seconds to wait for the user to answer a message on the device
 HOME, CLINICAL_HOME, OPTIONS, CLINICAL, LCD = 0x4, 0x62, 0x9, 0x68, 0x10A
 # Changing these would alter the text or units everything here is compared with, or is not a setting.
 SKIP = {0x212: "Language", 0x1F6: "Date", 0x1FA: "Time", 0x28C: "Press. Units", 0x22A: "Temp. Units",
@@ -153,6 +154,10 @@ class Settings:
         return next(p for p in self.screen.pages if p["key"] == key)
 
 
+class NotAnswered(Failed):
+    """A message on the device stayed up."""
+
+
 class Writer(Settings):
     """Changes settings through the menu. Use one instance per batch: begin(), set()..., finish()."""
 
@@ -160,21 +165,46 @@ class Writer(Settings):
         super().__init__(screen)
         self.dev = dev
         self.entered_clinical = False
+        self.interrupted = False        # a message came up since this was cleared
 
     # ---- checks before every press
     def _guard(self):
-        if self.dev.stopped():
-            raise Failed("stopped")
-        standby, name = self.run_mode(self.dev.words)
-        if not standby:
-            raise Failed(f"the device is not in standby ({name})")
+        """Raises Failed if the next press is not allowed. A message on the device takes every
+        press, so wait until the user has answered it (never answer it for them)."""
+        waited, told = 0.0, None
+        while True:
+            if self.dev.stopped():
+                raise Failed("stopped")
+            standby, name = self.run_mode(self.dev.words)
+            if not standby:
+                raise Failed(f"the device is not in standby ({name})")
+            msg = self.screen.message(self.dev.words)
+            if msg is None:
+                if waited:
+                    self.dev.note("the message is closed, going on")
+                    self.dev.wait(0.5)
+                return
+            if waited > MESSAGE_WAIT:
+                raise NotAnswered(f"a message on the device was not closed: {self.screen.message_text(msg)}")
+            if told != msg["text"]:
+                told, self.interrupted = msg["text"], True
+                self.dev.note("Waiting for you, the device shows a message. " + self.screen.message_text(msg))
+            self.dev.answer()
+            self.dev.wait(0.2)
+            waited += 0.2
 
     def _turn(self, n):
         self._guard()
         self.dev.knob("cw" if n > 0 else "ccw", abs(n))
 
-    def _push(self):
+    def _push(self, check=None):
+        """check() raises Failed if a push would do something else than meant."""
         self._guard()
+        while check:
+            check()
+            if self.screen.message(self.dev.words) is None:
+                break
+            self._guard()                           # it came up just now; check again afterwards
         self.dev.push()
 
     def _until(self, test, seconds):
@@ -204,10 +234,10 @@ class Writer(Settings):
         return self.dev.words(page["kids"][index][0] + 8, 1)[0] & 0xFF
 
     def begin(self):
-        self._guard()
         problem = self.firmware_problem(self.dev.words)
         if problem:
             raise Failed(problem)
+        self._guard()
         page = self._open()
         if page is None:
             raise Failed("no menu or home screen on the display; press Home first")
@@ -280,31 +310,52 @@ class Writer(Settings):
         keys = [k for _, k in it["choices"]]
         if target not in keys:
             raise Failed("not a possible value")
-        if self.stored(self.dev.words, it) == target:
-            return
+        for attempt in range(5):
+            if self.stored(self.dev.words, it) == target:
+                return
+            self.interrupted = False
+            try:
+                return self._change(it, keys, target)
+            except NotAnswered:
+                raise
+            except Failed:
+                # a message closes an open setting without saving it: start again after the answer
+                if attempt == 4 or not (self.interrupted or self.screen.message(self.dev.words)):
+                    raise
+                self._guard()
+
+    def _change(self, it, keys, target):
         self.dev.note(f"{it['name']}: opening the menu")
         page = self._go_page(it["page"])
         self._goto(page, it["index"])
-        if self.dev.words(it["addr"] + 8, 1)[0] & 0xFFFF00FF != it["var"] << 16 | sc.SELECTED:
-            raise Failed("the selected row is not the expected one")
+
+        def right_row():
+            if self.dev.words(it["addr"] + 8, 1)[0] & 0xFFFF00FF != it["var"] << 16 | sc.SELECTED:
+                raise Failed("the selected row is not the expected one")
+
+        def right_value():
+            if self._state(page, it["index"]) != sc.EDITING or self._edited(it) != target:
+                raise Failed("the value changed before it could be confirmed")
+
         self.dev.note(f"{it['name']}: setting {self.label(it, target)}")
-        self._push()
+        self._push(right_row)
         if not self._until(lambda: self._state(page, it["index"]) == sc.EDITING, 2):
             raise Failed("the row doesn't open for editing")
         try:
-            self._dial(it, keys, target)
-            self._guard()
-            if self._state(page, it["index"]) != sc.EDITING or self._edited(it) != target:
-                raise Failed("the value changed before it could be confirmed")
+            self._dial(page, it, keys, target)
+            self._push(right_value)
+        except Failed as e:
+            if self._cancel(page, it):
+                raise
+            raise Failed(f"{e}. The setting is still open on the device: press Home there to leave it unsaved")
         except Exception:
             self._cancel(page, it)
             raise
-        self._push()
         if not self._until(lambda: self.stored(self.dev.words, it) == target
                            and self._state(page, it["index"]) != sc.EDITING, 4):
             raise Failed(f"not saved: the device has {self.label(it, self.stored(self.dev.words, it))}")
 
-    def _dial(self, it, keys, target):
+    def _dial(self, page, it, keys, target):
         stuck = 0
         for _ in range(60):
             now = self._edited(it)
@@ -313,6 +364,9 @@ class Writer(Settings):
                 if self._edited(it) == target:
                     return
                 continue
+            self._guard()
+            if self._state(page, it["index"]) != sc.EDITING:
+                raise Failed("the setting was closed on the device")
             n = keys.index(target) - (keys.index(now) if now in keys else -1)
             self._turn(max(-10, min(10, n)))
             if not self._until(lambda: self._edited(it) != now, 0.6):
@@ -340,15 +394,16 @@ class Writer(Settings):
         return item[2] if item[0] & 0xFF == 1 else None
 
     def _cancel(self, page, it):
-        """Leave the editor without saving."""
-        if self._state(page, it["index"]) == sc.EDITING:
-            self.dev.home()
-            self._until(lambda: self._open() is not page or self._state(page, it["index"]) != sc.EDITING, 2)
+        """Leave the editor without saving. False if it is still open."""
+        if self._state(page, it["index"]) != sc.EDITING:
+            return True
+        self.dev.home()
+        return self._until(lambda: self._open() is not page or self._state(page, it["index"]) != sc.EDITING, 2)
 
     def finish(self):
         """Back to the home screen, and out of the clinical menu if we opened it."""
         try:
-            if self._open() is not None and not self.dev.stopped():
+            if self._open() is not None and not self.dev.stopped() and not self.screen.message(self.dev.words):
                 self._go_page(HOME if self.entered_clinical else self._home_of())
         finally:
             self.dev.rest()

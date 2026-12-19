@@ -319,6 +319,14 @@ class MenuDev:
     def rest(self):
         """Nothing to do: `knob` lets go of the lines after every turn."""
 
+    def answer(self):
+        """A message is on the device: pass on one press or turn the user made in the window for it."""
+        try:
+            text = self.app.answers.get_nowait()
+        except queue.Empty:
+            return
+        self._press(text, 5.0)
+
     def wait(self, seconds):
         time.sleep(seconds)
         if time.time() - self.shown > 0.4:      # keep the drawing live meanwhile
@@ -350,6 +358,7 @@ class App:
         self.settings_busy = False
         self.applying = False
         self.stop_apply = threading.Event()
+        self.message, self.answers = None, queue.Queue()    # message box on the device; presses for it during Apply
         threading.Thread(target=self._worker, daemon=True).start()
 
         pad = dict(padx=4, pady=4)
@@ -523,7 +532,10 @@ class App:
             self.write("not connected")
             return
         if self.applying:
-            self.write("settings are being applied; press Stop first")
+            if self.message and re.match(r"combo \{push\} |knob ", text):
+                self.answers.put(text)
+            else:
+                self.write("settings are being applied; press Stop first")
             return
         self.jobs.put(("cmd", (text, show)))
 
@@ -752,7 +764,11 @@ class App:
                 elif kind == "screen":
                     self.screen_busy = False
                     text, snap = arg if isinstance(arg, tuple) else (arg, None)
-                    self.screen_txt.configure(text=text or "not connected", fg="black" if text else "gray")
+                    self.message = snap["message"] if snap else None
+                    if self.message is None:
+                        self.answers = queue.Queue()    # a second click was meant for the closed message
+                    self.screen_txt.configure(text=text or "not connected",
+                                              fg="#b00000" if self.message else "black" if text else "gray")
                     self.mock.draw(snap)
                 elif kind == "humid_err":
                     self.live.offline(arg)

@@ -24,6 +24,9 @@ REPORT_VTS = (VT_USAGE, VT_AHI, VT_SEAL, 0x080F35B8, 0x080F362C, 0x080F3218)
 COMBINED_VARS = (0x240, 0x226, 0x224, 0x218)   # Ramp Time, Tube Temp., Humidity Level, Rise Time
 NO_DATA = 0x10            # variable flag: nothing measured yet
 G4_RAM, G4_VAR, G8_RAM = 0x20009688, 0x1E, 0x200104A0   # {flags, value} of numbers; of options
+MESSAGE = 0x6800BA24      # message box that is up (0 = none); the next word's low byte: on the display
+MSG_TITLE, MSG_TEXT = (0x6800B7FC, 32), (0x6800B004, 192)    # its texts as drawn: address, bytes
+VT_MSG_OK, VT_MSG_YESNO, VT_MSG_PLAIN = 0x080F5408, 0x080F5450, 0x080F53C0
 PATIENT, CLINICAL = (0x4, 0x9, 0x3E), (0x62, 0x68, 0x10A, 0xC1)   # pages without and with the open lock
 NOT_SELECTED, SELECTED, EDITING = 0, 1, 2
 STATES = {SELECTED: "selected", EDITING: "editing"}
@@ -95,7 +98,8 @@ class Screen:
 
     # ---- every poll
     def snapshot(self, words):
-        """{"current": page or None, "editor": popup or None, "clinical": open lock in the header}
+        """{"current": page or None, "editor": popup or None, "clinical": open lock in the header,
+            "message": box over the page or None, see message()}
 
         page   = {"title", "key", "kind": "list" | "home", "rows", "pos": (index, count)}
         row    = {"name", "text", "state", "here", "kind", "rect", "icon": bitmap address or 0}; only rows the firmware shows.
@@ -104,7 +108,7 @@ class Screen:
         """
         if not self.pages:
             self.discover(words)
-        snap = {"current": None, "editor": None, "clinical": False}
+        snap = {"current": None, "editor": None, "clinical": False, "message": self.message(words)}
         page = None
         for p in self.pages:
             if words(p["rec"] + 0x24, 1)[0] & VISIBLE:
@@ -133,6 +137,32 @@ class Screen:
         snap["current"] = {"title": page["title"], "key": page["key"], "kind": page["kind"], "rows": rows,
                            "pos": (shown.index(here) if here in shown else 0, len(shown))}
         return snap
+
+    def message(self, words):
+        """The message box that takes the buttons and the knob, or None.
+
+        {"title", "text", "buttons": [(text, selected)], "push": what pushing the knob does}
+        """
+        box, shown = words(MESSAGE, 2)
+        if not box or not shown & 0xFF:
+            return None
+        w = words(box, 9)
+        msg = {"title": self._string(words, MSG_TITLE), "text": self._string(words, MSG_TEXT), "buttons": [], "push": ""}
+        if w[0] == VT_MSG_OK:
+            name = self.strings.get(w[7] & 0xFFFF, "OK")
+            msg.update(buttons=[(name, True)], push=name)
+        elif w[0] == VT_MSG_YESNO:
+            no = bool(w[8] & 0xFF)                  # No is on top and selected first
+            names = [self.strings.get(0x147, "No"), self.strings.get(0x148, "Yes")]
+            msg.update(buttons=[(names[0], no), (names[1], not no)], push=names[not no])
+        elif w[0] == VT_MSG_PLAIN:
+            msg["push"] = "close"
+        return msg
+
+    @staticmethod
+    def _string(words, where):
+        raw = b"".join(w.to_bytes(4, "little") for w in words(where[0], where[1] // 4))
+        return raw.split(b"\0")[0].decode("utf-8", "replace").strip()
 
     @staticmethod
     def _windows(words, recs):
@@ -255,7 +285,18 @@ class Screen:
     def read(self, words):
         return self.text(self.snapshot(words))
 
+    @staticmethod
+    def message_text(msg):
+        """One line: title, text and what to do."""
+        text = " ".join(msg["text"].split())
+        if not msg["push"]:
+            return f"{msg['title']}: {text}"
+        does = "closes it" if len(msg["buttons"]) < 2 else f"= {msg['push']}, the knob changes the choice"
+        return f"{msg['title']}: {text} (Push {does})"
+
     def text(self, snap):
+        if snap["message"]:
+            return "Message on the device\n" + self.message_text(snap["message"])
         page = snap["current"]
         if page is None:
             return "No menu on the screen (therapy or message screen)"
