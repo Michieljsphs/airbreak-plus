@@ -53,6 +53,25 @@ Open points:
 
 To look at a screen without the device: explore/emu_probe.sh and emu_check.py (emulator, scratch copy).
 
+## Settings tab in gui.py
+
+Shows every setting of the Clinical menu, the LCD page and Airplane Mode / Pressure Relief, and changes
+them. `settings.py` reads and writes, `settings_tab.py` is the window part.
+
+- **Reading:** stored values and visible/editable flags come from the firmware's variable tables
+  (G4 0x20009688, G8 0x200104A0; gui-registry-notes.md, run 10). No menu needed, every 2 s.
+- **Writing:** never writes variables. It opens the menu with the injector, turns the knob to the row and
+  the value, reads both back before each confirming push, then checks the stored value. The firmware does the
+  limits and the saving. On failure or Stop it leaves the editor with Home, which does not save.
+- **Locked** unless the run mode (var 0x20F) is 1 = standby and labels.json was made from the build on the
+  device (software ID and both checksum words). So after a new build: dump_flash.py and make_labels.py first.
+- Left out: Language, date, time, units, Restore Defaults, Erase Data.
+- The first failed change ends the batch; what was saved before stays.
+
+Tested in the emulator with the device's firmware (explore/emu_settings.py: clinical, safety, therapy;
+explore/emu_openocd.py: the whole window). On the device only reading was tested.
+**Not yet done: a first change on the device**, with the user watching (Leak Alert, for example).
+
 Tools (read-only, own OpenOCD on port 6667, button window must be
 disconnected): explore/snap.py, enum_editor.py, lists.py, pages.py, peek.py.
 The ST-Link dropped off WSL several times: reattach with ./usbattach.sh 'ST-?Link'.
