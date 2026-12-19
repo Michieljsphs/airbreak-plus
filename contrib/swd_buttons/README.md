@@ -34,6 +34,9 @@ the same OpenOCD connection. Coupling and Min Tube are fields there
 `-o` to a new tmp/humid-live-DATE-TIME.csv. The variable table is taken from
 read-humid-start.sh itself; the estimate is a Python copy of its awk code.
 
+"Total power" is the tube heater plus the plate heater. They share one power
+budget, which the firmware limits to 97 %.
+
 Tick a value to draw it in the chart, which has one panel per unit. The
 chart shows the last 5 minutes; pick or type another number of minutes
 (0.5 to 720). Values are kept for 12 hours while the window is open, ticked

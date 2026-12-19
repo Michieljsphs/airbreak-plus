@@ -23,6 +23,7 @@ SERIES = {
     "HPT": ("Plate", "Plate temperature", "°C", 1, 1),
     "PPA": ("Plate", "Plate heater", "%", 0, 1),
     "HPM": ("Plate", "Plate heater median", "%", 0, 6),
+    "sum_power": ("Both heaters", "Total power", "%", 0, 7),
     "HAT": ("Air", "Room temperature", "°C", 1, 3),
     "HAH": ("Air", "Room humidity", "%", 0, 3),
     "BFF": ("Air", "Blower flow", "L/min", 1, 0),
@@ -35,7 +36,7 @@ SERIES = {
     "est_needed": ("Estimate", "Tube for 100 % RH", "°C", 1, 5),
     "est_cap": ("Estimate", "Tube cap", "°C", 1, 4),
 }
-ON_AT_START = ("HTT", "HPT", "HTS", "TPA", "PPA", "BFF")
+ON_AT_START = ("HTT", "HPT", "HTS", "TPA", "PPA", "sum_power", "BFF")
 PANELS = ("°C", "%", "L/min", "g/m³")
 MIN_SPAN = {"°C": 2, "%": 10, "L/min": 5, "g/m³": 2}
 
@@ -61,7 +62,7 @@ class LiveTab(tk.Frame):
                 self.series[name] = ("Other", desc[:24], UNITS.get(unit, unit), 1, extra % len(COLORS))
                 extra += 1
         known = {name for name, *_ in hvars}
-        self.series = {k: s for k, s in self.series.items() if k in known or k.startswith("est_")}
+        self.series = {k: s for k, s in self.series.items() if k in known or k.startswith(("est_", "sum_"))}
 
         top = tk.Frame(self)
         top.pack(fill="x", padx=4, pady=4)
@@ -80,7 +81,7 @@ class LiveTab(tk.Frame):
         self.ticks, self.value_lbl = {}, {}
         rows, seen = [0, 0], {}
         for key, (group, label, unit, _, color) in self.series.items():
-            side = 0 if group in ("Tube", "Plate") else 1
+            side = 0 if group in ("Tube", "Plate", "Both heaters") else 1
             col = side * 5
             if group not in seen:
                 seen[group] = True

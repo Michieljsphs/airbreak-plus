@@ -122,7 +122,8 @@ def humid_report(v, st, coupling, min_tube):
     if phase == "warm-up: tube capped":
         text += f", tube setpoint {setp:.1f} °C"
     est = {"est_plate": plate_bound, "est_power": power if power >= 0 else None, "est_mask": ah,
-           "est_rh": rh, "est_needed": needed, "est_cap": cap}
+           "est_rh": rh, "est_needed": needed, "est_cap": cap,
+           "sum_power": g("TPA") + g("PPA")}     # shares of one budget, at most 97 %
     capped_now = phase == "warm-up: tube capped"
     csv = ("%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f" % (
         time.strftime("%H:%M:%S"), g("HTS"), g("HTT"), g("TPA"), g("HPT"), g("PPA"), g("HPM"),
