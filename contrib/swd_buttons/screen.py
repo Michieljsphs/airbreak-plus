@@ -13,6 +13,7 @@ VT_LIST, VT_ENUM, VT_TABS, VT_MODEL = 0x080F5940, 0x080F3714, 0x080F5900, 0x080F
 STATES = {1: "selected", 2: "editing"}
 # Read-only value rows of the report pages (Usage, AHI, Days Used, Pressure, Leak, ...):
 # +0x08 header as for other rows, +0x0C raw value (scaled by the variable descriptor).
+REPORTS_TAB = 1   # home tab bar index while the Reports page is shown (the test device, run 8)
 REPORT_VTS = (0x080F345C, 0x080F33E8, 0x080F34D0, 0x080F35B8, 0x080F362C, 0x080F3218)
 # Page titles known so far, by registry key of the list (fixed for SX567-0401).
 # The title string is not stored in the page objects (see gui-registry-notes.md, run 7);
@@ -63,9 +64,20 @@ class Screen:
         if not self.lists:
             self.discover(words)
         out = []
-        if self.tabs:
-            out.append(f"Home tab {words(self.tabs + 0x14, 1)[0]}")
+        tab = words(self.tabs + 0x14, 1)[0] if self.tabs else None
+        if tab is not None:
+            out.append(f"Home tab {tab}" + (" (Reports)" if tab == REPORTS_TAB else ""))
+        reports_done = False
         for a, rows, vts, key, model, first in self.lists:
+            # the report lists are not flagged open while Reports is shown: use the home tab
+            is_report = sum(vt in REPORT_VTS for vt in vts) >= 5
+            if is_report and tab == REPORTS_TAB and not reports_done:
+                reports_done = True
+                out.append("Reports: " + " | ".join(
+                    v for v in (self._value(*self._rowval(words, r)) for r, vt in zip(rows, vts) if vt in REPORT_VTS) if v))
+                continue
+            if is_report:
+                continue
             # page model state byte: 0 = page is open, 1 = closed (seen when leaving Options)
             if model is not None and words(model + 8, 1)[0] & 0xFF != 0:
                 continue
@@ -77,13 +89,6 @@ class Screen:
                     var = (w[0] >> 16) & 0xFFFF
                     sel.append((state, var, w[1], vt))
             line = f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-")
-            vals = []
-            for r, vt in zip(rows, vts):
-                if vt in REPORT_VTS:
-                    w = words(r + 8, 2)
-                    vals.append(self._value(w[0] >> 16 & 0xFFFF, w[1]))
-            if vals:
-                line += "\n  report: " + " | ".join(v for v in vals if v)
             out.append(line)
         return "\n".join(out)
 
@@ -100,10 +105,16 @@ class Screen:
         lab = self.labels.get(first)
         return f"Page with {lab['name']}, ..." if lab and lab.get("name") else f"Page {key:#x}"
 
+    def _rowval(self, words, row):
+        w = words(row + 8, 2)
+        return (w[0] >> 16) & 0xFFFF, w[1]
+
     def _value(self, var, value):
         lab = self.labels.get(var)
         if not lab or not lab.get("name"):
             return ""
+        if var == 0xEF:   # I:E ratio, raw 63 = 1:1.63
+            return f"{lab['name']} 1:{1 + value / 100:.1f}"
         return f"{lab['name']} {self._num(lab, value)}".rstrip()
 
     def _num(self, lab, value):

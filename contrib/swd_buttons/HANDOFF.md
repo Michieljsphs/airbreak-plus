@@ -43,16 +43,14 @@ rows in display order from +0x48; every row has +0x08 state byte (1 selected,
 2 editing) and var_id in bytes 2..3, +0x0C raw value; the page model (first
 child, 0x080F4094) +0x08 low byte 0 = page open. Enum editor: gui-registry-notes.md run 3.
 
-Verified on the device: numeric rows, Start Mask Fit and Start Warm
-Up are recognised. Not verified: scaled numeric values against the real screen,
-and the report values (added last; values come from the descriptor scale, e.g.
-Usage 61 shows "1.0 hrs", check against the Reports page).
+Verified on the device: numeric rows, Start Mask Fit, Start Warm Up
+and the report values (all matched, I:E shown as 1:x from raw/100+1). Not
+verified: scaled numeric values of settings against the real screen.
+The report lists (keys 0x3E and 0xC1, identical rows) are not flagged open while
+Reports is shown, so the "Reports:" line is keyed on the home tab bar 0x4 index
+(`REPORTS_TAB = 1` in screen.py); check that it disappears on the other tabs.
 
 Open points:
-- Reports: compare the "report:" line with the Reports screen (lists with
-  keys 0x3E and 0xC1 hold Usage/AHI/Days Used/Pressure/Leak/...; 0x5B is a
-  short summary page, 0xF6 the device info page). Value formats (hours,
-  percent, mm:ss) may need adjusting.
 - Page titles are not in memory (the device has the Climate header on, so the
   titles are not visible anyway); pages are named after their first named row.
   Only My Options (0x9) has a fixed title in `TITLES`.
