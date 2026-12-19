@@ -132,7 +132,7 @@ def expect(ok, text):
 
 def item(name, nth=0, page=None):
     """The shown item of that name."""
-    return [i for i, (shown, _) in zip(items, S.read(dev.words, items))
+    return [i for i, (shown, *_) in zip(items, S.read(dev.words, items))
             if i["name"] == name and shown and page in (None, i["page"])][nth]
 
 
@@ -198,7 +198,7 @@ def scenario():
             dev.wait(1)
             W.begin()
             change("Min Pressure", "25.0", want="further")     # above Max Pressure (20.0)
-            hidden = next(i for i, (s, _) in zip(items, S.read(dev.words, items)) if i["name"] == "Max IPAP" and not s)
+            hidden = next(i for i, (s, *_) in zip(items, S.read(dev.words, items)) if i["name"] == "Max IPAP" and not s)
             before = table()
             try:
                 W.set(hidden, 1000)
@@ -212,12 +212,13 @@ def scenario():
             dev.wait(6)
             mode = S.variable(dev.words, st.RUN_MODE)[1]
             expect(mode == 4, f"run mode in therapy is {mode}")
-            before = dev.turns
-            try:
-                W.begin()
-                expect(False, "writer started during therapy")
-            except st.Failed as e:
-                expect(dev.turns == before, f"refused: {e}")
+            # as on the device: settings can be changed during therapy, except the ones the
+            # firmware locks then (it clears their editable flag, e.g. Ramp Time)
+            locked = [i["name"] for i, (shown, _, edit) in zip(items, S.read(dev.words, items)) if shown and not edit]
+            expect("Ramp Time" in locked, f"locked during therapy: {', '.join(locked)}")
+            W.begin()
+            expect(True, "writer starts during therapy")
+            W.finish()
         dev.shot("end-" + SCENARIO)
         print(f"{'ALL OK' if not bad else f'{bad} FAILED'} in {time.time() - t0:.0f} s")
     finally:

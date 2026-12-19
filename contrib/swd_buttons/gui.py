@@ -400,9 +400,16 @@ class App:
             for n in (1, 8):
                 tk.Button(side, text=label.format("1 step" if n == 1 else f"{n} steps"), width=10, font=("Segoe UI", 10),
                           command=lambda n=sign * n: self.knob(n)).pack(pady=3)
-        power = tk.Button(main, text="Power", command=lambda: self.press(["power"]), **big)
-        power.grid(row=0, column=4, padx=(14, 4))
+        pcol = tk.Frame(main)
+        pcol.grid(row=0, column=4, padx=(14, 4))
+        power = tk.Button(pcol, text="Power", command=lambda: self.press(["power"]), **big)
+        power.pack()
         self.power_btns = [power]
+        self.allow_power = tk.BooleanVar(value=False)
+        tk.Checkbutton(pcol, text="Allow Power", font=("Segoe UI", 9, "bold"), variable=self.allow_power,
+                       command=self._power_toggled).pack(pady=(4, 0))
+        self.power_hint = tk.Label(pcol, font=("Segoe UI", 8), fg="#808080")
+        self.power_hint.pack()
 
         both = tk.Frame(box)
         both.pack(fill="x", padx=4, pady=2)
@@ -423,9 +430,6 @@ class App:
                            width=5, pady=3, selectcolor="#bcdcf5").pack(side="left", padx=2)
         tk.Entry(hold, textvariable=self.ms, width=6).pack(side="left", padx=(8, 2))
         tk.Label(hold, text="ms").pack(side="left")
-        self.allow_power = tk.BooleanVar(value=False)
-        tk.Checkbutton(hold, text="Allow Power (starts/stops therapy)", variable=self.allow_power,
-                       command=self._power_toggled).pack(side="right")
         self._power_toggled()
 
         pins = tk.Frame(box)
@@ -530,6 +534,8 @@ class App:
             pass
 
     def toggle(self):
+        self.allow_power.set(False)         # Power is off again on every Connect and Disconnect
+        self._power_toggled()
         self.stop_apply.set()
         self.conn_btn.configure(state="disabled")
         self.jobs.put(("disconnect" if self.connected else "connect", None))
@@ -565,6 +571,8 @@ class App:
         on = self.allow_power.get()
         for b in self.power_btns:
             b.configure(state="normal" if on else "disabled", fg="#b00000" if on else "black")
+        self.power_hint.configure(text="starts/stops therapy" if on else "tick to enable Power",
+                                  fg="#b00000" if on else "#808080")
 
     def _pin(self, name, level):
         """level: "0" pressed, "1" not, None unknown"""
