@@ -208,7 +208,7 @@ your **Target RH** and how humid the room air is (the device measures this).
 The idea is to warm the water to about the temperature it will need during
 therapy, so therapy starts with humid air but the water is not hotter than
 needed. With Tube Temp on Auto it uses the tube temperature the device picks
-for your humidity level. The plate is kept between 40 and 65 °C.
+for your humidity level. The plate is kept between 40 and 68 °C.
 
 It assumes a room of 20 °C. The device's own room thermometer sits inside the
 housing and reads too warm once the device has been running, and the room
@@ -220,12 +220,12 @@ and 50 % humidity:
 | 24 °C | 53 °C | 46 °C |
 | 26 °C | 58 °C | 51 °C |
 | 28 °C | 63 °C | 55 °C |
-| 30 °C | 65 °C (would be 68) | 60 °C |
+| 30 °C | 68 °C | 60 °C |
 
 Drier room air needs a hotter plate and more humid air a cooler one: at 30 °C
-and 100 %, 40 % room humidity would ask for about 70 °C (so it stays at 65)
-and 60 % for about 65 °C. These are estimates, tuned so that a 30 °C tube at
-100 % gives the 65 °C plate a device was seen to settle at during therapy.
+and 100 %, 40 % room humidity would ask for about 70 °C (so it stays at 68)
+and 60 % for about 65 °C. These are estimates, based on the plate temperature
+a device was seen to settle at during therapy.
 
 ### Warm-up Timer
 
