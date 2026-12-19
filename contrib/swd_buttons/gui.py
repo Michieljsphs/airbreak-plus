@@ -16,6 +16,8 @@ import time
 import tkinter as tk
 from tkinter import messagebox
 
+from screen import Screen
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 PORT = 6666
@@ -297,6 +299,8 @@ class App:
         self.ocd = Ocd(lambda s: self.events.put(("log", s)))
         self.jobs = queue.Queue()
         self.connected = False
+        self.screen = Screen()
+        self.screen_busy = False
         threading.Thread(target=self._worker, daemon=True).start()
 
         pad = dict(padx=4, pady=4)
@@ -355,6 +359,12 @@ class App:
         tk.Label(knob, text="works only from A=1 B=1; else turn one detent by hand",
                  fg="gray").pack(side="left", padx=6)
 
+        sbox = tk.LabelFrame(left, text="Screen (read from the GUI objects)")
+        sbox.pack(fill="x", **pad)
+        self.screen_txt = tk.Label(sbox, text="not connected", justify="left", anchor="w",
+                                   font=("Consolas", 10), fg="gray")
+        self.screen_txt.pack(fill="x", padx=4, pady=2)
+
         self.log = tk.Text(left, height=12, width=90, state="disabled", bg="#111", fg="#ddd")
         self.log.pack(fill="both", expand=True, **pad)
 
@@ -362,6 +372,7 @@ class App:
         self.root.after(100, self._drain)
         self.root.after(500, self._poll)
         self.root.after(1000, self._poll_humid)
+        self.root.after(1000, self._poll_screen)
 
     def _build_humid(self, root):
         self.hvars = load_humid_vars()
@@ -418,6 +429,12 @@ class App:
             self.humid_busy = True
             self.jobs.put(("humid", (c, m)))
         self.root.after(1000, self._poll_humid)
+
+    def _poll_screen(self):
+        if self.connected and not self.screen_busy:
+            self.screen_busy = True
+            self.jobs.put(("screen", None))
+        self.root.after(500, self._poll_screen)
 
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
@@ -502,6 +519,11 @@ class App:
                         fails = 0
                     else:
                         self.events.put(("humid", None))
+                elif kind == "screen":
+                    if self.connected:
+                        self.events.put(("screen", self.screen.read(self.ocd.words)))
+                    else:
+                        self.events.put(("screen", None))
                 elif kind == "quit":
                     self.connected = False
                     self.ocd.stop()
@@ -517,6 +539,12 @@ class App:
                     self.connected = False
                     self.ocd.stop()
                     self.events.put(("status", "not connected"))
+                    continue
+                if kind == "screen":
+                    self.events.put(("screen", f"read failed: {e}"))
+                    fails += 1
+                    if fails >= 3:
+                        self._lost(f"3 reads in a row failed: {e}")
                     continue
                 if kind in ("humid", "cmd") and arg and (kind == "humid" or not arg[1]):
                     # a background read failed: show it, give up after 3 in a row
@@ -536,6 +564,7 @@ class App:
         self.events.put(("status", "connection lost"))
         self.events.put(("state", None))
         self.events.put(("humid", None))
+        self.events.put(("screen", None))
         self.events.put(("humid_err", f"connection lost: {why}\n\nCheck the ST-Link, then press Connect."))
 
     def _drain(self):
@@ -573,6 +602,9 @@ class App:
                                 f.write(line + "\n")
                     elif arg:
                         self._set_humid(arg)
+                elif kind == "screen":
+                    self.screen_busy = False
+                    self.screen_txt.configure(text=arg or "not connected", fg="black" if arg else "gray")
                 elif kind == "humid_err":
                     self._set_humid(arg)
                 elif kind == "quit":

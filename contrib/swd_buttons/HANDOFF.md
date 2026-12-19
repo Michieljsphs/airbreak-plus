@@ -30,27 +30,18 @@ test/develop unless asked.
 
 ## Current task: reconstructed live screen in gui.py
 
-Goal: see on the desktop what the AirSense screen shows, read
-live from RAM without halting. Real LCD readback (tcl/lcd_screenshot.tcl)
-halts the CPU and is not usable live. Plan agreed:
+Step b is built: `screen.py` + a "Screen" box in gui.py show, as text, every
+list page that has a selected/editing row ("Page 0x680315e8: [Mask] = Full Face
+(selected)") and the home tab index. It reads only RAM (about 0.03 s per poll,
+objects discovered once after Connect), labels come from `labels.json`
+(`make_labels.py`, offline). Findings: gui-registry-notes.md (runs 1-6).
 
-- a) read-only exploration of the GUI registry while the user navigates by hand
-  (run 1 done, see gui-registry-notes.md)
-- b) show the result as text in gui.py (e.g. "Options > [Ramp Time] 5 min")
-- c) labels from the firmware string tables, then a drawn 240x320 mock
-
-Next exploration run, proposed and not yet done: from the home
-screen open Options, turn 4 detents clockwise one by one (~4 s apart), 2
-back, open an enum setting (Mask), move 1 and back, confirm, Home twice.
-Start the logger with `python contrib/swd_buttons/explore/snap.py 150`
-right after the user says "go" (button window must be disconnected), then match
-the timestamps with the user's steps. Questions to answer: the selected row index
-within a list, row label string IDs, enum editor fields
-(struct gui_enum_editor in patches/gui_objects.h), Reports/therapy screens.
-
-Useful repo references: patches/s10_0401_stubs.S (gui_* functions and
-variables, e.g. gui_window_registry 0x6800B9C4, gui_context 0x680000A0,
-gui_therapy_pages 0x6800BB60, gui_enum_row_methods 0x080F3714,
-gui_numeric_row_methods 0x080F2BB8), patches/gui_objects.c/.h,
-docs/custom_settings.md (menu tables: item_id, string IDs, flags),
-read-humid-start.sh (live variable addresses).
+Open points: the page title (which list is on screen; lists do not change when
+Options closes, so use the row state bytes as now or find the page model's
+open flag), numeric value scaling and units (raw row +0x0C, e.g. Tube Temp
+0x12C = 300, probably tenths of a degree; scale is in the descriptors),
+rows without a var_id (vtables 0x080F3A90, 0x080F3B58, 0x080F41F4, 0x080F2BB8),
+Reports/therapy screens, then step c (a drawn 240x320 mock).
+Tools: explore/snap.py, enum_editor.py, lists.py, peek.py (read-only, own
+OpenOCD, button window must be disconnected). The ST-Link dropped off WSL
+several times during the exploration: reattach with ./usbattach.sh 'ST-?Link'.
