@@ -155,14 +155,14 @@ is warming.
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.
   After you start therapy the graph begins at the left edge with a fixed wide
-  zoom, and only zooms in once the first 12 seconds are drawn. When the
-  pressure climbs (for example during the ramp) the green line rezooms at
-  once instead of running off the top. There are no numbers on the graph, so it shows the shape of your breathing
-  rather than exact values.
-
-**Graph** is the bar screen with the [climate chart](climate_graph.md) over the
-mode and pressure readouts and the bar; without the climate chart it is the
-same as **Bar+Graph**.
+  zoom, and only zooms in once the first 12 seconds are drawn. In those first
+  12 seconds the bottom of the graph is 0 and the middle line is the pressure
+  the ramp starts from (your pressure if the ramp is off), so the green line
+  rises from the bottom to the middle line as the blower starts, and a higher
+  pressure runs off the top. After that, when the pressure climbs (for
+  example during the ramp) the green line rezooms at once instead of running
+  off the top. There are no numbers on the graph, so it shows the shape of
+  your breathing rather than exact values.
 
 ## Humid Start
 

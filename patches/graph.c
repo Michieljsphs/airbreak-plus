@@ -507,6 +507,10 @@ typedef struct {
 	 * saved: every start of therapy begins on the climate chart again.
 	 */
 	uint8 tall;
+	/* Ramped pressure reference at the start in 0.1 cmH2O (0 until read),
+	 * and whether the first sweep has been completed.
+	 */
+	uint8 p0, swept;
 	/* Therapy timer at the start, so the first sweep begins at the left. */
 	int start;
 	short top, bottom;
@@ -545,10 +549,12 @@ STATIC void trace_rescale(trace_state_t *s) {
 		const int f = s->flow[x];
 		sum += f < 0 ? -f : f;
 		n++;
-		low = min(low, p);
+		/* Not the blower spinning up from zero at the start. */
+		if (p + 5 >= s->p0)
+			low = min(low, p);
 		high = max(high, p);
 	}
-	if (!n)
+	if (!n || low == 255)
 		return;
 	/* sum is in 0.5 L/min: scale >= 2.4 x mean is scale * n * 5 >= sum * 6. */
 	unsigned i = 0;
@@ -581,6 +587,8 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->running = 1;
 		s->rescaled = 1;
 		s->tall = 0;
+		s->p0 = 0;
+		s->swept = 0;
 		s->start = *pap_timer;
 		s->head = 0;
 		s->flow_scale = 40;
@@ -596,10 +604,27 @@ STATIC void trace_tick(therapy_worker *node) {
 	/* 1 at least: 0 marks a column not drawn yet. */
 	const int p = clamp((int)(p_command * 10.0f), 1, 255);
 	s->pressure[column] = p;
+	/* First sweep: the bottom edge is 0 cmH2O and the middle line the
+	 * ramp's start pressure (EPAP without ramp), read once the therapy
+	 * task has set it. The line then rises from the spin-up to the middle
+	 * and the ramp carries it upwards. No rescale before the first wrap.
+	 */
+	if (!s->swept && !s->p0) {
+		const int v = (int)(*cmd_epap_ramp * 10.0f);
+		if (v >= 10) {
+			s->p0 = min(v, 255);
+			s->pressure_span = v / 10;
+			s->pressure_low = s->pressure_span * 10;
+			s->rescaled = 1;
+		}
+	}
 	if (!fresh)
 		return;
+	if (wrapped)
+		s->swept = 1;
 	const int span = s->pressure_span * 10;
-	if (wrapped || p > s->pressure_low + span || p < s->pressure_low - span)
+	if (wrapped || (s->swept && (p > s->pressure_low + span ||
+				     p < s->pressure_low - span)))
 		trace_rescale(s);
 }
 
