@@ -52,7 +52,7 @@ class Screen:
             rows = [k for k in kids if objs[k] != VT_MODEL]
             model = kids[0] if kids and objs[kids[0]] == VT_MODEL else None
             if rows:
-                self.lists.append((a, rows, [objs[k] for k in rows], keys[a], model, (words(rows[0] + 8, 1)[0] >> 16) & 0xFFFF))
+                self.lists.append((a, rows, [objs[k] for k in rows], keys[a], model, self._first_named(words, rows)))
         return f"{len(objs)} objects, {len(self.lists)} lists with rows"
 
     def read(self, words):
@@ -76,11 +76,18 @@ class Screen:
             out.append(f"{self._title(key, first)}: " + ("; ".join(self._row(*s) for s in sel) or "-"))
         return "\n".join(out)
 
+    def _first_named(self, words, rows):
+        for r in rows[:8]:
+            var = (words(r + 8, 1)[0] >> 16) & 0xFFFF
+            if self.labels.get(var, {}).get("name"):
+                return var
+        return 0
+
     def _title(self, key, first):
         if key in TITLES:
             return TITLES[key]
         lab = self.labels.get(first)
-        return f"Page {key:#x} ({lab['name']}, ...)" if lab and lab.get("name") else f"Page {key:#x}"
+        return f"Page with {lab['name']}, ..." if lab and lab.get("name") else f"Page {key:#x}"
 
     def _row(self, state, var, value, vt):
         lab = self.labels.get(var)
