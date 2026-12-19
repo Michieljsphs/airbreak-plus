@@ -6,6 +6,8 @@ Runs on Windows (starts OpenOCD through wsl.exe) or inside WSL/Linux.
 """
 import os
 import queue
+import re
+import struct
 import socket
 import subprocess
 import sys
@@ -18,6 +20,109 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 PORT = 6666
 ON_WINDOWS = sys.platform == "win32"
+
+# Humid Start live values: the variable table is read from read-humid-start.sh
+# so both stay in step; the estimate below mirrors that script's awk code.
+HUMID_SCRIPT = os.path.join(REPO, "read-humid-start.sh")
+INPUTS_VPTR = 0x20013F60
+STOCK_VTABLE = 0x080F43AC
+MAGIC = 0x50555754
+
+
+def load_humid_vars():
+    try:
+        text = open(HUMID_SCRIPT, encoding="utf-8").read()
+    except OSError:
+        return []
+    m = re.search(r"^VARIABLES='\n(.*?)^'", text, re.S | re.M)
+    out = []
+    for line in (m.group(1) if m else "").splitlines():
+        f = line.split()
+        if len(f) >= 5:
+            out.append((f[0], int(f[1], 16), float(f[2]), f[3], " ".join(f[4:])))
+    return out
+
+
+def s32(n):
+    return n - (1 << 32) if n >= 1 << 31 else n
+
+
+def f32(n):
+    return struct.unpack("<f", struct.pack("<I", n))[0]
+
+
+def ahsat(t):
+    return 4.61 + t * (0.436 + t * (0.00122 + t * 0.000427))
+
+
+def humid_report(v, st, coupling, min_tube, st_addr=0):
+    """Text like read-humid-start.sh prints. v: name -> value; st: 14 state words or None."""
+    lines = []
+    k0 = k1 = 0.0
+    phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
+    if st:
+        minutes, done, capping, capped = st[7], st[8], st[9], st[10]
+        k0, k1 = f32(st[12]), f32(st[13])
+        if not done and capping:
+            phase = "warm-up: tube capped"
+        elif not done:
+            phase = "warm-up: checking (not capped now)"
+        elif capping:
+            phase = "hand-off: model aims at the tube setting"
+        else:
+            phase = "ended: stock"
+        lines += ["", f"Humid Start state at {st_addr:#x}",
+                  f"  phase      {phase}",
+                  f"  minutes    {minutes} of 60",
+                  f"  done {done}  capping {capping}  capped {capped}",
+                  f"  setpoints  {f32(st[11]):.2f} (tube setting + target RH)",
+                  f"  k0 {k0:.4f}  k1 {k1:.6f} (device calibration)"]
+    else:
+        lines += ["", f"Humid Start: {phase}"]
+    g = lambda k: v.get(k, 0.0)
+    amb = g("HAT")
+    room = g("HAH") / 100 * ahsat(amb)
+    plate_bound = ahsat(amb + coupling * (g("HPT") - amb)) - ahsat(amb)
+    added, power = plate_bound, -1.0
+    if k1 > 0 and g("AFL") >= 8:
+        power = (g("PPA") / 100 - k0) / (k1 * g("AFL"))
+        added = min(added, power)
+    added = max(added, 0.0)
+    ah = room + added
+    target = g("RCH") / 100
+    if target <= 0 or target > 1.25:
+        target = 0.85
+    lo, hi = max(min_tube, 16), g("HTS")
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if target * ahsat(mid) < ah:
+            lo = mid
+        else:
+            hi = mid
+    cap = (lo + hi) / 2
+    setp = cap
+    if setp < g("HTT"):
+        setp = min(g("HTT"), g("HTS"))
+    wah = room + max(plate_bound, 0.0)
+    lo, hi = 16, g("HTS")
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        if ahsat(mid) < wah:
+            lo = mid
+        else:
+            hi = mid
+    needed = (lo + hi) / 2
+    rh = 100 * ah / ahsat(g("HTT")) if ahsat(g("HTT")) else 0
+    lines += ["", f"Estimate (coupling {coupling:.2f})",
+              f"  plate bound  {plate_bound:6.1f} g/m3",
+              f"  power bound  {power:6.1f} g/m3 (PPA)" if power >= 0 else
+              "  power bound       - (needs k0/k1 and flow >= 8 L/min)",
+              f"  mask air     {ah:6.1f} g/m3, RH at measured tube {rh:.0f}% (target {100 * target:.0f}%)",
+              f"  warm-up tube {needed:6.1f} degC needed for 100 % RH (plate bound)",
+              f"  cap          {cap:6.1f} degC" + (" (at the setting: no cap)" if cap + 0.01 >= g("HTS") else "")]
+    if phase == "warm-up: tube capped":
+        lines.append(f"  tube setpoint {setp:5.1f} degC (the cap, or the tube if warmer)")
+    return "\n".join(lines)
 
 
 class Ocd:
@@ -69,6 +174,34 @@ class Ocd:
             buf += d
         return buf.rstrip(b"\x1a").decode(errors="replace").strip()
 
+    def words(self, addr, count=1):
+        out = self.cmd(f"read_memory {addr:#x} 32 {count}")
+        try:
+            return [int(x, 0) for x in out.split()]
+        except ValueError:
+            raise RuntimeError(out)
+
+    def humid(self, hvars, coupling, min_tube):
+        out = self.cmd("list " + " ".join(f"[read_memory {a:#x} 32 1]" for _, a, *_ in hvars))
+        try:
+            raw = [int(x, 0) for x in out.split()]
+        except ValueError:
+            raise RuntimeError(out)
+        v, rows = {}, [f"{'Var':<4} {'Value':>9}  {'Unit':<5} Meaning"]
+        for (name, _, scale, unit, desc), w in zip(hvars, raw):
+            v[name] = s32(w) / scale
+            rows.append(f"{name:<4} {v[name]:9.2f}  {unit:<5} {desc}")
+        st = None
+        vptr = self.words(INPUTS_VPTR)[0]
+        if vptr and vptr != STOCK_VTABLE:
+            try:
+                block = self.words(vptr + 0x48, 14)
+            except RuntimeError:
+                block = [0]
+            if block[0] == MAGIC:
+                st = block
+        return time.strftime("%H:%M:%S") + "\n" + "\n".join(rows) + "\n" + humid_report(v, st, coupling, min_tube, vptr)
+
     def stop(self):
         if self.sock:
             try:
@@ -100,7 +233,10 @@ class App:
         threading.Thread(target=self._worker, daemon=True).start()
 
         pad = dict(padx=4, pady=4)
-        top = tk.Frame(root)
+        left = tk.Frame(root)
+        left.pack(side="left", fill="both", expand=True)
+        self._build_humid(root)
+        top = tk.Frame(left)
         top.pack(fill="x", **pad)
         self.conn_btn = tk.Button(top, text="Connect", width=12, command=self.toggle)
         self.conn_btn.pack(side="left")
@@ -108,7 +244,7 @@ class App:
         self.status.pack(side="left", padx=8)
         tk.Button(top, text="Release all", command=lambda: self.send("release_all")).pack(side="right")
 
-        pins = tk.Frame(root)
+        pins = tk.Frame(left)
         pins.pack(fill="x", **pad)
         self.pin_lbl = {}
         for name in ("home", "power", "push", "A", "B"):
@@ -117,7 +253,7 @@ class App:
             self.pin_lbl[name] = lbl
         tk.Label(pins, text="(green = pressed / low)").pack(side="left", padx=6)
 
-        hold = tk.Frame(root)
+        hold = tk.Frame(left)
         hold.pack(fill="x", **pad)
         tk.Label(hold, text="Hold (ms):").pack(side="left")
         self.ms = tk.StringVar(value="200")
@@ -129,7 +265,7 @@ class App:
         tk.Checkbutton(hold, text="Allow Power (starts/stops therapy)",
                        variable=self.allow_power).pack(side="left", padx=10)
 
-        btns = tk.LabelFrame(root, text="Buttons (pressed together, held for the time above)")
+        btns = tk.LabelFrame(left, text="Buttons (pressed together, held for the time above)")
         btns.pack(fill="x", **pad)
         combos = [
             ("Home", ["home"]), ("Knob push", ["push"]), ("Power", ["power"]),
@@ -142,7 +278,7 @@ class App:
                           command=lambda n=names: self.press(n))
             b.grid(row=i // 3, column=i % 3, padx=3, pady=3)
 
-        knob = tk.LabelFrame(root, text="Knob")
+        knob = tk.LabelFrame(left, text="Knob")
         knob.pack(fill="x", **pad)
         self.steps = tk.StringVar(value="1")
         tk.Button(knob, text="< CCW", width=10, command=lambda: self.knob("ccw")).pack(side="left", padx=3)
@@ -152,12 +288,49 @@ class App:
         tk.Label(knob, text="works only from A=1 B=1; else turn one detent by hand",
                  fg="gray").pack(side="left", padx=6)
 
-        self.log = tk.Text(root, height=12, width=90, state="disabled", bg="#111", fg="#ddd")
+        self.log = tk.Text(left, height=12, width=90, state="disabled", bg="#111", fg="#ddd")
         self.log.pack(fill="both", expand=True, **pad)
 
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.after(100, self._drain)
         self.root.after(500, self._poll)
+        self.root.after(1000, self._poll_humid)
+
+    def _build_humid(self, root):
+        self.hvars = load_humid_vars()
+        box = tk.LabelFrame(root, text="Live values (read-humid-start.sh)")
+        box.pack(side="right", fill="both", expand=True, padx=4, pady=4)
+        row = tk.Frame(box)
+        row.pack(fill="x")
+        self.humid_on = tk.BooleanVar(value=True)
+        tk.Checkbutton(row, text="every 1 s", variable=self.humid_on).pack(side="left")
+        tk.Label(row, text="coupling").pack(side="left", padx=(8, 0))
+        self.coupling = tk.StringVar(value="0.27")
+        tk.Entry(row, textvariable=self.coupling, width=6).pack(side="left")
+        tk.Label(row, text="min tube").pack(side="left", padx=(8, 0))
+        self.min_tube = tk.StringVar(value="16")
+        tk.Entry(row, textvariable=self.min_tube, width=4).pack(side="left")
+        self.humid_txt = tk.Text(box, width=82, height=34, font=("Consolas", 9), state="disabled")
+        self.humid_txt.pack(fill="both", expand=True)
+        if not self.hvars:
+            self._set_humid(f"no variable table found in {HUMID_SCRIPT}")
+        self.humid_busy = False
+
+    def _set_humid(self, text):
+        self.humid_txt.configure(state="normal")
+        self.humid_txt.delete("1.0", "end")
+        self.humid_txt.insert("end", text)
+        self.humid_txt.configure(state="disabled")
+
+    def _poll_humid(self):
+        if self.connected and self.humid_on.get() and self.hvars and not self.humid_busy:
+            try:
+                c, m = float(self.coupling.get()), float(self.min_tube.get())
+            except ValueError:
+                c, m = 0.27, 16.0
+            self.humid_busy = True
+            self.jobs.put(("humid", (c, m)))
+        self.root.after(1000, self._poll_humid)
 
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
@@ -220,12 +393,21 @@ class App:
                         self.events.put(("state", out))
                     if show:
                         self.events.put(("log", f"> {text}\n{out}" if out else f"> {text}"))
+                elif kind == "humid":
+                    if self.connected:
+                        self.events.put(("humid", self.ocd.humid(self.hvars, *arg)))
+                    else:
+                        self.events.put(("humid", None))
                 elif kind == "quit":
                     self.connected = False
                     self.ocd.stop()
                     self.events.put(("quit", None))
                     return
             except Exception as e:
+                if kind == "humid":
+                    self.events.put(("humid", f"read failed: {e}"))
+                    if self.ocd.sock:
+                        continue
                 self.events.put(("log", f"error: {e}"))
                 if kind == "connect" or (kind == "cmd" and not self.ocd.sock):
                     self.connected = False
@@ -253,6 +435,10 @@ class App:
                             k, v = part.split("=", 1)
                             if k in self.pin_lbl:
                                 self.pin_lbl[k].configure(bg="#6c6" if v == "0" else "#eee")
+                elif kind == "humid":
+                    self.humid_busy = False
+                    if arg:
+                        self._set_humid(arg)
                 elif kind == "quit":
                     self.root.destroy()
                     return
