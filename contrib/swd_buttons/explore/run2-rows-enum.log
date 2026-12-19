@@ -1,0 +1,30 @@
+18 regions, 21048 bytes
+288 objects, heap 0x6800b700-0x68037420
+snapshot took 0.25s
+5 noisy words ignored; READY - go
+--- t=  1.7s 1 changes
+  0x68031720: 01efd700 -> 01efd701  obj0xe(vt 0x80f3788)+0x8
+--- t=  2.3s 2 changes
+  0x68031720: 01efd701 -> 01efd700  obj0xe(vt 0x80f3788)+0x8
+  0x68031840: 0223c300 -> 0223c301  obj0xf(vt 0x80f3714)+0x8
+--- t=  2.9s 2 changes
+  0x68031840: 0223c301 -> 0223c300  obj0xf(vt 0x80f3714)+0x8
+  0x680318e8: 005a9c00 -> 005a9c01  obj0x13(vt 0x80f3788)+0x8
+--- t=  3.5s 2 changes
+  0x680318e8: 005a9c01 -> 005a9c00  obj0x13(vt 0x80f3788)+0x8
+  0x68031d60: 0222d700 -> 0222d701  obj0x1d(vt 0x80f3714)+0x8
+--- t=  4.7s 2 changes
+  0x680318e8: 005a9c00 -> 005a9c01  obj0x13(vt 0x80f3788)+0x8
+  0x68031d60: 0222d701 -> 0222d700  obj0x1d(vt 0x80f3714)+0x8
+--- t=  5.3s 2 changes
+  0x68031840: 0223c300 -> 0223c301  obj0xf(vt 0x80f3714)+0x8
+  0x680318e8: 005a9c01 -> 005a9c00  obj0x13(vt 0x80f3788)+0x8
+--- t=  8.8s 2 changes
+  0x68031840: 0223c301 -> 0223c300  obj0xf(vt 0x80f3714)+0x8
+  0x68031d98: 02438e00 -> 02438e01  obj0x1e(vt 0x80f3714)+0x8
+--- t=  9.4s 1 changes
+  0x68031d98: 02438e01 -> 02438e00  obj0x1e(vt 0x80f3714)+0x8
+--- t= 10.0s 1 changes
+  0x68031ddc: 00000000 -> 68037a38  obj0x1f(vt 0x80f3714)+0x14
+--- t= 14.3s 1 changes
+  0x68031ddc: 68037a38 -> 00000000  obj0x1f(vt 0x80f3714)+0x14
