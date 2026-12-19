@@ -27,12 +27,20 @@ If the ST-Link is unplugged or OpenOCD stops, the window shows
 ST-Link back in and press Connect: it stops an OpenOCD it started before
 and attaches the ST-Link to WSL again if needed.
 
-The right side shows the same live values as `./read-humid-start.sh -w 1`
+The **Live values** tab shows the same live values as `./read-humid-start.sh -w 1`
 (variable table, Humid Start state and estimate), read every second over
 the same OpenOCD connection. Coupling and Min Tube are fields there
 (defaults 0.27 and 16), and "Log to CSV" writes the same columns as
 `-o` to a new tmp/humid-live-DATE-TIME.csv. The variable table is taken from
 read-humid-start.sh itself; the estimate is a Python copy of its awk code.
+
+Tick a value to draw it in the chart, which has one panel per unit. The
+chart shows the last 5 minutes; pick or type another number of minutes
+(0.5 to 720). Values are kept for 12 hours while the window is open, ticked
+or not. Point at the chart to read all ticked values at that moment.
+
+Messages appear under the screen drawing. OpenOCD's output and all button
+presses go to tmp/swd-buttons.log.
 
 The **Settings** tab lists the device's settings. Pick new values and press
 Apply: the tool works the menu on the device with the buttons and the knob,

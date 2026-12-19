@@ -17,6 +17,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from screen import Screen
+from live_tab import LiveTab
 from mock import Mock
 from settings import Failed, Settings, Writer
 from settings_tab import SettingsTab
@@ -63,11 +64,13 @@ def ahsat(t):
     return 4.61 + t * (0.436 + t * (0.00122 + t * 0.000427))
 
 
-def humid_report(v, st, coupling, min_tube, st_addr=0):
-    """Text like read-humid-start.sh prints. v: name -> value; st: 14 state words or None."""
-    lines = []
+def humid_report(v, st, coupling, min_tube):
+    """(estimates, Humid Start text, CSV line), computed as read-humid-start.sh does.
+
+    v: name -> value; st: 14 state words or None."""
     k0 = k1 = 0.0
     phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
+    text = "Humid Start: not active (not in this build, or not called yet)"
     minutes = 0
     if st:
         minutes, done, capping, capped = st[7], st[8], st[9], st[10]
@@ -80,14 +83,8 @@ def humid_report(v, st, coupling, min_tube, st_addr=0):
             phase = "hand-off: model aims at the tube setting"
         else:
             phase = "ended: stock"
-        lines += ["", f"Humid Start state at {st_addr:#x}",
-                  f"  phase      {phase}",
-                  f"  minutes    {minutes} of 60",
-                  f"  done {done}  capping {capping}  capped {capped}",
-                  f"  setpoints  {f32(st[11]):.2f} (tube setting + target RH)",
-                  f"  k0 {k0:.4f}  k1 {k1:.6f} (device calibration)"]
-    else:
-        lines += ["", f"Humid Start: {phase}"]
+        text = (f"Humid Start: {phase}, minute {minutes} of 60\n"
+                f"k0 {k0:.4f}, k1 {k1:.6f} (device calibration), setpoints {f32(st[11]):.2f}")
     g = lambda k: v.get(k, 0.0)
     amb = g("HAT")
     room = g("HAH") / 100 * ahsat(amb)
@@ -122,27 +119,23 @@ def humid_report(v, st, coupling, min_tube, st_addr=0):
             hi = mid
     needed = (lo + hi) / 2
     rh = 100 * ah / ahsat(g("HTT")) if ahsat(g("HTT")) else 0
-    lines += ["", f"Estimate (coupling {coupling:.2f})",
-              f"  plate bound  {plate_bound:6.1f} g/m3",
-              f"  power bound  {power:6.1f} g/m3 (PPA)" if power >= 0 else
-              "  power bound       - (needs k0/k1 and flow >= 8 L/min)",
-              f"  mask air     {ah:6.1f} g/m3, RH at measured tube {rh:.0f}% (target {100 * target:.0f}%)",
-              f"  warm-up tube {needed:6.1f} degC needed for 100 % RH (plate bound)",
-              f"  cap          {cap:6.1f} degC" + (" (at the setting: no cap)" if cap + 0.01 >= g("HTS") else "")]
     if phase == "warm-up: tube capped":
-        lines.append(f"  tube setpoint {setp:5.1f} degC (the cap, or the tube if warmer)")
+        text += f", tube setpoint {setp:.1f} °C"
+    est = {"est_plate": plate_bound, "est_power": power if power >= 0 else None, "est_mask": ah,
+           "est_rh": rh, "est_needed": needed, "est_cap": cap}
     capped_now = phase == "warm-up: tube capped"
     csv = ("%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f" % (
         time.strftime("%H:%M:%S"), g("HTS"), g("HTT"), g("TPA"), g("HPT"), g("PPA"), g("HPM"),
         g("AFL"), g("HAT"), g("HAH"), g("RCH"), phase, minutes, cap,
         setp if capped_now else g("HTS"), rh, g("BFF"), needed))
-    return "\n".join(lines), csv
+    return est, text, csv
 
 
 class LinkLost(Exception):
     """OpenOCD or the ST-Link is gone; the connection has to be made again."""
 
 
+LOG_FILE = os.path.join(REPO, "tmp", "swd-buttons.log")
 PID_FILE = os.path.join(REPO, "tmp", "swd-buttons-openocd.pid")
 
 
@@ -187,7 +180,7 @@ class Ocd:
         deadline = time.time() + 25
         while time.time() < deadline:
             if self.exited or self.proc.poll() is not None:
-                raise RuntimeError("OpenOCD stopped (see log; is the ST-Link plugged in?)")
+                raise RuntimeError("OpenOCD stopped (is the ST-Link plugged in? Details in tmp/swd-buttons.log)")
             try:
                 self.sock = socket.create_connection(("127.0.0.1", PORT), timeout=1)
                 return
@@ -255,10 +248,7 @@ class Ocd:
             raw = [int(x, 0) for x in out.split()]
         except ValueError:
             raise RuntimeError(out.splitlines()[0] if out else "empty answer")
-        v, rows = {}, [f"{'Var':<4} {'Value':>9}  {'Unit':<5} Meaning"]
-        for (name, _, scale, unit, desc), w in zip(hvars, raw):
-            v[name] = s32(w) / scale
-            rows.append(f"{name:<4} {v[name]:9.2f}  {unit:<5} {desc}")
+        v = {name: s32(w) / scale for (name, _, scale, *_), w in zip(hvars, raw)}
         st = None
         vptr = self.words(INPUTS_VPTR)[0]
         if vptr and vptr != STOCK_VTABLE:
@@ -268,8 +258,8 @@ class Ocd:
                 block = [0]
             if block[0] == MAGIC:
                 st = block
-        report, csv = humid_report(v, st, coupling, min_tube, vptr)
-        return time.strftime("%H:%M:%S") + "\n" + "\n".join(rows) + "\n" + report, csv
+        est, text, csv = humid_report(v, st, coupling, min_tube)
+        return {**v, **est}, text, csv
 
     def stop(self):
         if self.sock:
@@ -425,8 +415,8 @@ class App:
                                    font=("Consolas", 10), fg="gray", wraplength=420)
         self.screen_txt.pack(side="left", fill="both", expand=True, padx=4, pady=2)
 
-        self.log = tk.Text(left, height=12, width=90, state="disabled", bg="#111", fg="#ddd")
-        self.log.pack(fill="both", expand=True, **pad)
+        self.msg = tk.Label(left, anchor="nw", justify="left", wraplength=700)
+        self.msg.pack(fill="x", **pad)
 
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.root.after(100, self._drain)
@@ -437,30 +427,15 @@ class App:
 
     def _build_humid(self, root):
         self.hvars = load_humid_vars()
-        box = tk.Frame(root)
-        root.add(box, text="Live values (read-humid-start.sh)")
-        row = tk.Frame(box)
-        row.pack(fill="x")
-        self.humid_on = tk.BooleanVar(value=True)
-        tk.Checkbutton(row, text="every 1 s", variable=self.humid_on).pack(side="left")
-        tk.Label(row, text="coupling").pack(side="left", padx=(8, 0))
-        self.coupling = tk.StringVar(value="0.27")
-        tk.Entry(row, textvariable=self.coupling, width=6).pack(side="left")
-        tk.Label(row, text="min tube").pack(side="left", padx=(8, 0))
-        self.min_tube = tk.StringVar(value="16")
-        tk.Entry(row, textvariable=self.min_tube, width=4).pack(side="left")
-        self.csv_on = tk.BooleanVar(value=False)
-        tk.Checkbutton(row, text="Log to CSV", variable=self.csv_on,
-                       command=self._csv_toggled).pack(side="left", padx=(8, 0))
+        self.live = LiveTab(root, self.hvars, self._csv_toggled)
+        root.add(self.live, text="Live values")
         self.csv_path = None
-        self.humid_txt = tk.Text(box, width=82, height=34, font=("Consolas", 9), state="disabled")
-        self.humid_txt.pack(fill="both", expand=True)
         if not self.hvars:
-            self._set_humid(f"no variable table found in {HUMID_SCRIPT}")
+            self.live.offline(f"no variable table found in {HUMID_SCRIPT}")
         self.humid_busy = False
 
     def _csv_toggled(self):
-        if self.csv_on.get():
+        if self.live.csv_on.get():
             d = os.path.join(REPO, "tmp")
             os.makedirs(d, exist_ok=True)
             self.csv_path = os.path.join(d, time.strftime("humid-live-%Y%m%d-%H%M%S.csv"))
@@ -472,19 +447,10 @@ class App:
                 self.write(f"stopped logging to {self.csv_path}")
             self.csv_path = None
 
-    def _set_humid(self, text):
-        if text == getattr(self, "_humid_shown", None):
-            return
-        self._humid_shown = text
-        self.humid_txt.configure(state="normal")
-        self.humid_txt.delete("1.0", "end")
-        self.humid_txt.insert("end", text)
-        self.humid_txt.configure(state="disabled")
-
     def _poll_humid(self):
-        if self.connected and self.humid_on.get() and self.hvars and not self.humid_busy:
+        if self.connected and self.live.on.get() and self.hvars and not self.humid_busy:
             try:
-                c, m = float(self.coupling.get()), float(self.min_tube.get())
+                c, m = float(self.live.coupling.get()), float(self.live.min_tube.get())
             except ValueError:
                 c, m = 0.27, 16.0
             self.humid_busy = True
@@ -512,13 +478,19 @@ class App:
 
     # --- actions (GUI thread) ------------------------------------------------
     def write(self, s):
-        self.log.configure(state="normal")
-        self.log.insert("end", s + "\n")
-        lines = int(self.log.index("end-1c").split(".")[0])
-        if lines > 500:
-            self.log.delete("1.0", f"{lines - 500}.0")
-        self.log.see("end")
-        self.log.configure(state="disabled")
+        """Show one message under the screen; the log file keeps all of them."""
+        self.msg.configure(text=s)
+        if s:
+            self.log(s)
+
+    def log(self, s):
+        """OpenOCD's output, button presses and messages, for when something goes wrong."""
+        try:
+            os.makedirs(os.path.dirname(LOG_FILE), exist_ok=True)
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%H:%M:%S ") + s.replace("\n", "\n         ") + "\n")
+        except OSError:
+            pass
 
     def toggle(self):
         self.stop_apply.set()
@@ -592,7 +564,8 @@ class App:
                         else:
                             raise RuntimeError(out.splitlines()[0] if out else "empty answer")
                     if show:
-                        self.events.put(("log", f"> {text}\n{out}" if out else f"> {text}"))
+                        bad = out not in ("", "ok", "released")
+                        self.events.put(("msg" if bad else "log", f"{text}: {out}" if out else text))
                 elif kind == "humid":
                     if self.connected:
                         self.events.put(("humid", self.ocd.humid(self.hvars, *arg)))
@@ -619,7 +592,7 @@ class App:
                 self._lost(str(e))
             except Exception as e:
                 if kind == "connect":
-                    self.events.put(("log", f"error: {e}"))
+                    self.events.put(("msg", f"error: {e}"))
                     self.connected = False
                     self.ocd.stop()
                     self.events.put(("status", "not connected"))
@@ -645,7 +618,7 @@ class App:
                     if fails >= 3:
                         self._lost(f"3 reads in a row failed: {e}")
                 else:
-                    self.events.put(("log", f"error: {e}"))
+                    self.events.put(("msg", f"error: {e}"))
 
     def show_screen(self):
         snap = self.screen.snapshot(self.ocd.words)
@@ -694,30 +667,36 @@ class App:
 
     def _lost(self, why):
         self.connected = False
-        self.events.put(("log", f"connection lost: {why}"))
+        self.events.put(("msg", f"connection lost: {why}"))
         self.ocd.stop()
         self.events.put(("status", "connection lost"))
         self.events.put(("state", None))
         self.events.put(("humid", None))
         self.events.put(("screen", None))
         self.events.put(("settings", None))
-        self.events.put(("humid_err", f"connection lost: {why}\n\nCheck the ST-Link, then press Connect."))
+        self.events.put(("humid_err", f"connection lost: {why}\nCheck the ST-Link, then press Connect."))
 
     def _drain(self):
         try:
             while True:
                 kind, arg = self.events.get_nowait()
                 if kind == "log":
+                    self.log(arg)
+                elif kind == "msg":
                     self.write(arg)
                 elif kind == "status":
                     ok = arg == "connected"
                     color = "green" if ok else "red" if arg == "connection lost" else "gray"
                     self.status.configure(text=arg, fg=color)
                     busy = arg.endswith("...")
+                    if busy:
+                        self.write("")
                     self.conn_btn.configure(state="disabled" if busy else "normal",
                                             text="Disconnect" if ok else "Connect")
                     if not ok:
                         self.settings_tab.update_data(None)
+                        if arg == "not connected":
+                            self.live.offline("not connected")
                         for lbl in self.pin_lbl.values():
                             lbl.configure(bg="#ddd")
                 elif kind == "state" and arg is None:
@@ -732,20 +711,18 @@ class App:
                 elif kind == "humid":
                     self.humid_busy = False
                     if isinstance(arg, tuple):
-                        text, line = arg
-                        self._set_humid(text)
+                        values, text, line = arg
+                        self.live.add(values, text)
                         if self.csv_path:
                             with open(self.csv_path, "a", newline="\n") as f:
                                 f.write(line + "\n")
-                    elif arg:
-                        self._set_humid(arg)
                 elif kind == "screen":
                     self.screen_busy = False
                     text, snap = arg if isinstance(arg, tuple) else (arg, None)
                     self.screen_txt.configure(text=text or "not connected", fg="black" if text else "gray")
                     self.mock.draw(snap)
                 elif kind == "humid_err":
-                    self._set_humid(arg)
+                    self.live.offline(arg)
                 elif kind == "settings":
                     self.settings_busy = False
                     self.settings_tab.update_data(arg)
