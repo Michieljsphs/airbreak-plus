@@ -27,6 +27,9 @@ HUMID_SCRIPT = os.path.join(REPO, "read-humid-start.sh")
 INPUTS_VPTR = 0x20013F60
 STOCK_VTABLE = 0x080F43AC
 MAGIC = 0x50555754
+# Same columns and formats as read-humid-start.sh -o
+CSV_HEADER = ("time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,"
+              "setpoint,rh_est,flow,needed_tube")
 
 
 def load_humid_vars():
@@ -60,6 +63,7 @@ def humid_report(v, st, coupling, min_tube, st_addr=0):
     lines = []
     k0 = k1 = 0.0
     phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
+    minutes = 0
     if st:
         minutes, done, capping, capped = st[7], st[8], st[9], st[10]
         k0, k1 = f32(st[12]), f32(st[13])
@@ -122,7 +126,12 @@ def humid_report(v, st, coupling, min_tube, st_addr=0):
               f"  cap          {cap:6.1f} degC" + (" (at the setting: no cap)" if cap + 0.01 >= g("HTS") else "")]
     if phase == "warm-up: tube capped":
         lines.append(f"  tube setpoint {setp:5.1f} degC (the cap, or the tube if warmer)")
-    return "\n".join(lines)
+    capped_now = phase == "warm-up: tube capped"
+    csv = ("%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f" % (
+        time.strftime("%H:%M:%S"), g("HTS"), g("HTT"), g("TPA"), g("HPT"), g("PPA"), g("HPM"),
+        g("AFL"), g("HAT"), g("HAH"), g("RCH"), phase, minutes, cap,
+        setp if capped_now else g("HTS"), rh, g("BFF"), needed))
+    return "\n".join(lines), csv
 
 
 class Ocd:
@@ -200,7 +209,8 @@ class Ocd:
                 block = [0]
             if block[0] == MAGIC:
                 st = block
-        return time.strftime("%H:%M:%S") + "\n" + "\n".join(rows) + "\n" + humid_report(v, st, coupling, min_tube, vptr)
+        report, csv = humid_report(v, st, coupling, min_tube, vptr)
+        return time.strftime("%H:%M:%S") + "\n" + "\n".join(rows) + "\n" + report, csv
 
     def stop(self):
         if self.sock:
@@ -310,11 +320,28 @@ class App:
         tk.Label(row, text="min tube").pack(side="left", padx=(8, 0))
         self.min_tube = tk.StringVar(value="16")
         tk.Entry(row, textvariable=self.min_tube, width=4).pack(side="left")
+        self.csv_on = tk.BooleanVar(value=False)
+        tk.Checkbutton(row, text="Log to CSV", variable=self.csv_on,
+                       command=self._csv_toggled).pack(side="left", padx=(8, 0))
+        self.csv_path = None
         self.humid_txt = tk.Text(box, width=82, height=34, font=("Consolas", 9), state="disabled")
         self.humid_txt.pack(fill="both", expand=True)
         if not self.hvars:
             self._set_humid(f"no variable table found in {HUMID_SCRIPT}")
         self.humid_busy = False
+
+    def _csv_toggled(self):
+        if self.csv_on.get():
+            d = os.path.join(REPO, "tmp")
+            os.makedirs(d, exist_ok=True)
+            self.csv_path = os.path.join(d, time.strftime("humid-live-%Y%m%d-%H%M%S.csv"))
+            with open(self.csv_path, "w", newline="\n") as f:
+                f.write(CSV_HEADER + "\n")
+            self.write(f"logging to {self.csv_path}")
+        else:
+            if self.csv_path:
+                self.write(f"stopped logging to {self.csv_path}")
+            self.csv_path = None
 
     def _set_humid(self, text):
         self.humid_txt.configure(state="normal")
@@ -437,7 +464,13 @@ class App:
                                 self.pin_lbl[k].configure(bg="#6c6" if v == "0" else "#eee")
                 elif kind == "humid":
                     self.humid_busy = False
-                    if arg:
+                    if isinstance(arg, tuple):
+                        text, line = arg
+                        self._set_humid(text)
+                        if self.csv_path:
+                            with open(self.csv_path, "a", newline="\n") as f:
+                                f.write(line + "\n")
+                    elif arg:
                         self._set_humid(arg)
                 elif kind == "quit":
                     self.root.destroy()
