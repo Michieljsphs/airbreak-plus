@@ -23,7 +23,7 @@
 
 # name  address  scale  unit  description (stock variable table 4, 0401)
 # Scale 0 means the word is a float (read as is, not divided).
-# TIA/TIB: climate object 0x20013F50 (inputs vtable at +0x10) + 0x4c / +0x38,
+# TIA/TIB: climate object 0x20013F38 (inputs vptr at +0x28 = 0x20013F60) + 0x4c / +0x38,
 # the PI controllers (class vtable 0x080F8710, kp +4, ki +8, integral +0x10).
 # BFF is the flow the climate sensors object returns at vtable +0x24 (the
 # getter 0x080D2BF0 reads table index 0x4E, var 0x6C), which cooldown_tube
@@ -42,8 +42,8 @@ BFF 0x200098FC 8.333333 L/min blower flow, filtered (live, also in rest; raw/500
 HAT 0x20009DDC 10 degC ambient temperature (sensor in the case)
 HAH 0x20009DD4 10 % ambient relative humidity
 RCH 0x20009A6C 1 % Target RH setting (custom row)
-TIB 0x20013F98 0 - PI integral of the +0x38 controller (float, the sum of error; scale 0 = float)
-TIA 0x20013FAC 0 - PI integral of the +0x4c controller, the tube power (float, the sum of error)
+TIB 0x20013F80 0 - PI integral of the +0x38 controller (float, the sum of error; scale 0 = float)
+TIA 0x20013F94 0 - PI integral of the +0x4c controller, the tube power (float, the sum of error)
 '
 MAGIC=50555754
 STATE_FILE=tmp/humid-start-state.addr
