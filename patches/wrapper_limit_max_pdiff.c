@@ -80,7 +80,7 @@ typedef struct {
   float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
   float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
   float fl_ps; // FL Boost support for the current breath (cmH2O)
-  int inhale_power; // Inh. Shape exponent; 1 keeps the stock inspiratory phase
+  float inhale_power; // Inh. Shape exponent; 1 keeps the stock inspiratory phase
   bool custom_enabled, custom_tc;
   volatile bool settings_dirty;
   bool reset;
@@ -115,10 +115,11 @@ STATIC void load_breath_settings(breath_controller_t *s) {
                     custom_var_raw(wrapper_limit_max_pdiff_fl_boost_var_id, 0) / 50.0f;
   // Inh. Shape level 0-7 selects the exponent of 1 - (1 - phase)^n. A value
   // outside 0-7 (a slot that held another setting before) counts as level 0.
-  // Exponents per level: 1 2 3 4 5 6 8 12.
+  // Exponents per level: 1 1.25 1.5 1.75 2 3 4 6.
+  static const float inhale_powers[8] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f, 6.0f};
   const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_inhale_shape_var_id,
                                                  (int)wrapper_limit_max_pdiff_inhale_shape_default);
-  s->inhale_power = rise > 7u ? 1 : rise < 6u ? (int)rise + 1 : (int)rise * 4 - 16;
+  s->inhale_power = rise > 7u ? 1.0f : inhale_powers[rise];
 }
 
 STATIC void init_breath_controller(breath_controller_t *s) {
@@ -308,13 +309,17 @@ STATIC void limit_pressure_stock(const breath_controller_t *s) {
   *cmd_ps = orig_ps;
 }
 
-// 1 - (1 - x)^n on the clamped phase; n = 1 returns x unchanged.
-STATIC float inhale_phase(float x, int n) {
-  if (n <= 1) { return x; }
+// 1 - (1 - x)^n on the clamped phase; n = 1 returns x unchanged. A fractional
+// n blends the curves of the two whole exponents around it.
+STATIC float inhale_phase(float x, float n) {
+  if (!(n > 1.0f)) { return x; }
   const float rest = 1.0f - clamp01(x);
+  int whole = (int)n;
+  const float frac = n - (float)whole;
   float rest_n = rest;
-  while (--n > 0) { rest_n *= rest; }
-  return 1.0f - rest_n;
+  while (--whole > 0) { rest_n *= rest; }
+  // rest_n is rest^floor(n); one more factor gives the next whole exponent.
+  return 1.0f - rest_n * (1.0f - frac * (1.0f - rest));
 }
 
 void MAIN start() {
