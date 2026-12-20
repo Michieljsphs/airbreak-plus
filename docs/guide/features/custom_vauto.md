@@ -143,11 +143,14 @@ x_inhale = 1 - (1 - x)^n
 
 | Level | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
 |-------|---|---|---|---|---|---|---|---|
-| n | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 12 |
+| n | 1 | 1.25 | 1.5 | 1.75 | 2 | 3 | 4 | 6 |
 
 Level 0 is the stock rise. Each level still starts at the start of the inhale
 and ends at full support when the stock phase does, so the timing of each
-breath is kept; only the part in between moves forward. FL Boost and the
+breath is kept; only the part in between moves forward. A fractional n is the
+mix of the two whole-number curves around it, for example n = 1.5 is half of
+n = 1 and half of n = 2. The low levels are close together on purpose, so the
+first steps are small. FL Boost and the
 adaptive boost use `x_inhale` too. The exhale part is not changed.
 
 Because the rise follows each breath, the effect in seconds depends on how
