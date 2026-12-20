@@ -1,6 +1,6 @@
 /*
  * sd_warning.c - Show the stock "No SD card detected, press OK to continue"
- * message in Standby as soon as the SD card is removed, and again five
+ * message in Standby as soon as the SD card is removed, and again thirty
  * minutes after each OK, until the card is back.
  *
  * Stock firmware runs a periodic card check: a virtual method of a small
@@ -13,7 +13,7 @@
  * This wrapper raises the message (ZKA=0, ZPK bit 0) when the card goes
  * missing, or when Standby is reached if it went missing during therapy.
  * Once the message has been shown (SPM=1) and dismissed again (SPM no longer
- * 1, which is what OK does), it starts a five minute timer and raises the
+ * 1, which is what OK does), it starts a thirty minute timer and raises the
  * message again when that expires in Standby (clearing the condition for one
  * check first, so the GUI treats it as new). Inserting the card clears the
  * message, as in stock, and stops the reminders. ZKA is not used to detect
@@ -46,7 +46,7 @@ extern int millisecond_timer_expired(void *timer, unsigned ms);
 enum {
     VTABLE_SLOTS = 12,
     STATE_MAGIC = 0x53445741,
-    REMIND_AFTER_MS = 5 * 60 * 1000,
+    REMIND_AFTER_MS = 30 * 60 * 1000,
     SHOW_TIMEOUT_MS = 10 * 1000,
     SPM_NO_SD_CARD = 1,
     ZPK_NO_SD_CARD = 0,

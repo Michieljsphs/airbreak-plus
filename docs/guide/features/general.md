@@ -412,7 +412,7 @@ and no therapy records, service information, or usage data are erased.
 
 Stock firmware shows "No SD card detected, press OK to continue" only when the
 device powers up without a card. With this patch the same message also appears
-in Standby as soon as the card is removed, and comes back five minutes after
+in Standby as soon as the card is removed, and comes back thirty minutes after
 each OK, until the card is inserted again. A card taken out to read its data
 is then not forgotten at bedtime. If the card is removed during therapy, the
 message appears when therapy stops; nothing is shown during therapy.
