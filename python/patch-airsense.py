@@ -3718,6 +3718,49 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                            "trace, Graph with the climate chart and the Bar+Graph strip")
         return PatchOutcome.ok(None, *details)
 
+    def patch_therapy_data_climate(self):
+        """Show heater power and average flow on the therapy data page.
+
+        The data page below the main therapy page (leak, RR, MV, Vt) has two
+        more rows that only show in iVAPS: Va | TgVa and TgMV. A row shows
+        while its left variable is active, and PPA, TPA and AFL always are.
+        The rows read Plate % | Tube % (PPA, TPA) and Flow (AFL).
+        """
+        # File offsets of the row arguments in the data-page constructor:
+        # movw r2, #0x14b (TgVa); movs r1, #0x55 (Va); movs r1, #0x2a (TgMV).
+        base = {'0302': -0x720, '0305': 0, '0306': 0, '0401': 0,
+                '0402': 0}.get(self._payload_version_key())
+        if base is None:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        movw_tgva, movs_va, movs_tgmv = (base + 0x632da, base + 0x632de, base + 0x63304)
+        expected = ((movw_tgva, bytes.fromhex('40f24b12')),
+                    (movs_va, bytes.fromhex('5521')),
+                    (movs_tgmv, bytes.fromhex('2a21')))
+        for at, old in expected:
+            if self.asf.read_bytes(at, len(old)) != old:
+                return PatchOutcome.skip("data-page rows not found at 0x%08X" %
+                                         (self.asf.FLASH_BASE + at))
+        ppa, tpa, afl = (self.asf.resolve_var_id(v) for v in ('PPA', 'TPA', 'AFL'))
+        for at, new in ((movw_tgva, bytes((tpa, 0x22, 0x00, 0xbf))),  # movs r2, #TPA; nop
+                        (movs_va, bytes((ppa, 0x21))),                 # movs r1, #PPA
+                        (movs_tgmv, bytes((afl, 0x21)))):              # movs r1, #AFL
+            for i, b in enumerate(new):
+                self.asf.write_u8(at + i, b)
+        # PPA and TPA hold percent with scale 100 (they would read 0 or 1),
+        # and none of the three has a name. The rows show no units.
+        labels = (('PPA', 'Plate %'), ('TPA', 'Tube %'), ('AFL', 'Flow'))
+        for var, text in labels:
+            rec = self.asf.find_var(var)
+            label = self.redefine_fw_string(-1, {0: text}, 'therapy_data_%s_label' % var.lower())
+            self.asf.write_u16(rec + self.asf.G4_NAME_STR, label)
+        for var in ('PPA', 'TPA'):
+            self.asf.write_u16(self.asf.find_var(var) + self.asf.G4_SCALE, 1)
+        self.asf.write_u8(self.asf.find_var('AFL') + self.asf.G4_DECIMALS, 1)
+        return PatchOutcome.ok("Va | TgVa row: Plate % | Tube %, TgMV row: Flow",
+                               "Rows at 0x%08X and 0x%08X" % (
+                                   self.asf.FLASH_BASE + movs_va,
+                                   self.asf.FLASH_BASE + movs_tgmv))
+
     def patch_therapy_screen_timeout(self):
         """Raise the therapy screen-off delay from 10 s to 60 s.
 

@@ -185,6 +185,10 @@ PLATFORM = Platform('air10', categories=(
               True, 'patch_backlight_adapt', category='Quality of life'),
         Patch('patch-keep-backlight', 'Toggle screen keep-awake by holding the encoder',
               True, 'enable_keep_backlight', category='Quality of life'),
+        Patch('patch-therapy-data-climate',
+              'On the data page below the therapy screen, show plate and tube heater power '
+              'and average flow in the rows Va, TgVa and TgMV (iVAPS only)',
+              False, 'patch_therapy_data_climate', category='Quality of life'),
         Patch('patch-therapy-screen-timeout',
               'Keep the screen on for 60 seconds after the last touch during therapy',
               False, 'patch_therapy_screen_timeout', category='Quality of life'),
