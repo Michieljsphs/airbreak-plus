@@ -157,6 +157,9 @@ changes three things:
   far its own temperature is from its Tube Temp, on top of a base of 15 %
   power, so it stays steady, and the plate gets what
   the tube leaves, so the two heaters do not swing against each other.
+- The plate never runs above the highest plate power stock therapy allows
+  (85 %), or the lower limit of [Plate power limit](#plate-power-limit) if you
+  use it. The power the tube takes comes out of the same total.
 - Warm-up lasts 60 minutes instead of 30.
 
 While the tube catches up with its setting, it gets priority over the

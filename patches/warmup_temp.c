@@ -109,6 +109,7 @@ extern const unsigned short warmup_hold_var_id;
 extern const unsigned short warmup_last_var_id;
 extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
+extern const float *const warmup_plate_limit_addr;
 
 /* Tube duty limit in Warm-up (0..1). */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
@@ -126,6 +127,21 @@ extern int (*const warmup_blink)(int once);
  * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
  * whose plate reading drops while the heater runs jumps up when it kicks in. */
 #define WARMUP_PLATE_HARD_MAX 60.0f
+/* The highest plate duty stock therapy allows. Warm-up keeps to it too, and
+ * to the lower value --patch-plate-duty-limit sets, read from the same place. */
+#define WARMUP_PLATE_STOCK_MAX_DUTY 0.85f
+
+static float warmup_plate_max_duty(void)
+{
+    float limit = WARMUP_PLATE_STOCK_MAX_DUTY;
+    if (warmup_plate_limit_addr) {
+        float set = *warmup_plate_limit_addr;
+        /* Only ever lower, and ignore anything that is not a sane duty. */
+        if (set >= 0.5f && set < limit)
+            limit = set;
+    }
+    return limit;
+}
 
 /* Auto: the plate's rise over the room that gives the needed moisture, as a
  * multiple of the rise of the moisture's own saturation temperature. Chosen
@@ -195,6 +211,9 @@ void start(struct warmup *w)
         if (!(tube >= 0.0f))
             tube = 0.0f;
     }
+    float plate_max = warmup_plate_max_duty();
+    if (plate > plate_max)
+        plate = plate_max;
     if (plate > budget - tube)
         plate = budget - tube;
     /* Therapy's tube controller starts fresh after Warm-up. */
