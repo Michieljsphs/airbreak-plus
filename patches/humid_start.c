@@ -74,6 +74,12 @@ enum {
  * plate asks for less and the tube gets the power to catch up.
  */
 #define BOOST_LAG 1.0f
+/* Once the boost has stopped, how close the tube must get to the cap before it
+ * starts again, degC. Below BOOST_LAG on purpose: with one threshold the plate
+ * power flipped between about 45 % and 80 % every 15 to 25 seconds, because
+ * the cap follows the plate temperature and the plate power follows the mode.
+ */
+#define BOOST_BACK 0.3f
 /* How close the measured tube must get to HTS before the stock reference
  * temperature takes over again, degC.
  */
@@ -107,6 +113,8 @@ struct state {
     /* The tube setting and target RH last seen; a change restarts the check. */
     float setpoints;
     struct humidity_coeffs coeffs;
+    /* The tube is too far behind the cap for the boost (see BOOST_BACK). */
+    unsigned catchup;
 };
 
 extern void *malloc(unsigned size);
@@ -127,6 +135,7 @@ static int call_i(struct obj *o, int slot) { return ((geti_t)o->vptr[slot])(o); 
 static void restart(struct state *s, int session)
 {
     s->done = 0;
+    s->catchup = 0;
     if (session)
         s->capped = 0;
     s->minutes = 0;
@@ -244,7 +253,9 @@ static float start_cap(struct obj *inputs)
     /* 2 boosts the plate; 1 (also the hand-off) aims for HTS, here because
      * the tube lags the cap and needs the power to catch up.
      */
-    s->capping = 2 - (tube < limit * 10.0f - 10.0f * BOOST_LAG);
+    float lag = limit - tube * 0.1f;
+    s->catchup = s->catchup ? lag >= BOOST_BACK : lag > BOOST_LAG;
+    s->capping = 2 - s->catchup;
     s->capped = 1;
     /* Not below the tube, so the stock PI does not wind up negative. */
     float measured = tube * 0.1f;
