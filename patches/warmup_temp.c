@@ -125,7 +125,7 @@ extern int (*const warmup_blink)(int once);
 /* Hard limit on the plate target in Warm-up, applied last whatever the
  * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
  * whose plate reading drops while the heater runs jumps up when it kicks in. */
-#define WARMUP_PLATE_HARD_MAX 62.0f
+#define WARMUP_PLATE_HARD_MAX 60.0f
 
 /* Auto: the plate's rise over the room that gives the needed moisture, as a
  * multiple of the rise of the moisture's own saturation temperature. Chosen
