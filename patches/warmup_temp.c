@@ -12,18 +12,12 @@
  * Therapy also needs the mask status clear (it reads 1 in
  * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
  * skips both. The blower runs during Warm-up (about 25 L/min with an open
- * tube). The tube gets a proportional duty (no integral, so no overshoot), at
- * most half power, toward its Tube Temp with what the plate leaves over.
- *
- * The plate aims for its target at once, so the water heats as fast as it
- * can, but it gets ahead of the tube: the air then carries more moisture
- * than the cooler tube holds, and condenses. So the tube also has a claim the
- * plate must give way to: the duty toward the temperature at which the air
- * leaving the chamber is saturated (Humid Start's model, plate bound only),
- * never above Tube Temp. Saturation, not Target RH: the claim only prevents
- * condensation, and Target RH (up to 110 %) would allow it or (below 100 %)
- * take power from the water for nothing. While the air is dry enough that
- * claim is zero and the plate has all the power it wants. The setpoint comes from the stock
+ * tube). The tube gets a proportional duty (no integral, so no overshoot) of
+ * a fixed share per degC below its Tube Temp, at most half power, from its own
+ * temperature only. The plate aims for its target at once, so the water heats
+ * as fast as it can, and gets the power the tube leaves: the tube never looks
+ * at the plate's demand, because a tube that took what the plate left over
+ * made the two swing. The setpoint comes from the stock
  * getter directly, not through the inputs vtable, so Humid Start (which hooks
  * that slot) does not see Warm-up.
  */
@@ -176,28 +170,11 @@ void start(struct warmup *w)
     if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
         float measured = METHOD(sensors, SENSOR_TUBE, getf_t)(sensors);
         float set = climate_tube_setpoint_get(inputs);
-        float ambient = METHOD(sensors, SENSOR_AMBIENT_T, getf_t)(sensors);
-        /* The air leaving the chamber, and the tube temperature at which it
-         * is saturated, no higher than the setting. */
-        float room = METHOD(sensors, SENSOR_AMBIENT_RH, getf_t)(sensors) * ah_sat(ambient);
-        float added = ah_sat(ambient + HUMIDITY_PLATE_COUPLING *
-                             (METHOD(sensors, SENSOR_PLATE, getf_t)(sensors) - ambient)) -
-                      ah_sat(ambient);
-        if (added < 0.0f)
-            added = 0.0f;
-        float needed = humidity_model_temperature(
-            room + added, 1.0f, 16.0f, set);
-        /* Proportional only: the stock PI winds up behind the caps below
-         * and then overshoots the setpoint. */
+        /* Proportional only: the stock PI winds up behind the cap below
+         * and then overshoots the setpoint. The tube depends on its own
+         * temperature only, and the plate takes what it leaves: a tube that
+         * also took what the plate leaves over made the two swing. */
         tube = (set - measured) * WARMUP_TUBE_GAIN;
-        /* Toward the setting the tube gets what the plate leaves over;
-         * toward the needed temperature the plate gives way. */
-        float spare = budget - plate;
-        float claim = (needed - measured) * WARMUP_TUBE_GAIN;
-        if (spare < claim)
-            spare = claim;
-        if (tube > spare)
-            tube = spare;
         if (tube > WARMUP_TUBE_MAX_DUTY)
             tube = WARMUP_TUBE_MAX_DUTY;
         /* Also catches NaN from a failed sensor: the stock duty function
