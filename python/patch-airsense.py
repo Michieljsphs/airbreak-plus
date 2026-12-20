@@ -3258,7 +3258,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
          simple_alloc_site, simple_draw_site, simple_update_site) = SITES[ver]
         stock_malloc = self._elf_symbol_addr(elf_path, 'malloc') & ~1
         replacements, originals, details = [], [], []
-        allocations = [(site, 'graph_widget_alloc') for site in allocation_calls]
+        # The first site is the main page's pressure bar, the others are the
+        # bars of the two data pages, which must not draw the graph.
+        allocations = [(site, 'graph_widget_alloc' if i == 0 else 'graph_widget_alloc_data')
+                       for i, site in enumerate(allocation_calls)]
         allocations.append((simple_alloc_site, 'graph_simple_alloc'))
         for site, name in allocations:
             allocate = self._elf_symbol_addr(elf_path, name)
