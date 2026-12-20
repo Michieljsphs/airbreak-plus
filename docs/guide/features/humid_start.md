@@ -53,7 +53,9 @@ the target later.
 - While the tube is held back, the humidifier heats at full power, as it does
   on the highest Manual humidity level, so the water warms sooner. If the tube
   falls more than 1 °C behind the cap, the humidifier goes back to normal power
-  so the tube heater gets enough power to catch up. The stock controller still
+  so the tube heater gets enough power to catch up. Full power returns only
+  once the tube is within 0.3 °C of the cap, so the plate does not switch
+  between the two every few seconds. The stock controller still
   limits plate power as its temperature rises.
 - It applies only to Auto climate control with a heated tube, Tube
   Temperature set to a temperature (not Auto), and the humidifier active.
