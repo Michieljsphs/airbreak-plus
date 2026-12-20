@@ -106,7 +106,7 @@ def humid_report(v, st, coupling, min_tube):
     added = max(added, 0.0)
     ah = room + added
     target = g("RCH") / 100
-    if target <= 0 or target > 1.25:
+    if target <= 0 or target > 1:
         target = 0.85
     lo, hi = max(min_tube, 16), g("HTS")
     for _ in range(16):

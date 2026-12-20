@@ -93,8 +93,7 @@
 # --patch-cooldown-tube n
 
 # Climate target relative humidity, percent.
-# With custom settings, initializes Target RH (%) in Accessories (70-110, step 1;
-# values above 100 are only accepted on firmware versions that support them).
+# With custom settings, initializes Target RH (%) in Accessories (70-100, step 1).
 # --patch-target-rh y
 # --target-rh 85
 
