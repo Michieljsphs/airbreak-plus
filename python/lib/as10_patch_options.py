@@ -141,6 +141,9 @@ PLATFORM = Platform('air10', categories=(
               True, 'patch_past_date', category='Quality of life'),
         Patch('patch-motor-nagscreen', 'Remove the "Motor life exceeded" nag screen',
               True, 'motor_nagscreen', category='Quality of life'),
+        Patch('patch-avg-flow-keep',
+              'Keep the average blower flow between sessions, so the plate heater has full power from the start of therapy',
+              False, 'patch_avg_flow_keep', category='Quality of life'),
     )),
 
     Phase('Therapy modifications', (

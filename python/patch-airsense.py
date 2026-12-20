@@ -4016,6 +4016,35 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             except ValueError:
                 return PatchOutcome.warn("no known motor-nag patch location found")
 
+    # Stock average blower flow (AFL): a one-pole filter (alpha 1/60) in the
+    # climate object. Each time the humidifier enters a new state its reset
+    # slot (vtable +8) sets the average back to 0, so every therapy start has
+    # to climb from 0 and the plate heater waits for it (SX567-0401: 0x080EBEF0
+    # bx lr, 0x080EBEF2 reset: nop; movs r1, #0; str r1, [r0, #8]; bx lr).
+    # The vtable is [bx lr, 0, reset, update, ...].
+    AVG_FLOW_RESET = bytes.fromhex('7047 00bf 0021 8160 7047')
+
+    def patch_avg_flow_keep(self):
+        """Keep the average blower flow between sessions instead of resetting it to 0."""
+        if not self.asf.cdx_ver.startswith('SX567-'):
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        fw = bytes(self.asf.fw)
+        found = fw.find(self.AVG_FLOW_RESET)
+        if found < 0 or fw.find(self.AVG_FLOW_RESET, found + 1) >= 0:
+            return PatchOutcome.skip("average flow filter not found in %s" % self.asf.cdx_ver)
+        noop = struct.pack('<I', (self.asf.FLASH_BASE + found) | 1)
+        reset = struct.pack('<I', (self.asf.FLASH_BASE + found + 2) | 1)
+        slots = [off for off in range(0, len(fw) - 12, 4)
+                 if fw[off:off + 4] == noop and fw[off + 4:off + 8] == bytes(4)
+                 and fw[off + 8:off + 12] in (reset, noop)]
+        if len(slots) != 1:
+            return PatchOutcome.skip("average flow vtable not found in %s" % self.asf.cdx_ver)
+        site = slots[0] + 8
+        self._replace_bytes_checked(site, reset, noop, 'average flow reset slot',
+                                    accept_existing=True)
+        return PatchOutcome.ok('average flow reset slot -> no-op at 0x%08X'
+                               % (self.asf.FLASH_BASE + site))
+
     def patch_edf_merge(self):
         """Merge universal EDF signal superset into CCX"""
         if not self.asf.cdx_ver.startswith(('SX567-', 'SX584-')):

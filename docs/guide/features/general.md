@@ -255,6 +255,22 @@ Hold the dial for three seconds to toggle screen keep-awake.
 Home and dial illumination blink once when enabled and twice when disabled.
 The switch works during therapy and in standby, and starts Off after reboot.
 
+## Average Flow Kept Between Sessions
+
+The plate heater works out its power from the average blower flow (AFL, a
+one-minute average). Stock firmware sets that average back to 0 every time
+therapy starts, so the plate gets no power for about 30 seconds and only reaches
+full power after about 3 minutes, while the average climbs back to the real flow.
+With `--patch-avg-flow-keep y` the average keeps its last value, so the plate has
+its normal power from the first second.
+
+- The value is the average at the end of the last session. It lives in RAM, so
+  after a power cut it starts from 0 again, as in stock firmware.
+- A mask taken off just before you stop therapy can leave a high value; the
+  plate then gets more power than needed for about a minute. The plate limits are
+  unchanged.
+- There is no menu setting: the patch is the switch. SX567 only.
+
 ## Motor Runtime Warning
 
 The patch removes the "Motor life exceeded" nag screen that stock firmware can
