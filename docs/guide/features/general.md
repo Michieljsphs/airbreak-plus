@@ -390,6 +390,19 @@ its normal power from the first second.
   unchanged.
 - There is no menu setting: the patch is the switch. SX567 only.
 
+## Plate Power Limit
+
+The stock firmware lets the humidifier plate heater run at up to 85 % power.
+With `--patch-plate-duty-limit y` that limit is lowered to 80 %, or to the whole
+percent from 50 to 85 given with `--plate-duty-limit`. It can only be lowered.
+The plate temperature limits (63 to 68 °C) are not changed.
+
+It exists as a workaround for a unit whose plate temperature reading drops by
+many degrees while the plate heater runs at high power, which can trigger a
+heating fault. A lower limit keeps such a unit in the range where the reading
+is still right; it does not repair the unit. A lower limit also makes the plate
+heat more slowly. SX567 only.
+
 ## Therapy Screen Timeout
 
 Off by default. When enabled, the screen stays on for 60 seconds after your

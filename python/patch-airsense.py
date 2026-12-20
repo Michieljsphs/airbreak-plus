@@ -178,8 +178,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         
     def __init__(self, asf, target_rh=85.0, graph_width=60, humid_start_min_tube=16,
                  vauto_start_ps=-1.0, palette_colors=None,
-                 vauto_inhale_shape=0):
+                 vauto_inhale_shape=0, plate_duty_limit=80):
         self.asf = asf
+        self.plate_duty_limit = plate_duty_limit  # --plate-duty-limit, whole percent
         self.target_rh_percent = target_rh
         self.graph_width_minutes = graph_width  # --graph-width, climate chart width
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
@@ -4549,6 +4550,32 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return PatchOutcome.ok('average flow reset slot -> no-op at 0x%08X'
                                % (self.asf.FLASH_BASE + site))
 
+    # Stock plate heater limits: three floats in one literal pool, 68.0 (target
+    # plate temperature), 63.000004 (where the limiter starts) and 0.85 (the
+    # highest plate duty), next to the plate controller. Only the duty is
+    # changed, and only downwards.
+    PLATE_LIMITS = bytes.fromhex('00008842' '0100 7c42'.replace(' ', '') + '9a99593f')
+
+    def patch_plate_duty_limit(self):
+        """Lower the plate heater power limit from the stock 85 %."""
+        if not self.asf.cdx_ver.startswith('SX567-'):
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        percent = self.plate_duty_limit
+        if not 50 <= percent <= 85:
+            raise ValueError('patch_plate_duty_limit: %r is not 50..85' % percent)
+        fw = bytes(self.asf.fw)
+        limits = fw.find(self.PLATE_LIMITS)
+        patched = struct.pack('<f', percent / 100.0)
+        if limits < 0:
+            limits = fw.find(self.PLATE_LIMITS[:8] + patched)
+        if limits < 0 or fw.count(self.PLATE_LIMITS[:8]) != 1:
+            return PatchOutcome.skip("plate heater limits not found in %s" % self.asf.cdx_ver)
+        site = limits + 8
+        self._replace_bytes_checked(site, self.PLATE_LIMITS[8:], patched,
+                                    'plate duty limit', accept_existing=True)
+        return PatchOutcome.ok('plate heater power limit 85%% -> %d%% at 0x%08X'
+                               % (percent, self.asf.FLASH_BASE + site))
+
     def patch_edf_merge(self):
         """Merge universal EDF signal superset into CCX"""
         if not self.asf.cdx_ver.startswith(('SX567-', 'SX584-')):
@@ -4598,6 +4625,7 @@ def run_patcher(args, detail_log=None):
                                 humid_start_min_tube=args.humid_start_min_tube,
                                 vauto_start_ps=args.vauto_start_ps,
                                 vauto_inhale_shape=args.vauto_inhale_shape,
+                                plate_duty_limit=args.plate_duty_limit,
                                 palette_colors=args.palette_colors)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
