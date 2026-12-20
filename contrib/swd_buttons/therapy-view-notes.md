@@ -66,7 +66,7 @@ flow 34 L/min in, -33 out; pressure 4.9..7.7 cmH2O; scale 60 L/min, low 4.8 cmH2
 | +0x44 | data[3][240]: plate, tube (half degC), RH (%) |
 
 Sample: column 77 of 240 at 90 minutes width, last plate 57.0 degC, tube 29.5 degC, RH 88 %; tube setting
-30, target RH 110.
+30, target RH 100.
 
 The texts, both graph buffers and a few values are about 1.5 KB: one read a few times a second is enough.
 The node addresses change between builds and boots: find them each Connect by walking the list.
