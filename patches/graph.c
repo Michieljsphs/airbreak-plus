@@ -11,6 +11,8 @@ typedef struct {
 	uint32 hwin;
 	int position;
 	int last_pos_x;
+	/* Set on the pressure bars of the data pages below the main page. */
+	int data_page;
 } graph_widget_t;
 
 typedef int (*graph_draw_t)(graph_widget_t *obj);
@@ -35,8 +37,21 @@ extern void memcpy_unrolled(void *destination, const void *source,
 /* The stock constructor initializes the first 12 bytes after allocation. */
 graph_widget_t *MAIN graph_widget_alloc(void) {
 	graph_widget_t *obj = malloc(sizeof(*obj));
-	if (obj)
+	if (obj) {
 		obj->last_pos_x = -1;
+		obj->data_page = 0;
+	}
+	return obj;
+}
+
+/* The data pages (leak, RR, ... and Ti, I:E, ...) carry their own copy of the
+ * pressure bar, with the same methods. The strip and the Graph screen's chart
+ * belong to the main page only: on a data page they would draw over the rows.
+ */
+graph_widget_t *MAIN graph_widget_alloc_data(void) {
+	graph_widget_t *obj = graph_widget_alloc();
+	if (obj)
+		obj->data_page = 1;
 	return obj;
 }
 
@@ -826,6 +841,8 @@ STATIC bool graph_tall(void) {
 
 // Keep the pressure bar visible alongside the graph below it.
 int MAIN graph_widget_draw(graph_widget_t *obj) {
+	if (obj->data_page)
+		return ((graph_draw_t)graph_draw_original)(obj);
 	if (graph_tall()) {
 		/* A repaint: redraw the chart on the next update, after the
 		 * readouts and icons it covers have painted in this repaint.
@@ -850,6 +867,8 @@ int MAIN graph_widget_draw(graph_widget_t *obj) {
 // The stock update method only redraws when the quantized bar position changes.
 // Keep that invalidation and advance the graph independently on each new column.
 int MAIN graph_widget_update(graph_widget_t *obj, int new_position) {
+	if (obj->data_page)
+		return ((graph_update_t)graph_update_original)(obj, new_position);
 	if (graph_tall()) {
 		/* Keep the bar's position without invalidating it. */
 		obj->position = new_position;
