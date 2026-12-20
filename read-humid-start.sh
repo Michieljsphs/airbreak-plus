@@ -22,6 +22,9 @@
 # inputs and formulas as the payload, with the device's own k0/k1.
 
 # name  address  scale  unit  description (stock variable table 4, 0401)
+# Scale 0 means the word is a float (read as is, not divided).
+# TIA/TIB: climate object 0x20013F50 (inputs vtable at +0x10) + 0x4c / +0x38,
+# the PI controllers (class vtable 0x080F8710, kp +4, ki +8, integral +0x10).
 # BFF is the flow the climate sensors object returns at vtable +0x24 (the
 # getter 0x080D2BF0 reads table index 0x4E, var 0x6C), which cooldown_tube
 # checks; AFL is a therapy average and reads 0 in standby and the rest.
@@ -39,6 +42,8 @@ BFF 0x200098FC 8.333333 L/min blower flow, filtered (live, also in rest; raw/500
 HAT 0x20009DDC 10 degC ambient temperature (sensor in the case)
 HAH 0x20009DD4 10 % ambient relative humidity
 RCH 0x20009A6C 1 % Target RH setting (custom row)
+TIB 0x20013F98 0 - PI integral of the +0x38 controller (float, the sum of error; scale 0 = float)
+TIA 0x20013FAC 0 - PI integral of the +0x4c controller, the tube power (float, the sum of error)
 '
 MAGIC=50555754
 STATE_FILE=tmp/humid-start-state.addr
@@ -150,8 +155,8 @@ read_once() {
             for (i = 1; i <= total; i++) {
                 key = order[i]; a = hex(substr(key, 3))
                 if (!(a in word)) { printf "%-4s %10s\n", name[key], "(no data)"; continue }
-                v[name[key]] = s32(word[a]) / scale[key]
-                printf "%-4s %10.2f  %-5s %s\n", name[key], v[name[key]], unit[key], text[key]
+                v[name[key]] = (scale[key] == 0 ? f32(word[a]) : s32(word[a]) / scale[key])
+                printf "%-4s %10.3f  %-5s %s\n", name[key], v[name[key]], unit[key], text[key]
             }
             k0 = 0; k1 = 0; phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
             if (st && (st in word)) {
@@ -214,11 +219,11 @@ read_once() {
                 hdr = (getline line < csv) <= 0
                 close(csv)
                 if (hdr)
-                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow,needed_tube" > csv
-                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f\n", now, \
+                    print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow,needed_tube,TIA,TIB" > csv
+                printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.4f,%.4f\n", now, \
                     v["HTS"], v["HTT"], v["TPA"], v["HPT"], v["PPA"], v["HPM"], v["AFL"], v["HAT"], \
                     v["HAH"], v["RCH"], phase, minutes, cap, (phase == "warm-up: tube capped" ? setp : v["HTS"]), \
-                    100 * ah / ahsat(v["HTT"]), v["BFF"], needed >> csv
+                    100 * ah / ahsat(v["HTT"]), v["BFF"], needed, v["TIA"], v["TIB"] >> csv
             }
         }
     ' <<< "$output"
