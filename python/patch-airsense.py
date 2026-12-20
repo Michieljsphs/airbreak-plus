@@ -3091,6 +3091,20 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return None
         return found
 
+    # The stock plate limits (68.0 target, 63.0 limiter start, then the 0.85
+    # highest plate duty that --patch-plate-duty-limit lowers) sit in one
+    # literal pool. Warm-up reads the duty at run time, so it follows that
+    # option whichever patch runs first.
+    WARMUP_PLATE_LIMITS = bytes.fromhex('00008842' '01007c42')
+
+    def _warmup_plate_limit_addr(self):
+        """Return the flash address of the plate duty limit float, or 0."""
+        fw = bytes(self.asf.fw)
+        found = fw.find(self.WARMUP_PLATE_LIMITS)
+        if found < 0 or fw.find(self.WARMUP_PLATE_LIMITS, found + 1) >= 0:
+            return 0
+        return self.asf.FLASH_BASE + found + 8
+
     def patch_warmup_temp(self):
         """Warm-up: automatic plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payload('warmup_temp'):
@@ -3116,6 +3130,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                        clobber=True)
         self._replace_bytes_checked(update_slot, struct.pack('<I', update_stock | 1),
                                     struct.pack('<I', timer), 'climate update')
+        limit_addr = self._warmup_plate_limit_addr()
+        limit_slot = self._elf_symbol_addr(elf_path, 'warmup_plate_limit_addr')
+        self.asf.write_u32(limit_slot - self.asf.FLASH_BASE, limit_addr)
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
@@ -3124,7 +3141,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
             'Warm-up time: %d + %d min at 0x%08X' % (
-                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming))
+                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming),
+            'Plate duty limit read from 0x%08X' % limit_addr if limit_addr
+            else 'Plate duty limit not found, Warm-up keeps to 85 %')
 
     # End of the stock humidifier rest tick (SX567-0401 0x080DABFC, in the
     # state-4 handler that runs for 30 minutes after therapy or Warm-up): set
