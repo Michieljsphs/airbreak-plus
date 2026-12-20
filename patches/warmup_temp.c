@@ -13,9 +13,10 @@
  * standby, which blocked the tube here) and at least 8 L/min of flow; Warm-up
  * skips both. The blower runs during Warm-up (about 25 L/min with an open
  * tube). The tube gets a proportional duty (no integral, so no overshoot) of
- * a fixed share per degC below its Tube Temp, at most half power, from its own
- * temperature only. The plate aims for its target at once, so the water heats
- * as fast as it can, and gets the power the tube leaves: the tube never looks
+ * a base of 15 % plus a share per degC below its Tube Temp (less above it), at
+ * most half power, from its own temperature only. The plate aims for its
+ * target at once, so the water heats as fast as it can, and gets the power
+ * the tube leaves: the tube never looks
  * at the plate's demand, because a tube that took what the plate left over
  * made the two swing. The setpoint comes from the stock
  * getter directly, not through the inputs vtable, so Humid Start (which hooks
@@ -111,9 +112,13 @@ extern int (*const warmup_blink)(int once);
 
 /* Tube duty limit in Warm-up (0..1). */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
-/* Tube duty per degC below its setpoint in Warm-up. A held tube needs about
- * 25-30 %, so it settles about 0.5 degC below the setpoint (0.25 left 1 degC). */
-#define WARMUP_TUBE_GAIN 0.5f
+/* The tube's duty in Warm-up is a base plus a share per degC below its
+ * setpoint (negative above it, down to 0). The base is about what a held tube
+ * needs (10-30 % depending on a sleeve), so the error settles within about a
+ * degC of the setpoint whatever it needs. The gain is low enough that a
+ * 0.1 degC step in the tube reading moves the duty by only 2 %. */
+#define WARMUP_TUBE_BASE_DUTY 0.15f
+#define WARMUP_TUBE_GAIN 0.2f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
@@ -174,7 +179,7 @@ void start(struct warmup *w)
          * and then overshoots the setpoint. The tube depends on its own
          * temperature only, and the plate takes what it leaves: a tube that
          * also took what the plate leaves over made the two swing. */
-        tube = (set - measured) * WARMUP_TUBE_GAIN;
+        tube = WARMUP_TUBE_BASE_DUTY + (set - measured) * WARMUP_TUBE_GAIN;
         if (tube > WARMUP_TUBE_MAX_DUTY)
             tube = WARMUP_TUBE_MAX_DUTY;
         /* Also catches NaN from a failed sensor: the stock duty function

@@ -190,7 +190,8 @@ changes three things:
   tube heats at no more than half power.
 - The plate heats toward its temperature at full power from the start, so
   the water warms as fast as it can. The tube's power depends only on how
-  far its own temperature is below its Tube Temp, and the plate gets what
+  far its own temperature is from its Tube Temp, on top of a base of 15 %
+  power, so it stays steady, and the plate gets what
   the tube leaves, so the two heaters do not swing against each other.
 - Warm-up lasts 60 minutes instead of 30.
 
