@@ -41,7 +41,7 @@ MAGIC = 0x50555754
 # Same columns and formats as read-humid-start.sh -o
 COUPLING, MIN_TUBE = 0.27, 16.0         # for the estimate, the defaults of read-humid-start.sh
 CSV_HEADER = ("time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,"
-              "setpoint,rh_est,flow,needed_tube,mask,mask_min,mask_max")
+              "setpoint,rh_est,flow,needed_tube,mask,mask_min,mask_max,TIA,TIB")
 # Mask pressure: therapy float F[01] (docs/therapy_fvars.md), cmH2O. Read 5 times a second so the
 # breaths show; the Live values take the last reading and the lowest and highest of the last 10 s.
 FVARS = {"0402": 0x2000E954}       # other SX567 builds: 0x2000E948
@@ -266,7 +266,7 @@ class Ocd:
             raw = [int(x, 0) for x in out.split()]
         except ValueError:
             raise RuntimeError(out.splitlines()[0] if out else "empty answer")
-        v = {name: s32(w) / scale for (name, _, scale, *_), w in zip(hvars, raw)}
+        v = {name: (f32(w) if scale == 0 else s32(w) / scale) for (name, _, scale, *_), w in zip(hvars, raw)}
         st = None
         vptr = self.words(INPUTS_VPTR)[0]
         if vptr and vptr != STOCK_VTABLE:
@@ -951,6 +951,7 @@ class App:
                         m = self._mask_values()
                         values = {**values, **m}
                         line += "," + ",".join("" if m[k] is None else f"{m[k]:.2f}" for k in ("mask", "mask_min", "mask_max"))
+                        line += ",%.4f,%.4f" % (values.get("TIA", 0.0), values.get("TIB", 0.0))
                         self.last_rh = values.get("est_rh")
                         self.live.add(values, text)
                         if self.live.csv_on.get():
