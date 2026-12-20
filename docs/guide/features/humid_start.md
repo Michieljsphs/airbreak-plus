@@ -73,6 +73,16 @@ lower measured tube temperature at that moment, ask for less moisture, and the
 plate would cool by several degrees before recovering. If the tube was never
 held back, the humidity model behaves as stock.
 
+## Tube heater after a lower setting
+
+The stock tube controller adds up the gap between the setting and the tube
+temperature. While the setting is below the tube, that sum goes strongly
+negative, and after the setting is raised again the heater stays at 0 % until
+the sum has climbed back, which took 1 to 3 minutes in a live log. Humid Start
+clears the negative sum as soon as the tube setting it hands to the controller is
+more than 0.5 °C above the measured tube, so the tube heats at once. It only
+acts with Humid Start in the build.
+
 ## When warm-up restarts
 
 Humid Start has no signal for the start of therapy. It sees only that the tube

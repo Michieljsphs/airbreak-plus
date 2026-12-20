@@ -45,6 +45,9 @@ enum {
     SENSOR_AMBIENT_RH = 0x14 / 4,
     /* The climate controller stores its sensors at +0x14 and inputs at +0x28. */
     SENSORS_TO_INPUTS = 0x14,
+    /* The tube's PI controller sits at +0x4c of the climate controller, which
+     * is 0x24 above its inputs; its integral term (a float) is at +0x10. */
+    INPUTS_TO_TUBE_PI_INTEGRAL = 0x24 + 0x10,
     CLIMATE_MODE_AUTO = 1,
     SAMPLE_MS = 60000,
     IDLE_MS = 60000,
@@ -75,6 +78,10 @@ enum {
  * temperature takes over again, degC.
  */
 #define HANDOFF_MARGIN 1.0f
+/* How far the setpoint must be above the measured tube, degC, before a
+ * negative PI integral is cleared (see start()).
+ */
+#define PI_RESET_GAP 0.5f
 
 /* Cloning the inputs vtable lets both hooks find this state from their own
  * object without reserving a writable global.
@@ -161,8 +168,7 @@ static int auto_with_tube_heat(struct obj *inputs)
            call_i(inputs, INPUT_CLIMATE_MODE) == CLIMATE_MODE_AUTO;
 }
 
-/* Replaces the climate inputs' tube-setpoint getter (HTS, degC). */
-float start(struct obj *inputs)
+static float start_cap(struct obj *inputs)
 {
     float set = climate_tube_setpoint_get(inputs);
     /* A new state starts a session; its timers are not set yet. */
@@ -245,6 +251,24 @@ float start(struct obj *inputs)
     if (limit < measured)
         limit = measured < set ? measured : set;
     return limit;
+}
+
+/* Replaces the climate inputs' tube-setpoint getter (HTS, degC).
+ *
+ * The stock tube PI winds its integral down while the setpoint is below the
+ * tube (down to -1/0.06, about -17, at the floor), five times faster than it
+ * recovers once the setpoint rises above the tube again: after a low setpoint
+ * the heater stayed at 0 % for 1 to 3 minutes (live log, 2026-12-20). When the
+ * setpoint returned is clearly above the tube and the integral is negative, it
+ * is cleared, so the heater starts at once.
+ */
+float start(struct obj *inputs)
+{
+    float set = start_cap(inputs);
+    float *integral = (float *)((u8 *)inputs + INPUTS_TO_TUBE_PI_INTEGRAL);
+    if (set * 10.0f > variable_get_by_id(VAR_ID_HTT) + 10.0f * PI_RESET_GAP && *integral < 0.0f)
+        *integral = 0.0f;
+    return set;
 }
 
 /* Replaces the sensors' humidity-model reference temperature. */
