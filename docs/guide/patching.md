@@ -82,6 +82,7 @@ All patches below are **enabled by default** unless noted.
 | Past date | Allows setting date to past values via menu and UART | `--patch-past-date` |
 | [Drying with the end cap](features/general.md#drying-with-the-end-cap) | Keeps the after-therapy drying run going when you swap the water tub for the end cap. Off by default, SX567 only. | `--patch-cooldown-endcap` |
 | [Average flow kept](features/general.md#average-flow-kept-between-sessions) | Keeps the average blower flow between sessions, so the plate heater has full power from the start of therapy. Off by default, SX567 only. | `--patch-avg-flow-keep` |
+| [Plate power limit](features/general.md#plate-power-limit) | Lowers the highest power the humidifier plate heater may use (stock 85 %), 80 % by default. Off by default, SX567 only. | `--patch-plate-duty-limit`, `--plate-duty-limit PERCENT` |
 | Unlock languages | Enables all built-in languages | `--patch-unlock-languages` |
 | Language fonts | Selects the correct font for each language, including the language selection list | `--patch-language-fonts` |
 | Ukrainian font (opt-in) | Adds missing Ukrainian letters to the standard font; does not add translations or change the language list | `--patch-font-ua Y` |
