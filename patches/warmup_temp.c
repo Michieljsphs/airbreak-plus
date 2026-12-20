@@ -122,6 +122,11 @@ extern int (*const warmup_blink)(int once);
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
+/* Hard limit on the plate target in Warm-up, applied last whatever the
+ * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
+ * whose plate reading drops while the heater runs jumps up when it kicks in. */
+#define WARMUP_PLATE_HARD_MAX 62.0f
+
 /* Auto: the plate's rise over the room that gives the needed moisture, as a
  * multiple of the rise of the moisture's own saturation temperature. Chosen
  * so a 30 degC tube at 100 % RH in a 22 degC, 50 % room gives 65 degC, the
@@ -168,8 +173,11 @@ void start(struct warmup *w)
     struct obj *sensors = w->sensors;
     struct obj *inputs = w->inputs;
     METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, WARMUP_HEATER_MODE);
+    float target = warmup_temp_auto(w);
+    if (target > WARMUP_PLATE_HARD_MAX)
+        target = WARMUP_PLATE_HARD_MAX;
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
-        w->plate_pi, warmup_temp_auto(w), METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
+        w->plate_pi, target, METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
     float tube = 0.0f;
     float budget = w->heater->budget_percent * 0.01f;
     if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
