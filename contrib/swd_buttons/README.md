@@ -57,9 +57,9 @@ Without them the window draws simple shapes. Don't commit them.
 Messages appear under the screen drawing. OpenOCD's output and all button
 presses go to tmp/swd-buttons.log.
 
-**Shortcuts** (standby only): "Start warm-up" and "Stop warm-up" go to My Options and push Warm Up;
+**Shortcuts** (warm-up only in standby): "Start warm-up" and "Stop warm-up" go to My Options and push Warm Up;
 the same push starts and stops it, so each button presses only when warm-up is in the other state.
-"Sleep Report" goes to the home screen and opens the Sleep Report tile. Every press is checked from RAM
+"Sleep Report" goes to the home screen and opens the Sleep Report tile; in therapy that same tile (labelled Monitoring) opens the live therapy screen with the flow graph. Every press is checked from RAM
 first (right page, right row, no message up); a step that does not show what it should ends the
 shortcut with a message. Cancel ends it between presses.
 
