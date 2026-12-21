@@ -159,7 +159,9 @@ changes three things:
 - The plate never runs above the highest plate power stock therapy allows
   (85 %), or the lower limit of [Plate power limit](#plate-power-limit) if you
   use it. The power the tube takes comes out of the same total.
-- Warm-up lasts 60 minutes instead of 30.
+- The Warm-up time can be set when patching with `--warmup-time`, from 15 to
+  120 minutes. The default is 30 minutes, as stock. The last 10 minutes are
+  the stock hold.
 
 While the tube catches up with its setting, it gets priority over the
 humidifier, so the water warms a little slower for those minutes. Warm-up still stops when
@@ -209,8 +211,8 @@ range, so from Off you can turn back to 23:45, 23:30 ... 12:00, or forward to
 The timer starts Warm-up only in standby, only with the humidifier in place,
 and not when Warm-up is already running. If therapy is running at that
 moment, it skips that day. The device cannot tell whether there is water in
-the tub, so fill it before the timer goes off. With a 60-minute Warm-up, set
-the timer about an hour before you go to bed.
+the tub, so fill it before the timer goes off. Set the timer about your
+Warm-up time before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
 

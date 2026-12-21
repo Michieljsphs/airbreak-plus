@@ -175,11 +175,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
-                 warmup_plate_temp=40):
+                 warmup_plate_temp=40, warmup_time=30):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.warmup_plate_temp = warmup_plate_temp  # --warmup-plate-temp, 'auto' or whole degC
+        self.warmup_time = warmup_time  # --warmup-time, whole minutes
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -2823,8 +2824,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'dfed020a c969 0847 00002042 00000000')
     WARMUP_TIMERS = 0x40          # u32 ms: warming, hold, rest
     WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
-    # Warming plus hold = 60 minutes (stock 20 + 10).
-    WARMUP_WARMING_MS = 50 * 60000
+    # --warmup-time is warming plus hold (stock 20 + 10); the 10-minute hold
+    # stays and the warming timer gets the rest.
+    WARMUP_WARMING_MIN_RANGE = (5, 110)
 
     # Humidifier state machine update (SX567-0401 0x080DAE10), reached from the
     # climate controller vtable through `adds r0, #0xc8; b.w update`.
@@ -2866,8 +2868,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return None
         found -= 4
         timers = struct.unpack_from('<3I', fw, found + self.WARMUP_TIMERS)
-        if timers[1:] != self.WARMUP_STOCK_TIMERS[1:] or \
-                timers[0] not in (self.WARMUP_STOCK_TIMERS[0], self.WARMUP_WARMING_MS):
+        minutes, odd = divmod(timers[0], 60000)
+        low, high = self.WARMUP_WARMING_MIN_RANGE
+        if timers[1:] != self.WARMUP_STOCK_TIMERS[1:] or odd or not low <= minutes <= high:
             return None
         return found
 
@@ -2886,7 +2889,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return self.asf.FLASH_BASE + found + 8
 
     def patch_warmup_temp(self):
-        """Warm-up: set or automatic plate temperature, heated tube, 60 minutes."""
+        """Warm-up: set or automatic plate temperature, heated tube, set time."""
         if not self._supports_compiled_payload('warmup_temp'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
@@ -2914,8 +2917,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         limit_slot = self._elf_symbol_addr(elf_path, 'warmup_plate_limit_addr')
         self.asf.write_u32(limit_slot - self.asf.FLASH_BASE, limit_addr)
         warming = tick + self.WARMUP_TIMERS
-        self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
+        warming_min = self.warmup_time - hold_min
+        self.asf.patch(struct.pack('<I', warming_min * 60000), warming, clobber=True)
         fixed = 0 if self.warmup_plate_temp == 'auto' else self.warmup_plate_temp
         fixed_addr = self._write_payload_u16('warmup_temp', 'warmup_plate_fixed_c', fixed)
         return PatchOutcome.ok(
@@ -2925,7 +2929,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             'Plate temperature: %s at 0x%08X' % (
                 '%d C' % fixed if fixed else 'Auto', fixed_addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
-                self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming),
+                warming_min, hold_min, self.asf.FLASH_BASE + warming),
             'Plate duty limit read from 0x%08X' % limit_addr if limit_addr
             else 'Plate duty limit not found, Warm-up keeps to 85 %')
 
@@ -4059,7 +4063,8 @@ def run_patcher(args, detail_log=None):
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
                                 humid_start_min_tube=args.humid_start_min_tube,
-                                warmup_plate_temp=args.warmup_plate_temp)
+                                warmup_plate_temp=args.warmup_plate_temp,
+                                warmup_time=args.warmup_time)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 
