@@ -147,10 +147,17 @@ is warming.
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.
   After you start therapy the graph begins at the left edge with a fixed wide
-  zoom, and only zooms in once the first 12 seconds are drawn. When the
-  pressure climbs (for example during the ramp) the green line rezooms at
-  once instead of running off the top. There are no numbers on the graph, so it shows the shape of your breathing
-  rather than exact values.
+  zoom, and only zooms in once the first 12 seconds are drawn. In those first
+  12 seconds the bottom of the graph is 0 and the middle line is the pressure
+  the ramp starts from (your pressure if the ramp is off), so the green line
+  rises from the bottom to the middle line as the blower starts. After that,
+  when the pressure climbs (for example during the ramp) the green line
+  rezooms at once instead of running off the top. There are no numbers on the
+  graph, so it shows the shape of your breathing rather than exact values.
+
+**Graph** draws the same trace tall, over the mode and pressure readouts and
+the pressure bar. During therapy, holding Home for 2 seconds and letting go
+switches between **Graph** and **Bar+Graph**.
 
 ## Humid Start
 

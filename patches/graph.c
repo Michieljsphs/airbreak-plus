@@ -126,6 +126,10 @@ typedef struct {
 	uint8 flow_scale, pressure_low, pressure_span;
 	/* Therapy was on at the last tick; a new scale is waiting to be drawn. */
 	uint8 running, rescaled;
+	/* Ramped pressure reference at the start in 0.1 cmH2O (0 until read),
+	 * and whether the first sweep has been completed.
+	 */
+	uint8 p0, swept;
 	/* Therapy timer at the start, so the first sweep begins at the left. */
 	int start;
 	short top, bottom;
@@ -174,10 +178,12 @@ STATIC void trace_rescale(trace_state_t *s) {
 		const int f = s->flow[x];
 		sum += f < 0 ? -f : f;
 		n++;
-		low = min(low, p);
+		/* Not the blower spinning up from zero at the start. */
+		if (p + 5 >= s->p0)
+			low = min(low, p);
 		high = max(high, p);
 	}
-	if (!n)
+	if (!n || low == 255)
 		return;
 	/* sum is in 0.5 L/min: scale >= 2.4 x mean is scale * n * 5 >= sum * 6. */
 	unsigned i = 0;
@@ -209,6 +215,8 @@ STATIC void trace_tick(therapy_worker *node) {
 		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
 		s->running = 1;
 		s->rescaled = 1;
+		s->p0 = 0;
+		s->swept = 0;
 		s->start = *pap_timer;
 		s->head = 0;
 		s->flow_scale = 40;
@@ -224,10 +232,27 @@ STATIC void trace_tick(therapy_worker *node) {
 	/* 1 at least: 0 marks a column not drawn yet. */
 	const int p = clamp((int)(p_command * 10.0f), 1, 255);
 	s->pressure[column] = p;
+	/* First sweep: the bottom edge is 0 cmH2O and the middle line the
+	 * ramp's start pressure (EPAP without ramp), read once the therapy
+	 * task has set it. The line then rises from the spin-up to the middle
+	 * and the ramp carries it upwards. No rescale before the first wrap.
+	 */
+	if (!s->swept && !s->p0) {
+		const int v = (int)(*cmd_epap_ramp * 10.0f);
+		if (v >= 10) {
+			s->p0 = min(v, 255);
+			s->pressure_span = v / 10;
+			s->pressure_low = s->pressure_span * 10;
+			s->rescaled = 1;
+		}
+	}
 	if (!fresh)
 		return;
+	if (wrapped)
+		s->swept = 1;
 	const int span = s->pressure_span * 10;
-	if (wrapped || p > s->pressure_low + span || p < s->pressure_low - span)
+	if (wrapped || (s->swept && (p > s->pressure_low + span ||
+				     p < s->pressure_low - span)))
 		trace_rescale(s);
 }
 
@@ -377,8 +402,43 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	return 1;
 }
 
+extern const unsigned short therapy_screen_var_id;
+extern void variable_set_by_id(int var_id, int value);
+
+/* button_hooks calls this in the GUI task when Home is let go after 2 s.
+ * During therapy it switches the Therapy scr. setting between Graph (the tall
+ * trace) and Bar+Graph (the trace in the strip under the bar).
+ */
+int MAIN graph_view_switch(unsigned event, unsigned held_ms) {
+	if (*therapy_mode == MODE_OFF || therapy_screen_var_id == 0xffffu)
+		return 0;
+	variable_set_by_id(therapy_screen_var_id,
+			   therapy_screen_get_choice() == THERAPY_GRAPH ?
+			   THERAPY_BAR_GRAPH : THERAPY_GRAPH);
+	return 1;
+}
+
+/* The Graph therapy screen: the trace from below the title bar to the bottom
+ * divider, over the mode and pressure readouts and the pressure bar, which
+ * are not drawn while it is shown.
+ */
+#define TALL_TOP 74
+#define TALL_BOTTOM 278
+
+STATIC bool graph_tall(void) {
+	return *therapy_mode != MODE_OFF &&
+	       therapy_screen_get_choice() == THERAPY_GRAPH;
+}
+
 // Keep the pressure bar visible alongside the graph below it.
 int MAIN graph_widget_draw(graph_widget_t *obj) {
+	if (graph_tall()) {
+		/* A repaint: redraw the whole trace on the next update, after
+		 * the readouts and icons it covers have painted.
+		 */
+		obj->last_pos_x = -1;
+		return 1;
+	}
 	int result = ((graph_draw_t)graph_draw_original)(obj);
 	if (!graph_enabled()) {
 		obj->last_pos_x = -1;
@@ -393,6 +453,13 @@ int MAIN graph_widget_draw(graph_widget_t *obj) {
 // The stock update method only redraws when the quantized bar position changes.
 // Keep that invalidation and advance the graph independently on each new column.
 int MAIN graph_widget_update(graph_widget_t *obj, int new_position) {
+	if (graph_tall()) {
+		/* Keep the bar's position without invalidating it. */
+		obj->position = new_position;
+		graph_draw_column(&obj->last_pos_x, true, TALL_TOP,
+				  TALL_BOTTOM);
+		return 0;
+	}
 	int result = ((graph_update_t)graph_update_original)(obj, new_position);
 	if (!graph_enabled()) {
 		obj->last_pos_x = -1;
@@ -444,6 +511,10 @@ void MAIN graph_header_update(void *obj) {
 	((graph_header_update_t)graph_header_update_original)(obj);
 	*hwin = saved_hwin;
 
+	// the Graph screen's trace covers the mode and pressure support text
+	if (graph_tall())
+		return;
+
 	if (fixed_string_changed(old_left, base + 0x90, sizeof(old_left)) ||
 	    fixed_string_changed(old_right, base + 0xa5, sizeof(old_right)) ||
 	    bytes_changed(old_status, base + 0x8c, sizeof(old_status)))
@@ -467,6 +538,10 @@ void MAIN graph_numbers_update(void *obj, int left_var, int right_var) {
 	((graph_numbers_update_t)graph_numbers_update_original)(
 		obj, left_var, right_var);
 	*hwin = saved_hwin;
+
+	// the Graph screen's trace covers the pressure readouts
+	if (graph_tall())
+		return;
 
 	if (fixed_string_changed(old_left, base + 0x10, sizeof(old_left)) ||
 	    fixed_string_changed(old_right, base + 0x15, sizeof(old_right)))
