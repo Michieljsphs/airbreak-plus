@@ -54,8 +54,8 @@
 # tube during Warm-up, settable warm-up time, daily timer; SX567 only. With custom
 # settings, adds Warm-up Timer in Comfort.
 # --patch-warmup-temp n
-# Warm-up: plate temperature, whole degC 40-60 (40 as stock) or auto.
-# --warmup-plate-temp 40
+# Warm-up: plate temperature, whole degC 40-60 or auto (default auto; the stock device uses 40).
+# --warmup-plate-temp auto
 # Warm-up: time in whole minutes, 15-120 (30 as stock).
 # --warmup-time 30
 

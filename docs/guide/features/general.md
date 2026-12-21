@@ -171,7 +171,7 @@ therapy starts or when you stop it.
 
 Set it with `--warmup-plate-temp` and a whole number from 40 to 60, for example
 `--warmup-plate-temp 52` (in AirBreaker, the field under the Warm-up patch).
-Without it the plate stays at 40 °C, as stock. The plate power limit above
+Without it the plate temperature is Auto (see below); use 40 for the stock 40 °C. The plate power limit above
 still applies. There is no menu setting, so changing it means patching again.
 
 ##### Auto

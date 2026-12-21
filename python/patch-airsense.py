@@ -175,7 +175,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
-                 warmup_plate_temp=40, warmup_time=30):
+                 warmup_plate_temp='auto', warmup_time=30):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC

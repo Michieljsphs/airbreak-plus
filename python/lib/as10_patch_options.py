@@ -131,8 +131,8 @@ PLATFORM = Platform('air10', categories=(
               False, 'patch_warmup_temp', category='Quality of life', parameters=(
                   Parameter('warmup-plate-temp',
                             'Warm-up plate temperature: auto, or whole degrees C 40..60. '
-                            'Default: 40, as stock.',
-                            Value(warmup_plate_temperature, 'DEGC'), 40),
+                            'Default: auto.',
+                            Value(warmup_plate_temperature, 'DEGC'), 'auto'),
                   Parameter('warmup-time',
                             'Warm-up time in whole minutes, 15..120. Default: 30, as stock.',
                             Value(warmup_time, 'MIN'), 30),
