@@ -168,7 +168,7 @@ therapy starts or when you stop it.
 
 #### Plate temperature
 
-The device works out how hot the plate should be from your **Tube Temp**,
+By default (Auto) the device works out how hot the plate should be from your **Tube Temp**,
 your **Target RH** and how humid the room air is (the device measures this).
 The idea is to warm the water to about the temperature it will need during
 therapy, so therapy starts with humid air but the water is not hotter than
@@ -192,6 +192,12 @@ Drier room air needs a hotter plate and more humid air a cooler one: at 30 °C
 and 100 %, 40 % room humidity would ask for about 70 °C (so it stays at 65)
 and 60 % for about 65 °C. These are estimates, tuned so that a 30 °C tube at
 100 % gives the 65 °C plate a device was seen to settle at during therapy.
+
+To use one fixed temperature instead of Auto, patch with
+`--warmup-plate-temp` and a whole number from 40 to 60, for example
+`--warmup-plate-temp 52` (in AirBreaker, the field under the Warm-up patch).
+The plate power limit above still applies. There is no menu setting, so
+changing it means patching again.
 
 ### Warm-up Timer
 

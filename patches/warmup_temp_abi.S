@@ -29,6 +29,13 @@ warmup_hold_var_id:
     .short 0xffff
 .size warmup_hold_var_id, . - warmup_hold_var_id
 
+/* Fixed plate target in Warm-up, whole degC (--warmup-plate-temp), 0 for Auto. */
+.global warmup_plate_fixed_c
+.type warmup_plate_fixed_c, %object
+warmup_plate_fixed_c:
+    .short 0
+.size warmup_plate_fixed_c, . - warmup_plate_fixed_c
+
 /* The stock climate update the timer hook calls on, written by the patcher. */
 .align 2
 .global warmup_update_original

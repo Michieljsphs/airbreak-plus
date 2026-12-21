@@ -25,6 +25,18 @@ def tube_temperature(value):
     return degrees
 
 
+def warmup_plate_temperature(value):
+    if str(value).lower() == 'auto':
+        return 'auto'
+    try:
+        degrees = int(value)
+    except ValueError:
+        degrees = None
+    if degrees is None or not 40 <= degrees <= 60:
+        raise argparse.ArgumentTypeError("'auto' or whole degrees C from 40 to 60 expected.")
+    return degrees
+
+
 # Patch order is part of the implementation. Payloads must be present before
 # custom settings patch their ABI slots; all MOP handlers must be registered
 # before finalization installs the shared dispatcher and expands the variable
@@ -106,7 +118,12 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-warmup-temp',
               'Warm-up: preheat at a higher temperature, heat the tube, warm for 60 minutes '
               'and add a daily timer; custom-settings adds menu control',
-              False, 'patch_warmup_temp', category='Quality of life'),
+              False, 'patch_warmup_temp', category='Quality of life', parameters=(
+                  Parameter('warmup-plate-temp',
+                            'Warm-up plate temperature: auto, or whole degrees C 40..60. '
+                            'Default: auto.',
+                            Value(warmup_plate_temperature, 'DEGC'), 'auto'),
+              )),
         Patch('patch-past-date', 'Allow setting past date in the menu and over UART',
               True, 'patch_past_date', category='Quality of life'),
         Patch('patch-motor-nagscreen', 'Remove the "Motor life exceeded" nag screen',

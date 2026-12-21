@@ -174,10 +174,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16):
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
+                 warmup_plate_temp='auto'):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
+        self.warmup_plate_temp = warmup_plate_temp  # --warmup-plate-temp, 'auto' or whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -2884,7 +2886,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return self.asf.FLASH_BASE + found + 8
 
     def patch_warmup_temp(self):
-        """Warm-up: automatic plate temperature, heated tube, 60 minutes."""
+        """Warm-up: automatic or fixed plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payload('warmup_temp'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
@@ -2914,10 +2916,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         warming = tick + self.WARMUP_TIMERS
         self.asf.patch(struct.pack('<I', self.WARMUP_WARMING_MS), warming, clobber=True)
         hold_min = self.WARMUP_STOCK_TIMERS[1] // 60000
+        fixed = 0 if self.warmup_plate_temp == 'auto' else self.warmup_plate_temp
+        fixed_addr = self._write_payload_u16('warmup_temp', 'warmup_plate_fixed_c', fixed)
         return PatchOutcome.ok(
             None, self._payload_detail('warmup_temp', len(data), flash),
             self._hook_detail('Warm-up tick', self.asf.FLASH_BASE + tick, start),
             self._hook_detail('climate update (timer)', self.asf.FLASH_BASE + update_slot, timer),
+            'Plate temperature: %s at 0x%08X' % (
+                '%d C' % fixed if fixed else 'Auto', fixed_addr),
             'Warm-up time: %d + %d min at 0x%08X' % (
                 self.WARMUP_WARMING_MS // 60000, hold_min, self.asf.FLASH_BASE + warming),
             'Plate duty limit read from 0x%08X' % limit_addr if limit_addr
@@ -4052,7 +4058,8 @@ def run_patcher(args, detail_log=None):
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
-                                humid_start_min_tube=args.humid_start_min_tube)
+                                humid_start_min_tube=args.humid_start_min_tube,
+                                warmup_plate_temp=args.warmup_plate_temp)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 
