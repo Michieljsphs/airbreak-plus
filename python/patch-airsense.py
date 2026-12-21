@@ -871,8 +871,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         handler = self._elf_symbol_addr(elf_path, symbol) | 1
         if (event, handler) in self.button_handlers:
             raise ValueError("button hooks: duplicate handler for %s" % event_name)
-        if consume and any(code == event and flags & 1 for (code, _), (flags, _) in
-                           self.button_handlers.items()):
+        # A release handler may share a hold event with a longer hold that acts
+        # at its threshold; only two of those with one hold time would clash.
+        if consume and not on_release and any(
+                code == event and flags & 1 and flags & 2 and hold == hold_ms
+                for (code, _), (flags, hold) in self.button_handlers.items()):
             raise ValueError("button hooks: %s already has a consuming handler" % event_name)
         flags = int(bool(consume)) | (0 if on_release else 2)
         self.button_handlers[event, handler] = (flags, hold_ms)
