@@ -16,3 +16,6 @@ make.log
 /patch-airsense-s9.config
 /patch-airsense.config
 /presets/user/
+# firmware artwork and screenshots of it: never commit
+/contrib/swd_buttons/icons/
+/contrib/swd_buttons/**/*.png
