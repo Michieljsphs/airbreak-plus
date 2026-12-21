@@ -175,7 +175,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
-                 warmup_plate_temp='auto'):
+                 warmup_plate_temp=40):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
@@ -2886,7 +2886,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return self.asf.FLASH_BASE + found + 8
 
     def patch_warmup_temp(self):
-        """Warm-up: automatic or fixed plate temperature, heated tube, 60 minutes."""
+        """Warm-up: set or automatic plate temperature, heated tube, 60 minutes."""
         if not self._supports_compiled_payload('warmup_temp'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()

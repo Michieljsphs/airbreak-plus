@@ -116,13 +116,13 @@ PLATFORM = Platform('air10', categories=(
                             Value(tube_temperature, 'DEGC'), 16),
               )),
         Patch('patch-warmup-temp',
-              'Warm-up: preheat at a higher temperature, heat the tube, warm for 60 minutes '
+              'Warm-up: set the preheat temperature, heat the tube, warm for 60 minutes '
               'and add a daily timer; custom-settings adds menu control',
               False, 'patch_warmup_temp', category='Quality of life', parameters=(
                   Parameter('warmup-plate-temp',
                             'Warm-up plate temperature: auto, or whole degrees C 40..60. '
-                            'Default: auto.',
-                            Value(warmup_plate_temperature, 'DEGC'), 'auto'),
+                            'Default: 40, as stock.',
+                            Value(warmup_plate_temperature, 'DEGC'), 40),
               )),
         Patch('patch-past-date', 'Allow setting past date in the menu and over UART',
               True, 'patch_past_date', category='Quality of life'),

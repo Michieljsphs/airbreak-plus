@@ -1,10 +1,10 @@
-/* Stock standby Warm-up with an automatic plate temperature and a heated tube.
+/* Stock standby Warm-up with a settable plate temperature and a heated tube.
  *
  * Stock Warm-up heats the humidifier plate toward a fixed 40 degC (full power
  * until the plate is near it, then holding it) and keeps the tube heater off.
  * The patcher points the stock Warm-up tick at start(), which does the same
- * plate step with warmup_temp_auto(), or the temperature --warmup-plate-temp
- * sets, as the setpoint. It also heats the
+ * plate step with the temperature --warmup-plate-temp sets (default 40 degC),
+ * or with auto warmup_temp_auto(), as the setpoint. It also heats the
  * tube to its Tube Temp
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
