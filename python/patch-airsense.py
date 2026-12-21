@@ -2043,14 +2043,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('therapy_screen', 'graph_width_var_id', vid)
         self._custom_detail('Graph Width: %s var_id=0x%04X at 0x%08X' % (var, vid, addr))
 
-    def _graph_climate_min_tube(self):
-        """Show Humid Start's Min Tube on the climate chart when both are installed."""
-        if {'humid_start', 'therapy_screen'} <= self.applied_payloads and \
-                'graph_climate' in self.enabled_custom_settings_features:
-            return self._write_payload_u16('therapy_screen', 'graph_min_tube_c',
-                                           self.humid_start_min_tube)
-        return None
-
     def custom_patch_settings_warmup_temp(self):
         """Expose the Warm-up Timer and the Home hold.
 
@@ -3026,9 +3018,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('humid_start', 'humid_start_min_tube_c',
                                        self.humid_start_min_tube)
         details.append('Min Tube: %d C at 0x%08X' % (self.humid_start_min_tube, addr))
-        graph = self._graph_climate_min_tube()
-        if graph is not None:
-            details.append('Climate chart Min Tube at 0x%08X' % graph)
         return PatchOutcome.ok(None, *details)
 
     # Stock Warm-up tick (SX567-0401 0x080DAFDC): set the 0xd0 heater mode,
@@ -3663,9 +3652,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._write_payload_u32('therapy_screen', 'graph_width_minutes', width)
         self.enabled_custom_settings_features.add('graph_climate')
         details.append("Chart width %d:%02d" % (width // 60, width % 60))
-        graph = self._graph_climate_min_tube()
-        if graph is not None:
-            details.append("Humid Start Min Tube at 0x%08X" % graph)
         if 'buttons' in self.cdx_hooks:
             # Holding Home for 5 s clears the chart and starts it again.
             self.button_hook_add('home_hold', 'therapy_screen', 'graph_chart_reset',
