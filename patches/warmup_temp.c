@@ -1,9 +1,10 @@
-/* Stock standby Warm-up with an automatic plate temperature and a heated tube.
+/* Stock standby Warm-up with a settable plate temperature and a heated tube.
  *
  * Stock Warm-up heats the humidifier plate toward a fixed 40 degC (full power
  * until the plate is near it, then holding it) and keeps the tube heater off.
  * The patcher points the stock Warm-up tick at start(), which does the same
- * plate step with warmup_temp_auto() as the setpoint. It also heats the
+ * plate step with the temperature --warmup-plate-temp sets (default 40 degC),
+ * or with auto warmup_temp_auto(), as the setpoint. It also heats the
  * tube to its Tube Temp
  * setpoint, so moist air from the warm water does not condense in a cold tube
  * before therapy starts.
@@ -110,6 +111,7 @@ extern const unsigned short warmup_last_var_id;
 extern int ivars[];   /* ivars[0x6f]: therapy mode, 0 when therapy is off */
 extern int (*const warmup_blink)(int once);
 extern const float *const warmup_plate_limit_addr;
+extern const unsigned short warmup_plate_fixed_c;
 
 /* Tube duty limit in Warm-up (0..1). */
 #define WARMUP_TUBE_MAX_DUTY 0.5f
@@ -189,7 +191,7 @@ void start(struct warmup *w)
     struct obj *sensors = w->sensors;
     struct obj *inputs = w->inputs;
     METHOD(w->heater, HEATER_MODE, setmode_t)(w->heater, WARMUP_HEATER_MODE);
-    float target = warmup_temp_auto(w);
+    float target = warmup_plate_fixed_c ? (float)warmup_plate_fixed_c : warmup_temp_auto(w);
     if (target > WARMUP_PLATE_HARD_MAX)
         target = WARMUP_PLATE_HARD_MAX;
     float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(

@@ -84,10 +84,14 @@
 # Humid Start: lowest tube temperature during warm-up, whole degC 16-30 (16 = no extra minimum).
 # --humid-start-min-tube 16
 
-# Warm-up: automatic plate temperature for the standby humidifier Warm-up, heated
-# tube during Warm-up, 60-minute warm-up, daily timer; SX567 only. With custom
+# Warm-up: settable plate temperature for the standby humidifier Warm-up, heated
+# tube during Warm-up, settable warm-up time, daily timer; SX567 only. With custom
 # settings, adds Warm-up Timer in Comfort.
 # --patch-warmup-temp n
+# Warm-up: plate temperature, whole degC 40-60 or auto (default auto; the stock device uses 40).
+# --warmup-plate-temp auto
+# Warm-up: time in whole minutes, 15-120 (30 as stock).
+# --warmup-time 30
 
 # Tube Drying: heat the tube while the blower dries it after therapy; SX567 only.
 # --patch-cooldown-tube n

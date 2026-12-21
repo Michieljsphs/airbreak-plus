@@ -172,9 +172,8 @@ therapy. It heats at full power until the heater plate reaches 40 °C and then
 keeps it there, with the heated tube off. This optional patch (SX567 only)
 changes three things:
 
-- The plate heats to the temperature the water will need during therapy,
-  worked out from your settings (see below), so the water is warmer when
-  therapy starts.
+- The plate temperature can be set when patching, from 40 °C (the default, as
+  stock) to 60 °C, or worked out from your settings (see below).
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
   Off, or without a heated tube, the tube stays off as before. The blower
@@ -188,7 +187,9 @@ changes three things:
 - The plate never runs above the highest plate power stock therapy allows
   (85 %), or the lower limit of [Plate power limit](#plate-power-limit) if you
   use it. The power the tube takes comes out of the same total.
-- Warm-up lasts 60 minutes instead of 30.
+- The Warm-up time can be set when patching with `--warmup-time`, from 15 to
+  120 minutes. The default is 30 minutes, as stock. The last 10 minutes are
+  the stock hold.
 
 While the tube catches up with its setting, it gets priority over the
 humidifier, so the water warms a little slower for those minutes. Warm-up still stops when
@@ -196,7 +197,14 @@ therapy starts or when you stop it.
 
 #### Plate temperature
 
-The device works out how hot the plate should be from your **Tube Temp**,
+Set it with `--warmup-plate-temp` and a whole number from 40 to 60, for example
+`--warmup-plate-temp 52` (in AirBreaker, the field under the Warm-up patch).
+Without it the plate temperature is Auto (see below); use 40 for the stock 40 °C. The plate power limit above
+still applies. There is no menu setting, so changing it means patching again.
+
+##### Auto
+
+With `--warmup-plate-temp auto` the device works out how hot the plate should be from your **Tube Temp**,
 your **Target RH** and how humid the room air is (the device measures this).
 The idea is to warm the water to about the temperature it will need during
 therapy, so therapy starts with humid air but the water is not hotter than
@@ -232,8 +240,8 @@ range, so from Off you can turn back to 23:45, 23:30 ... 12:00, or forward to
 The timer starts Warm-up only in standby, only with the humidifier in place,
 and not when Warm-up is already running. If therapy is running at that
 moment, it skips that day. The device cannot tell whether there is water in
-the tub, so fill it before the timer goes off. With a 60-minute Warm-up, set
-the timer about an hour before you go to bed.
+the tub, so fill it before the timer goes off. Set the timer about your
+Warm-up time before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
 
