@@ -46,17 +46,10 @@ graph_width_minutes:
 	.word 60
 
 /* Graph Width setting shown on the climate chart; 0xffff when not installed
- * (raw = tenths of an hour; none: graph_width_minutes). graph_min_tube_c is
- * Humid Start's patch-time Min Tube in whole degC (16: no line, also when
- * Humid Start is not installed).
+ * (raw = tenths of an hour; none: graph_width_minutes).
  */
 .balign 2
 .global graph_width_var_id
 .type graph_width_var_id, %object
 graph_width_var_id:
 	.short 0xffff
-
-.global graph_min_tube_c
-.type graph_min_tube_c, %object
-graph_min_tube_c:
-	.short 16

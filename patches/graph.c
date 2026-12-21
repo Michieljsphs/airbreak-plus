@@ -110,9 +110,9 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
  * --patch-graph-climate: the plate and tube temperatures and the estimated RH
  * (humidity_model.h) over the first 60 minutes of therapy, or the width set
  * with --graph-width or the Graph Width setting, one column per
- * width / 240. Dashed lines show the tube setting, the Humid Start Min Tube
- * and the target RH. It fills the strip of the trace, and stops when full so
- * it is still there in the morning.
+ * width / 240. Dashed lines show the tube setting and the target RH. It fills
+ * the strip of the trace, and stops when full so it is still there in the
+ * morning.
  */
 #define CLIMATE_COLUMNS 240
 /* The therapy timer counts 10 ms ticks, 6000 a minute. */
@@ -166,7 +166,6 @@ typedef struct {
 	/* Setpoint lines, 0 when not shown. */
 	uint8 tube_set;
 	uint8 rh_set;
-	uint8 min_tube;
 	uint8 data[3][CLIMATE_COLUMNS];
 } climate_state_t;
 
@@ -177,7 +176,6 @@ extern float climate_target_rh_get(void);
 extern const uint8 graph_climate;
 extern const uint32 graph_width_minutes;
 extern const unsigned short graph_width_var_id;
-extern const unsigned short graph_min_tube_c;
 
 STATIC void climate_noop(therapy_worker *node) { }
 STATIC void climate_tick(therapy_worker *node);
@@ -263,17 +261,10 @@ STATIC unsigned chart_width_minutes(void) {
 	return clamp(minutes, MIN_WIDTH_MINUTES, MAX_WIDTH_MINUTES);
 }
 
-/* Tube setting and Min Tube (0 when not shown), and the target RH. */
+/* Tube setting (0 when not shown) and the target RH. */
 STATIC void climate_setpoints(climate_state_t *s) {
-	int hts = 0, floor = 0;
-	if (variable_get_by_id(VAR_ID_HTB)) {
-		hts = half_degrees(variable_get_by_id(VAR_ID_HTS));
-		floor = graph_min_tube_c * 2;
-		if (floor <= 32 || floor >= hts)
-			floor = 0;
-	}
-	s->tube_set = hts;
-	s->min_tube = floor;
+	s->tube_set = variable_get_by_id(VAR_ID_HTB) ?
+		half_degrees(variable_get_by_id(VAR_ID_HTS)) : 0;
 	s->rh_set = (int)(climate_target_rh_get() * 100.0f + 0.5f);
 }
 
@@ -326,10 +317,9 @@ STATIC void climate_draw_column(const climate_state_t *s, int x) {
 	if (x % s->columns_per_tick == 0)
 		LCD_FillRect(x, s->bottom - 3, x, s->bottom);
 
-	// tube setting and target RH dashed, Min Tube dotted
+	// tube setting and target RH dashed
 	GUI_SetColor(COLOR_TUBE_SET);
 	climate_dash(s, TUBE, s->tube_set, x, 4);
-	climate_dash(s, TUBE, s->min_tube, x, 3);
 	GUI_SetColor(COLOR_RH_SET);
 	climate_dash(s, RH, s->rh_set, x, 4);
 
