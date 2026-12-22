@@ -179,7 +179,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     def __init__(self, asf, target_rh=85.0, graph_width=60, humid_start_min_tube=16,
                  vauto_start_ps=-1.0, palette_colors=None,
                  vauto_inhale_shape=0, plate_duty_limit=80,
-                 warmup_plate_temp='auto', warmup_time=30):
+                 warmup_plate_temp='auto', warmup_time=30, vauto_ramp_hold=False):
         self.asf = asf
         self.plate_duty_limit = plate_duty_limit  # --plate-duty-limit, whole percent
         self.target_rh_percent = target_rh
@@ -190,6 +190,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.palette_colors = palette_colors or {}
         self.warmup_plate_temp = warmup_plate_temp  # --warmup-plate-temp, 'auto' or whole degC
         self.warmup_time = warmup_time  # --warmup-time, whole minutes
+        self.vauto_ramp_hold = vauto_ramp_hold  # --vauto-ramp-hold, y/n
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -3543,6 +3544,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
             self._vauto_inhale_shape_raw())
         details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
+        addr = self._write_payload_u16(
+            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_ramp_hold_default',
+            1 if self.vauto_ramp_hold else 0)
+        details.append('Ramp Hold: %s at 0x%08X' % ('on' if self.vauto_ramp_hold else 'off', addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -4584,7 +4589,8 @@ def run_patcher(args, detail_log=None):
                                 plate_duty_limit=args.plate_duty_limit,
                                 palette_colors=args.palette_colors,
                                 warmup_plate_temp=args.warmup_plate_temp,
-                                warmup_time=args.warmup_time)
+                                warmup_time=args.warmup_time,
+                                vauto_ramp_hold=args.vauto_ramp_hold)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 
