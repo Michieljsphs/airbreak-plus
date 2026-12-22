@@ -104,8 +104,8 @@ read_once() {
     while read -r name address rest; do
         [[ -n "$name" ]] && commands+=(-c "mdw $address")
     done <<< "$VARIABLES"
-    # magic, seen[3], sample[3], minutes, done, capping, capped, setpoints, k0, k1
-    [[ -n "$state" ]] && commands+=(-c "mdw $(printf '0x%08X' $((state + 0x48))) 14")
+    # magic, seen[3], sample[3], minutes, done, capping, capped, setpoints, k0, k1, boost
+    [[ -n "$state" ]] && commands+=(-c "mdw $(printf '0x%08X' $((state + 0x48))) 15")
     output=$(ocd "${commands[@]}") || { echo "$output" >&2; return 1; }
     if [[ -n "$state" ]] && ! grep -qi "^$(printf '0x%08x' $((state + 0x48))): $MAGIC" <<< "$output"; then
         state=
@@ -173,6 +173,8 @@ read_once() {
                 printf "  done %d  capping %d  capped %d\n", done, capping, capped
                 printf "  setpoints  %.2f (tube setting + target RH)\n", f32(word[st + 44])
                 printf "  k0 %.4f  k1 %.6f (device calibration)\n", k0, k1
+                if (capping)
+                    printf "  boost      model aims %.1f degC above the tube setting\n", f32(word[st + 56])
             } else {
                 printf "\nHumid Start: %s\n", phase
             }
@@ -192,10 +194,6 @@ read_once() {
                 if (target * ahsat(mid) < ah) lo = mid; else hi = mid
             }
             cap = (lo + hi) / 2
-            # Never below the measured tube (so the stock PI does not wind up
-            # negative), and at most the tube setting.
-            setp = cap
-            if (setp < v["HTT"]) setp = v["HTT"] < v["HTS"] ? v["HTT"] : v["HTS"]
             # Warm-up (warmup_temp): the tube temperature at which the air is
             # saturated (100 % RH, not Target RH), from the plate bound only,
             # 16 degC up to the setting.
@@ -214,7 +212,7 @@ read_once() {
             printf "  warm-up tube %6.1f degC needed for 100 %% RH (plate bound)\n", needed
             printf "  cap          %6.1f degC%s\n", cap, (cap + 0.01 >= v["HTS"] ? " (at the setting: no cap)" : "")
             if (phase == "warm-up: tube capped")
-                printf "  tube setpoint %5.1f degC (the cap, or the tube if warmer)\n", setp
+                printf "  tube setpoint %5.1f degC (the cap)\n", cap
             if (csv != "") {
                 hdr = (getline line < csv) <= 0
                 close(csv)
@@ -222,7 +220,7 @@ read_once() {
                     print "time,HTS,HTT,TPA,HPT,PPA,HPM,AFL,HAT,HAH,RCH,phase,minutes,cap,setpoint,rh_est,flow,needed_tube,TIA,TIB" > csv
                 printf "%s,%.1f,%.1f,%d,%.1f,%d,%d,%.2f,%.1f,%.1f,%d,%s,%d,%.2f,%.2f,%.1f,%.1f,%.1f,%.4f,%.4f\n", now, \
                     v["HTS"], v["HTT"], v["TPA"], v["HPT"], v["PPA"], v["HPM"], v["AFL"], v["HAT"], \
-                    v["HAH"], v["RCH"], phase, minutes, cap, (phase == "warm-up: tube capped" ? setp : v["HTS"]), \
+                    v["HAH"], v["RCH"], phase, minutes, cap, (phase == "warm-up: tube capped" ? cap : v["HTS"]), \
                     100 * ah / ahsat(v["HTT"]), v["BFF"], needed, v["TIA"], v["TIB"] >> csv
             }
         }
