@@ -14,9 +14,9 @@ setting: the patch is the switch. To turn it off, build and flash without it.
 - It only acts while a humidifier is attached, climate control is Auto with a
   heated tube, and Tube Temperature is set to a temperature, not to Auto. In
   any other case, including Tube Temperature on Auto, the tube behaves as stock.
-- If therapy starts while the humidifier plate is already at 50 °C or more,
-  for example right after Warm-up, the water is already warm: Humid Start does
-  nothing and the tube heats straight to its setting.
+- Humid Start also acts when therapy starts after Warm-up or a quick restart.
+  The cap follows the plate temperature, so with an already warm plate it ends
+  sooner.
 - [Min Tube](#min-tube) is chosen when patching. The
   [plate coupling](#plate-coupling) is fixed at 0.27.
 - Humid Start does not use the fonts: the requirement is only for free space
@@ -49,11 +49,13 @@ the target later.
 - The cap is never lower than 16 °C, the lowest tube setting, or the
   [Min Tube](#min-tube) value. The tube heater stays off while the measured
   tube is above the cap, for example when it is still warm from an earlier
-  session, and starts heating as soon as the cap passes it.
-- While the tube is held back, the humidifier plate asks for the power the
-  stock controller gives a tube at its setting (at most the stock plate
-  limit), not the full power of the highest Manual level, so the plate is not
-  pushed harder than in a stock session.
+  session, and starts heating once the cap is more than 0.5 °C above it.
+- While the tube is held back, the humidifier gets extra power so the water
+  warms sooner. The further the cap is below your tube setting, the harder it
+  heats, up to the power of the highest Manual humidity level. The extra eases
+  off as the cap gets close to the setting. It also eases off when the tube
+  falls behind the cap, so the tube heater gets enough power to catch up. The
+  stock controller still limits plate power as its temperature rises.
 - It applies only to Auto climate control with a heated tube, Tube
   Temperature set to a temperature (not Auto), and the humidifier active.
 - The tube can lag a little below the cap while the cap rises.
