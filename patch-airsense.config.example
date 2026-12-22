@@ -55,6 +55,12 @@
 # With custom settings, a menu row is added when a reclaimed variable is free.
 # --vauto-inhale-shape 0
 
+# VAuto Ramp Hold (y/n): with a fixed Ramp Time, hold the ramp start pressure and
+# Start PS for the first half of the ramp time, then raise both to normal over
+# the second half. Ramp Auto is unchanged. Needs --patch-fw-vauto-wrapper.
+# Patch-time only, there is no menu row.
+# --vauto-ramp-hold n
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 

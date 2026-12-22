@@ -122,6 +122,15 @@ wrapper_limit_max_pdiff_inhale_shape_default:
 	.short 0
 	.short 0
 
+/* Ramp Hold: 1 holds a fixed ramp at its start values for the first half of
+ * the ramp time. Written by patch-airsense from --vauto-ramp-hold.
+ */
+.global wrapper_limit_max_pdiff_ramp_hold_default
+.type wrapper_limit_max_pdiff_ramp_hold_default, %object
+wrapper_limit_max_pdiff_ramp_hold_default:
+	.short 0
+	.short 0
+
 .global wrapper_limit_max_pdiff_ffl_var_id
 .type wrapper_limit_max_pdiff_ffl_var_id, %object
 wrapper_limit_max_pdiff_ffl_var_id:

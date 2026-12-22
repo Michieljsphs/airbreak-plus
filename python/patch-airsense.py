@@ -175,11 +175,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, vauto_start_ps=-1.0, humid_start_min_tube=16,
-                 vauto_inhale_shape=0):
+                 vauto_inhale_shape=0, vauto_ramp_hold=False):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.vauto_start_ps = vauto_start_ps
         self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
+        self.vauto_ramp_hold = vauto_ramp_hold  # --vauto-ramp-hold, y/n
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
@@ -3175,6 +3176,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
             self._vauto_inhale_shape_raw())
         details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
+        addr = self._write_payload_u16(
+            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_ramp_hold_default',
+            1 if self.vauto_ramp_hold else 0)
+        details.append('Ramp Hold: %s at 0x%08X' % ('on' if self.vauto_ramp_hold else 'off', addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -3951,6 +3956,7 @@ def run_patcher(args, detail_log=None):
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
                                 vauto_start_ps=args.vauto_start_ps,
                                 vauto_inhale_shape=args.vauto_inhale_shape,
+                                vauto_ramp_hold=args.vauto_ramp_hold,
                                 humid_start_min_tube=args.humid_start_min_tube)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)

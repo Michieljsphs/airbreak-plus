@@ -2,7 +2,7 @@
 
 import argparse
 
-from .patch_options import Parameter, Patch, Phase, Platform, Value
+from .patch_options import Parameter, Patch, Phase, Platform, Value, str2bool
 
 
 def percentage(value):
@@ -167,6 +167,12 @@ PLATFORM = Platform('air10', categories=(
                             'still following the breath. Also the menu default; the menu row '
                             'needs a free reclaimed variable. Default: 0.',
                             Value(inhale_shape_level, 'LEVEL'), 0),
+                  Parameter('vauto-ramp-hold',
+                            'Ramp Hold (y/n): with a fixed Ramp Time, hold the ramp start pressure '
+                            'and Start PS for the first half of the ramp time, then raise both '
+                            'to normal over the second half. Ramp Auto is unchanged. '
+                            'Patch-time only, there is no menu row. Default: n.',
+                            Value(str2bool, 'y/n'), False),
               )),
     )),
 

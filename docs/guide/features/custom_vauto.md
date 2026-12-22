@@ -403,6 +403,50 @@ patched; see [dynamic slot choice](../../custom_settings.md#dynamic-slot-choice)
 If none is free (for example with every feature enabled), there is no row and
 the patched value of `--vauto-start-ps` is used.
 
+## Ramp Hold
+
+Normally the ramp starts climbing right away. Ramp Hold is for people who want
+a longer, calmer start: with a fixed Ramp Time, the pressure and the pressure
+support stay at their start values for the first half of the ramp time, and
+only then rise to normal over the second half.
+
+Example: with Ramp Time 20 minutes, the Start EPAP and Start PS stay put for
+10 minutes, then both climb together over the next 10 minutes and arrive at the
+normal pressure and PS exactly when the ramp ends. The second half climbs
+twice as fast as a normal ramp would, because it covers the same distance in
+half the time.
+
+| Option | Values | Default | Menu | Visible modes | Function |
+|--------|--------|---------|------|---------------|----------|
+| Ramp Hold | `--vauto-ramp-hold` y or n | n | None, set when the firmware is patched | VAuto | Holds a fixed ramp at its start values for the first half of the ramp time |
+
+- It works with a fixed Ramp Time only. Ramp Auto is not changed.
+- It holds the Start EPAP even when Start PS is Off, and it holds Start PS only
+  when Start PS is on.
+- It needs the ramp to rise. If the Start EPAP is at or above the normal
+  pressure, the stock ramp is used.
+- At the very start, the machine still brings the pressure up to the Start EPAP
+  the usual way before the hold begins.
+- The ramp time on the screen and the end of the ramp are unchanged, and the
+  stock ramp keeps running underneath. Only the pressure and PS actually
+  delivered are held back.
+- Ramp Hold has no menu row, so it is not stored in the device settings. It
+  stays on or off for as long as the patched firmware is installed.
+
+How it works: the stock ramp rises in a straight line from the ramp start
+reference F[05] to the target F[28], so `progress`, as in
+[Start PS](#start-ps), is also how much of the ramp time has passed. Ramp Hold
+replaces it with a held progress that stays at 0 for the first half:
+
+```text
+held_progress = clamp01(progress * 2 - 1)
+ramped_reference = F[05] + (F[28] - F[05]) * held_progress
+```
+
+The pressure limiter then uses `ramped_reference` instead of F[2D], and Start
+PS uses `held_progress` instead of `progress`. The value F[2D] itself, and the
+stock ramp that computes it, are not changed.
+
 ## Backup rate
 
 Custom VAuto does not provide timed backup breaths. Control of the stock ASV
