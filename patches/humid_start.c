@@ -4,9 +4,9 @@
  * starts, long before the plate has heated the water, so early air is warm and
  * dry. While the plate warms, cap the tube setpoint where the estimated moisture
  * the chamber adds (humidity_model.h) gives the target RH, and let the stock
- * model aim for WARMUP_REFERENCE so the plate heats at full power and the water
- * warms sooner. The cap is never below the Min Tube setting (at least 16 degC,
- * the lowest tube setting).
+ * model aim above HTS, so the plate gets extra power and the water warms
+ * sooner: the further the cap is below HTS, the more. The cap is never below
+ * the Min Tube setting (at least 16 degC, the lowest tube setting).
  *
  * The cap ends once it reaches HTS or the warm-up time limit expires. A plate
  * that rises only slowly is still heating the water, so the cap keeps
@@ -48,27 +48,19 @@ enum {
     STATE_MAGIC = 0x50555754,
 };
 
-/* The temperature the stock humidity model aims for while the tube is capped
- * and keeping up with the cap, degC: the stock Manual reference for the
- * highest humidity level with a heated tube. Above every tube setting, so the
- * model asks for full heater power; the stock plate limit (about 63-68 degC)
- * still applies. After warm-up the model aims for HTS during the hand-off, then
- * stock.
+/* The highest temperature the stock humidity model is asked to aim for, degC:
+ * the stock Manual reference for the highest humidity level with a heated tube.
+ * While capping, the model aims as far above HTS as the cap is below it, up to
+ * this; the stock plate limit (about 63-68 degC) still applies.
  */
 #define WARMUP_REFERENCE 37.0f
-/* How far the measured tube may fall below the cap before the boost stops,
- * degC. The plate and tube heaters share one power budget (about 97%), so a
- * plate at full power can leave the tube too little to follow the rising cap.
- * While the tube is further behind, the model aims for HTS instead, so the
- * plate asks for less and the tube gets the power to catch up.
+/* The plate and tube heaters share one power budget (about 97%), so extra plate
+ * power can leave the tube too little to follow the rising cap. The extra
+ * fades out as the tube falls behind the cap: all of it up to BOOST_LAG - 1
+ * degC behind, none from BOOST_LAG on. It fades instead of switching because a
+ * switch made the plate power flip between about 45 % and 80 %.
  */
-#define BOOST_LAG 1.0f
-/* Once the boost has stopped, how close the tube must get to the cap before it
- * starts again, degC. Below BOOST_LAG on purpose: with one threshold the plate
- * power flipped between about 45 % and 80 % every 15 to 25 seconds, because
- * the cap follows the plate temperature and the plate power follows the mode.
- */
-#define BOOST_BACK 0.3f
+#define BOOST_LAG 1.5f
 /* How close the measured tube must get to HTS before the stock reference
  * temperature takes over again, degC.
  */
@@ -102,8 +94,8 @@ struct state {
     /* The tube setting and target RH last seen; a change restarts the check. */
     float setpoints;
     struct humidity_coeffs coeffs;
-    /* The tube is too far behind the cap for the boost (see BOOST_BACK). */
-    unsigned catchup;
+    /* How far above HTS the model aims, degC; 0 during the hand-off. */
+    float boost;
 };
 
 extern void *malloc(unsigned size);
@@ -124,7 +116,6 @@ static int call_i(struct obj *o, int slot) { return ((geti_t)o->vptr[slot])(o); 
 static void restart(struct state *s, int session)
 {
     s->done = 0;
-    s->catchup = 0;
     if (session)
         s->capped = 0;
     s->minutes = 0;
@@ -197,6 +188,7 @@ static float start_cap(struct obj *inputs)
     s->capping = s->done && s->capped &&
                  tube < set * 10.0f - 10.0f * HANDOFF_MARGIN &&
                  !millisecond_timer_expired(s->sample, HANDOFF_MS);
+    s->boost = 0.0f;
     if (s->done || !call_i(inputs, INPUT_HUMIDIFIER_ACTIVE) ||
             !auto_with_tube_heat(inputs))
         return set;
@@ -234,12 +226,14 @@ static float start_cap(struct obj *inputs)
         finish(s);
         return set;
     }
-    /* 2 boosts the plate; 1 (also the hand-off) aims for HTS, here because
-     * the tube lags the cap and needs the power to catch up.
-     */
-    float lag = limit - tube * 0.1f;
-    s->catchup = s->catchup ? lag >= BOOST_BACK : lag > BOOST_LAG;
-    s->capping = 2 - s->catchup;
+    float boost = WARMUP_REFERENCE - set;
+    if (set - limit < boost)
+        boost = set - limit;
+    float share = BOOST_LAG - (limit - tube * 0.1f);
+    if (share < 1.0f)
+        boost = share > 0.0f ? boost * share : 0.0f;
+    s->boost = boost;
+    s->capping = 1;
     s->capped = 1;
     return limit;
 }
@@ -268,6 +262,6 @@ float humid_start_reference(struct obj *sensors)
     struct obj *inputs = (struct obj *)((u8 *)sensors + SENSORS_TO_INPUTS);
     struct state *s = state_of(inputs, 0);
     if (s && s->capping && auto_with_tube_heat(inputs))
-        return s->capping == 2 ? WARMUP_REFERENCE : climate_tube_setpoint_get(inputs);
+        return climate_tube_setpoint_get(inputs) + s->boost;
     return climate_reference_temperature_get(sensors);
 }
