@@ -10,21 +10,37 @@ At the start of therapy the stock device heats the tube straight away, while the
 water chamber needs many minutes. The early air is warm and dry. Humid Start
 caps the tube setpoint at the temperature where the estimated humidity gives
 your target RH, and lets that cap rise as the plate warms. The cap is never
-below 16 °C, the lowest tube setting, and the tube heater stays off while the
-measured tube is above the cap.
+below 16 °C, the lowest tube setting (or the Min Tube value), and the tube heater
+stays off while the measured tube is above the cap. It starts once the cap is
+more than 0.5 °C above the tube.
+
+It only acts with Climate Control on Auto, Tube Temperature set to a number (not
+Auto) and the humidifier active.
 
 Warm-up ends when the first of these happens:
 
 - the cap reaches your tube setting;
-- the plate has stopped rising: it is checked every 4 minutes and must have
-  risen less than 0.2 °C per minute on average, while at least 8 °C above the
-  ambient reading;
 - 60 minutes have passed.
 
-The tube is then released to its setting. The humidity model keeps aiming for
-that setting until the measured tube is within 1 °C of it, for at most 5
-minutes, so the plate does not cool at the hand-off. After that the stock
-humidifier control runs unchanged.
+The tube is then released to its setting. If it was held back, the humidity
+model keeps aiming for that setting until the measured tube is within 1 °C of
+it, for at most 5 minutes, so the plate does not cool at the hand-off. After
+that the stock humidifier control runs unchanged.
+
+### Plate boost
+
+While the tube is held back, the humidity model aims above your tube setting, so
+the plate gets extra power. It aims as far above the setting as the cap is below
+it, up to 37 °C. With the tube setting at 30 °C and the tube keeping up:
+
+| Cap | Model aims for |
+|-----|----------------|
+| 23 °C or lower | 37 °C |
+| 26 °C | 34 °C |
+| 28 °C | 32 °C |
+
+The extra fades out when the tube falls behind the cap: all of it up to 0.5 °C
+behind, none from 1.5 °C behind.
 
 ### How fast the tube heats
 
@@ -106,34 +122,33 @@ The header shows `tube° plate° RH%`, for example `24.9° 27.5° 45%`.
 |-------|--------|
 | Tube | Measured `HTT` |
 | Plate | Measured `HPT` |
-| RH | Estimated at the tube temperature. It cannot exceed 100 %. |
+| RH | Estimated at the tube temperature |
 
-`100 %` means the estimate is at or above saturation at the tube temperature,
-not exactly 100 %. Air cannot hold more than saturation, so when the estimate is
-above 100 % the real air holds less moisture than the estimate says.
+A value of 100 % or more means the estimate is at or above saturation at the
+tube temperature. Air cannot hold more than saturation, so above 100 % the real
+air holds less moisture than the estimate says.
 
 The estimate is not a proven upper bound. It is probably too high in the first
-minutes, because the water lags the plate, and when it is clamped at 100 %. In
-steady state it is the stock model's own prediction, which could be off in
-either direction. A hygrometer or the water-weighing check below is the only way
-to find out.
+minutes, because the water lags the plate. In steady state it is the stock
+model's own prediction, which could be off in either direction. A hygrometer or
+the water-weighing check below is the only way to find out.
 
 ## The settings
 
-Clinical menu, Accessories:
+| Setting | Where | What it changes | Default |
+|---------|-------|-----------------|---------|
+| Target RH (%) | Clinical menu, Comfort (with the Target Humidity patch) | The humidity the stock controller aims for, and where the cap sits | 85 |
+| Min Tube | When patching: `--humid-start-min-tube` | The lowest the cap goes, so the first air is at least this warm | 16 °C |
+| Header | Clinical menu, Options | Off, Clock or Climate (the readout above) | Climate |
 
-| Setting | What it changes | Default |
-|---------|-----------------|---------|
-| Target RH (%) | The humidity the stock controller aims for, and where the cap sits | 85 |
-| Humid Start | Switch for the whole feature | On |
-| Min Tube (C) | The lowest the cap goes, so the first air is at least this warm | 16 |
+Humid Start has no menu switch: the patch is the switch. To turn it off, build
+and flash without it.
 
-In a cold room, raise Min Tube (for example to 23). The tube then heats to it
-right away and waits there until the RH catches up. The higher it is, the warmer
-and drier the first minutes are.
+In a cold room, patch with a higher Min Tube (for example 23). The tube then
+heats to it right away and waits there until the RH catches up. The higher it
+is, the warmer and drier the first minutes are.
 
-The tube temperature setting is the stock one. Climate (in Configuration) turns
-the header readout on and off.
+The tube temperature setting is the stock one.
 
 ### The coupling
 
@@ -204,10 +219,10 @@ is very different, the estimate can be changed in the source.
 
    `-c` is the coupling (0.27 unless you changed it in the source), and `-m` the Min Tube the
    firmware was patched with. Besides the variables, each reading prints the
-   Humid Start phase, the device's own calibration, the estimated absolute
-   humidity at the mask end, the RH at the tube (not limited to 100 % here), the
-   cap and the tube setpoint. `-o` adds one line per reading to the CSV file. Use
-   `-w 20` for an overnight log.
+   Humid Start phase, the boost, the device's own calibration, the estimated
+   absolute humidity at the mask end, the RH at the tube, the cap and the tube
+   setpoint. `-o` adds one line per reading to the CSV file. Use `-w 20` for an
+   overnight log.
 
 5. Note the time, `HPT`, `HTT`, `PPA`, and the header values every few minutes
    for the first 20 minutes, then once more after 30 to 60 minutes.
@@ -230,7 +245,8 @@ What a good run looks like:
 | `HPT` | Plate temperature | raw / 10 = °C |
 | `HTT` | Tube temperature, measured | raw / 10 = °C |
 | `HTS` | Tube temperature setting | raw / 10 = °C |
-| `HPM` | Heater duty | raw = % |
+| `PPA` | Plate heater power | raw = % |
+| `TPA` | Tube heater power | raw = % |
 | `HAT` | Ambient temperature | raw / 10 = °C |
 | `HAH` | Ambient RH | raw / 10 = % |
 
@@ -238,27 +254,27 @@ What a good run looks like:
 warm case. The room's moisture is still right, because the sensor's temperature
 and RH are consistent with each other.
 
-`HPM` stays nearly constant (about 52 to 54 %) whatever the flow. Do not read it
-as the demanded duty.
+The plate and tube heaters share one power budget (about 97 %), so `PPA` and
+`TPA` together stay below that.
 
 ## Troubleshooting
 
 | Observation | Likely reason |
 |-------------|---------------|
-| Header shows 100 % for the first minutes | Normal. The tube is cooler than the dew point of the estimated air, and the estimate is probably high early on |
+| Header shows 100 % or more for the first minutes | Normal. The tube is cooler than the dew point of the estimated air, and the estimate is probably high early on |
 | Tube climbs fast at the start | The cap is well above the tube. The plate bound is large, or the tube was already warm. Lower the coupling |
 | Tube is at room temperature for a long time | The cap is low because the plate is cold, or the target is high. Raise the coupling or lower the target |
 | Header settles well below the target at the end | The humidifier cannot supply it at this flow and tube setting. Lower the tube setting, the target, or the flow |
 | Estimated moisture is flat after the first 3 minutes | The power bound took over early. The coupling is probably too high; try 0.20 to 0.25 |
 | Condensation | Lower the target, or raise the coupling a little so the tube warms earlier |
-| Nothing changes when you toggle the switch | Warm-up only works in Auto climate control with a heated tube and the humidifier on |
-| A setting is missing from the menu | The build ran out of label strings. See `docs/guide/features/humid_start.md` |
+| Humid Start never holds the tube back | It only acts in Auto climate control, with Tube Temperature set to a number and the humidifier active. It also ends at once if the water already supports the tube setting |
 
 ## Warm-up can restart
 
 Warm-up restarts after the tube controller has been idle for more than a minute,
-for example after a pause with the mask off. If the plate is still hot, it ends
-immediately. If the plate has cooled, the tube can be held back again briefly.
+for example after a pause with the mask off, or when you change the tube setting
+or the target RH. If the water already supports the tube setting, it ends at
+once. Otherwise the tube is held back again.
 
 ## Limits
 
