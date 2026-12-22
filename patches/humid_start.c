@@ -14,14 +14,6 @@
  * keeps aiming for HTS until the measured tube is within a degree of it, so the
  * plate does not cool when the tube is released. Without a cap the reference
  * stays stock.
- *
- * The setpoint sent is never below the measured tube, though. At the start of
- * a session the cap can lie well below a tube still warm from a previous run,
- * and the stock tube PI then integrates that negative error for as long as it
- * lasts: once the cap rose above the cooling tube, it stayed at 0 % for about
- * 2.5 more minutes and the tube fell 3 degC below the cap. Holding the
- * setpoint at the tube lets it cool with the airflow alone, and the PI starts
- * heating as soon as the cap overtakes it.
  */
 #include "s10_vars.h"
 #include "humidity_model.h"
@@ -249,10 +241,6 @@ static float start_cap(struct obj *inputs)
     s->catchup = s->catchup ? lag >= BOOST_BACK : lag > BOOST_LAG;
     s->capping = 2 - s->catchup;
     s->capped = 1;
-    /* Not below the tube, so the stock PI does not wind up negative. */
-    float measured = tube * 0.1f;
-    if (limit < measured)
-        limit = measured < set ? measured : set;
     return limit;
 }
 
