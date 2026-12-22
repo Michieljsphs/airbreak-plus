@@ -144,8 +144,8 @@ therapy. It heats at full power until the heater plate reaches 40 °C and then
 keeps it there, with the heated tube off. This optional patch (SX567 only)
 changes three things:
 
-- The plate temperature can be set when patching, from 40 °C (the default, as
-  stock) to 60 °C, or worked out from your settings (see below).
+- The plate temperature is worked out from your settings by default (Auto, see
+  below). When patching it can be set to a fixed 40 °C (as stock) up to 60 °C.
 - The heated tube warms up to its Tube Temp setting during Warm-up, so moist
   air from the warm water does not condense in a cold tube. With Tube Temp
   Off, or without a heated tube, the tube stays off as before. The blower
