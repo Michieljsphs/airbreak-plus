@@ -55,16 +55,6 @@ def cmh2o_start_ps(value):
     return cmh2o
 
 
-def plate_duty_percent(value):
-    try:
-        percent = int(value)
-    except ValueError:
-        percent = None
-    if percent is None or not 50 <= percent <= 85:
-        raise argparse.ArgumentTypeError('Whole percent from 50 to 85 expected.')
-    return percent
-
-
 def inhale_shape_level(value):
     try:
         level = int(value)
@@ -273,14 +263,6 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-avg-flow-keep',
               'Keep the average blower flow between sessions, so the plate heater has full power from the start of therapy',
               False, 'patch_avg_flow_keep', category='Quality of life'),
-        Patch('patch-plate-duty-limit',
-              'Lower the humidifier plate heater power limit (stock 85%), for a unit whose plate sensor misreads at high power',
-              False, 'patch_plate_duty_limit', category='Quality of life', parameters=(
-                  Parameter('plate-duty-limit', 'Plate heater power limit, whole percent 50..85; '
-                            'only lowers the stock 85. The plate temperature limits are not changed. '
-                            'Default: 80.',
-                            Value(plate_duty_percent, 'PERCENT'), 80),
-              )),
         Patch('patch-cooldown-endcap',
               'Keep the drying run going when the water tub is swapped for the end cap',
               False, 'patch_cooldown_endcap', category='Quality of life'),

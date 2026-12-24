@@ -32,10 +32,6 @@
 # --patch-motor-nagscreen y
 # --patch-sd-warning y
 # --patch-cooldown-endcap n
-# Lower the humidifier plate heater power limit (stock 85%); SX567 only.
-# --patch-plate-duty-limit n
-# Plate power limit, whole percent 50-85 (only lowers; the plate temperature limits stay).
-# --plate-duty-limit 80
 # --patch-blx-dump y
 
 # Optional payloads: built-in defaults shown below.

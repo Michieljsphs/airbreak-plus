@@ -185,8 +185,7 @@ changes three things:
   power, so it stays steady, and the plate gets what
   the tube leaves, so the two heaters do not swing against each other.
 - The plate never runs above the highest plate power stock therapy allows
-  (85 %), or the lower limit of [Plate power limit](#plate-power-limit) if you
-  use it. The power the tube takes comes out of the same total.
+  (85 %). The power the tube takes comes out of the same total.
 - The Warm-up time can be set when patching with `--warmup-time`, from 15 to
   120 minutes. The default is 30 minutes, as stock. The last 10 minutes are
   the stock hold.
@@ -199,8 +198,8 @@ therapy starts or when you stop it.
 
 Set it with `--warmup-plate-temp` and a whole number from 40 to 60, for example
 `--warmup-plate-temp 52` (in AirBreaker, the field under the Warm-up patch).
-Without it the plate temperature is Auto (see below); use 40 for the stock 40 °C. The plate power limit above
-still applies. There is no menu setting, so changing it means patching again.
+Without it the plate temperature is Auto (see below); use 40 for the stock 40 °C. The 85 % plate power limit still
+applies. There is no menu setting, so changing it means patching again.
 
 ##### Auto
 
@@ -395,19 +394,6 @@ its normal power from the first second.
   plate then gets more power than needed for about a minute. The plate limits are
   unchanged.
 - There is no menu setting: the patch is the switch. SX567 only.
-
-## Plate Power Limit
-
-The stock firmware lets the humidifier plate heater run at up to 85 % power.
-With `--patch-plate-duty-limit y` that limit is lowered to 80 %, or to the whole
-percent from 50 to 85 given with `--plate-duty-limit`. It can only be lowered.
-The plate temperature limits (63 to 68 °C) are not changed.
-
-It exists as a workaround for a unit whose plate temperature reading drops by
-many degrees while the plate heater runs at high power, which can trigger a
-heating fault. A lower limit keeps such a unit in the range where the reading
-is still right; it does not repair the unit. A lower limit also makes the plate
-heat more slowly. SX567 only.
 
 ## Therapy Screen Timeout
 
