@@ -50,11 +50,3 @@ warmup_update_original:
 warmup_blink:
     .word 0
 .size warmup_blink, . - warmup_blink
-
-/* Address of the stock plate duty limit (a float, 0.85, which
- * --patch-plate-duty-limit lowers), 0 when the patcher did not find it. */
-.global warmup_plate_limit_addr
-.type warmup_plate_limit_addr, %object
-warmup_plate_limit_addr:
-    .word 0
-.size warmup_plate_limit_addr, . - warmup_plate_limit_addr
