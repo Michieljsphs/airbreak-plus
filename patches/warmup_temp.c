@@ -45,14 +45,19 @@ struct warmup {
     /* mode: 1 standby, 2 therapy. timer_fired and tube_off are padding bytes
      * stock never touches (its constructor and methods use only state and
      * mode). tube_off: a Home hold switched the tube off for this rest; the
-     * Cooldown Tube payload reads it at the same offset. */
+     * Cooldown Tube payload reads it at the same offset. While warming,
+     * timer_fired holds the dry plate check instead (see dry_plate()): the
+     * timer cannot start a Warm-up that is already running. */
     u8 state, mode, timer_fired, tube_off;
     struct obj *sensors;
     struct heater *heater;
     struct obj *inputs;
-    struct obj *unused;
+    struct obj *other;  /* stock resets it with the others */
     struct obj *plate_pi;
     struct obj *tube_pi;
+    struct obj *unknown;
+    /* Started when warming (and the hold) begins. */
+    struct obj *phase_timer;
 };
 
 enum {
@@ -75,6 +80,18 @@ enum {
     WARMUP_TEMP_MIN = 40,
     WARMUP_TEMP_MAX = 60,
     MODE_STANDBY = 1,
+    /* State machine state while Warm-up heats toward its target (the hold
+     * after it is 5). */
+    STATE_WARMING = 3,
+    /* Millisecond timer: expired(ms). */
+    TIMER_EXPIRED = 0x0c / 4,
+    /* Dry plate check: the plate is sampled this long into warming and
+     * judged at DRY_JUDGE_MS. */
+    DRY_SAMPLE_MS = 15000,
+    DRY_JUDGE_MS = 30000,
+    /* timer_fired while warming: 0 not sampled yet, DRY_DONE judged,
+     * anything between the plate at the sample in 0.5 degC. */
+    DRY_DONE = 0xff,
     /* State machine state of the rest (the drying blow after therapy or
      * Warm-up). */
     STATE_REST = 4,
@@ -99,6 +116,7 @@ typedef void (*setmode_t)(void *, int);
 typedef float (*pi_step_t)(struct obj *, float setpoint, float measured);
 typedef void (*reset_t)(struct obj *);
 typedef void (*duty_t)(void *, float plate, float tube);
+typedef int (*expired_t)(struct obj *, unsigned ms);
 
 extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int value);
@@ -124,6 +142,16 @@ extern const unsigned short warmup_plate_fixed_c;
 #define WARMUP_TUBE_GAIN 0.2f
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
+
+/* Dry plate: rise from 15 to 30 s into warming, per unit of plate duty, above
+ * which the water tub is taken to be missing or empty. A dry plate rose
+ * 0.63 degC/s at duty 0.43 (1.47 per duty); with water the plate rose at most
+ * about 0.8 degC/s per duty in that window, and slower the longer it heats. */
+#define DRY_RISE_PER_DUTY 16.5f
+/* The check needs the plate still at full power (the PI saturated), so it is
+ * skipped once the plate is this close to its target. */
+#define DRY_TARGET_MARGIN 2.0f
+#define DRY_MIN_DUTY 0.2f
 
 /* Hard limit on the plate target in Warm-up, applied last whatever the
  * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
@@ -183,6 +211,39 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
     return plate;
 }
 
+/* Missing or empty water tub: a dry plate keeps rising at full speed, while
+ * water takes up the heat and slows the rise within a minute. Returns 1 when
+ * the plate rose too fast between 15 and 30 s into warming at full power; it
+ * judges once per Warm-up. Before the sample the slot is cleared, which also
+ * drops what the timer left in it.
+ */
+static int dry_plate(struct warmup *w, float measured,
+                     float target, float duty)
+{
+    struct obj *timer = w->phase_timer;
+    expired_t expired = METHOD(timer, TIMER_EXPIRED, expired_t);
+    unsigned slot = w->timer_fired;
+    if (w->state != STATE_WARMING || slot == DRY_DONE)
+        return 0;
+    if (!expired(timer, DRY_SAMPLE_MS)) {
+        w->timer_fired = 0;
+        return 0;
+    }
+    /* 1 is what the timer writes in its minute, not a sample. */
+    if (slot < 2) {
+        float half = measured * 2.0f;
+        /* Also catches NaN: then no sample, and the check never judges. */
+        if (half >= 2.0f && half < 254.0f)
+            w->timer_fired = (u8)half;
+        return 0;
+    }
+    if (!expired(timer, DRY_JUDGE_MS))
+        return 0;
+    w->timer_fired = DRY_DONE;
+    return measured < target - DRY_TARGET_MARGIN && duty >= DRY_MIN_DUTY &&
+           measured - slot * 0.5f > DRY_RISE_PER_DUTY * duty;
+}
+
 /* Replaces the stock Warm-up tick, which runs once per second while warming
  * and holding.
  */
@@ -194,8 +255,8 @@ void start(struct warmup *w)
     float target = warmup_plate_fixed_c ? (float)warmup_plate_fixed_c : warmup_temp_auto(w);
     if (target > WARMUP_PLATE_HARD_MAX)
         target = WARMUP_PLATE_HARD_MAX;
-    float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(
-        w->plate_pi, target, METHOD(sensors, SENSOR_PLATE, getf_t)(sensors));
+    float measured_plate = METHOD(sensors, SENSOR_PLATE, getf_t)(sensors);
+    float plate = METHOD(w->plate_pi, PI_STEP, pi_step_t)(w->plate_pi, target, measured_plate);
     float tube = 0.0f;
     float budget = w->heater->budget_percent * 0.01f;
     if (METHOD(inputs, INPUT_TUBE_HEAT_ENABLED, geti_t)(inputs)) {
@@ -218,6 +279,14 @@ void start(struct warmup *w)
         plate = plate_max;
     if (plate > budget - tube)
         plate = budget - tube;
+    /* Ends Warm-up as its Stop does, with both heaters off at once; the rest
+     * (the drying blow) follows. Two blinks, as for the timer switched off. */
+    if (dry_plate(w, measured_plate, target, plate)) {
+        variable_set_by_id(VAR_ID_WUP, 0);
+        plate = tube = 0.0f;
+        if (warmup_blink)
+            warmup_blink(0);
+    }
     /* Therapy's tube controller starts fresh after Warm-up. */
     METHOD(w->tube_pi, PI_RESET, reset_t)(w->tube_pi);
     METHOD(w->heater, HEATER_DUTY, duty_t)(w->heater, plate, tube);
@@ -238,7 +307,9 @@ void warmup_timer_update(void *controller)
         unsigned time = variable_get_by_id(VAR_ID_TIC);
         unsigned now = ((time >> 16) & 0xff) * 60 + ((time >> 8) & 0xff);
         if (now != quarter * 15) {
-            w->timer_fired = 0;
+            /* While warming the slot holds the dry plate check. */
+            if (w->state != STATE_WARMING)
+                w->timer_fired = 0;
         } else if (!w->timer_fired) {
             w->timer_fired = 1;
             if (w->mode == MODE_STANDBY &&

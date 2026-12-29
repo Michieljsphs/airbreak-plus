@@ -167,6 +167,15 @@ While the tube catches up with its setting, it gets priority over the
 humidifier, so the water warms a little slower for those minutes. Warm-up still stops when
 therapy starts or when you stop it.
 
+Warm-up also stops by itself, with two blinks, when the water tub is missing
+or empty. A dry plate keeps heating at full speed, while water takes up the
+heat and slows the plate down within a minute. Between 15 and 30 seconds after
+Warm-up starts, the patch checks how fast the plate rose for the power it got.
+A plate without water rose about twice as fast as one with water. The check
+runs once, only while the plate still heats at full power, so it does not
+catch a dry plate that starts close to its temperature, for example right
+after therapy. The stock plate limiter still guards that case.
+
 #### Plate temperature
 
 Set it with `--warmup-plate-temp` and a whole number from 40 to 60, for example
