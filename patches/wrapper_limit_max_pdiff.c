@@ -427,17 +427,20 @@ void MAIN start() {
     // Keep the completed inspiration's scale across positive PS edits.
     const float exp_scale = feat->insp_ps > 0.0f ? feat->insp_ps : vauto_ps;
     float xc = clamp01(ps / exp_scale);
-    // Stretching: blend xc with its square root (fall twice as slow) and fourth
-    // root (four times as slow); the quadratic shape then applies to the result.
+    // Stretching: blend xc with its square, fourth and eighth root (the fall
+    // takes 2, 4 and 8 times as long), then fade the stretch out smoothly below
+    // phase 0.5 so the pressure still settles at EPAP before the next breath.
     float xs = xc;
     if (s->exhale_stretch > 0.0f) {
       const float q1 = sqrtf(xc);
       const float q2 = sqrtf(q1);
-      const float p = s->exhale_stretch;
-      xs = p <= 0.5f ? xc + 2.0f * p * (q1 - xc) : q1 + (2.0f * p - 1.0f) * (q2 - q1);
-      // A root lifts small values most, so fade the stretch out below 0.3 to
-      // let the pressure settle at EPAP before the next breath.
-      xs = xc + clamp01(xc * (1.0f / 0.3f)) * (xs - xc);
+      const float q3 = sqrtf(q2);
+      const float p3 = 3.0f * s->exhale_stretch;
+      float root = p3 <= 1.0f ? xc + p3 * (q1 - xc)
+                 : p3 <= 2.0f ? q1 + (p3 - 1.0f) * (q2 - q1)
+                              : q2 + (p3 - 2.0f) * (q3 - q2);
+      const float u = clamp01(xc * 2.0f);
+      xs = xc + u * u * (3.0f - 2.0f * u) * (root - xc);
     }
     float new_ps1 = xs + s->exhale_shape * xs * (1.0f - xs);
     new_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, feat->final_ips);
