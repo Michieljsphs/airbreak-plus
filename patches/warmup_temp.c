@@ -89,9 +89,14 @@ enum {
      * judged at DRY_JUDGE_MS. */
     DRY_SAMPLE_MS = 15000,
     DRY_JUDGE_MS = 30000,
+    /* After a fast rise the plate must pass DRY_PLATE_C within this time
+     * into warming; a dry plate from a cold room gets there in about 70 s. */
+    DRY_LATE_MS = 180000,
     /* timer_fired while warming: 0 not sampled yet, DRY_DONE judged,
+     * DRY_FAST rose too fast and waits for the plate to pass DRY_PLATE_C,
      * anything between the plate at the sample in 0.5 degC. */
     DRY_DONE = 0xff,
+    DRY_FAST = 0xfe,
     /* State machine state of the rest (the drying blow after therapy or
      * Warm-up). */
     STATE_REST = 4,
@@ -152,6 +157,9 @@ extern const unsigned short warmup_plate_fixed_c;
  * skipped once the plate is this close to its target. */
 #define DRY_TARGET_MARGIN 2.0f
 #define DRY_MIN_DUTY 0.2f
+/* A fast rise alone does not end Warm-up: the plate must also pass this,
+ * which a plate with water does not do in Warm-up (its hard limit is 60). */
+#define DRY_PLATE_C 60.0f
 
 /* Hard limit on the plate target in Warm-up, applied last whatever the
  * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
@@ -213,8 +221,9 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
 
 /* Missing or empty water tub: a dry plate keeps rising at full speed, while
  * water takes up the heat and slows the rise within a minute. Returns 1 when
- * the plate rose too fast between 15 and 30 s into warming at full power; it
- * judges once per Warm-up. Before the sample the slot is cleared, which also
+ * the plate rose too fast between 15 and 30 s into warming at full power and
+ * then, within 3 minutes of warming, passes 60 degC; it judges the rise once
+ * per Warm-up. Before the sample the slot is cleared, which also
  * drops what the timer left in it.
  */
 static int dry_plate(struct warmup *w, float measured,
@@ -225,6 +234,12 @@ static int dry_plate(struct warmup *w, float measured,
     unsigned slot = w->timer_fired;
     if (w->state != STATE_WARMING || slot == DRY_DONE)
         return 0;
+    if (slot == DRY_FAST) {
+        int dry = measured > DRY_PLATE_C;
+        if (dry || expired(timer, DRY_LATE_MS))
+            w->timer_fired = DRY_DONE;
+        return dry;
+    }
     if (!expired(timer, DRY_SAMPLE_MS)) {
         w->timer_fired = 0;
         return 0;
@@ -233,15 +248,15 @@ static int dry_plate(struct warmup *w, float measured,
     if (slot < 2) {
         float half = measured * 2.0f;
         /* Also catches NaN: then no sample, and the check never judges. */
-        if (half >= 2.0f && half < 254.0f)
+        if (half >= 2.0f && half < 253.0f)
             w->timer_fired = (u8)half;
         return 0;
     }
     if (!expired(timer, DRY_JUDGE_MS))
         return 0;
-    w->timer_fired = DRY_DONE;
-    return measured < target - DRY_TARGET_MARGIN && duty >= DRY_MIN_DUTY &&
-           measured - slot * 0.5f > DRY_RISE_PER_DUTY * duty;
+    w->timer_fired = measured < target - DRY_TARGET_MARGIN && duty >= DRY_MIN_DUTY &&
+                     measured - slot * 0.5f > DRY_RISE_PER_DUTY * duty ? DRY_FAST : DRY_DONE;
+    return 0;
 }
 
 /* Replaces the stock Warm-up tick, which runs once per second while warming
