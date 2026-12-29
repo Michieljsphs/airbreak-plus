@@ -83,7 +83,7 @@ long breath stays long.
   quick rise of S mode with a short Rise Time.
 - **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
   7 holds the support longer. Levels 8 to 14 hold it longer still and also let go
-  more gently: at 14 the top is held longest before the pressure falls away.
+  more gently: at 14 the top is the roundest and the fall the gentlest.
 - **EPS** dips at most the set value below EPAP. The dip fades as the lungs
   empty, so the pressure is back at EPAP before the next breath. After a
   boosted breath the dip is smaller.
@@ -299,24 +299,17 @@ Level 0 gives the original custom curve `0.25*xc + 0.75*xc^2`;
 level 3 follows the stock curve between the custom pressure endpoints; level 7
 gives `2*xc - xc^2`.
 
-Levels 8 to 14 keep the level 7 curve but stretch the fall in time. The phase is
-blended towards its square root, fourth root and eighth root, which slow the
-fall down by up to a factor of eight, and the level 7 formula is applied to
-the result:
+Levels 8 to 14 keep the level 7 curve as the target, but the pressure follows
+it through a time lag, so the top rounds off and the fall gets gentler:
 
 ```text
-q1 = sqrt(xc),  q2 = sqrt(q1),  q3 = sqrt(q2),  p = (level - 7) / 7
-root = xc + 3p (q1 - xc)                for p <= 1/3
-root = q1 + (3p - 1)(q2 - q1)           for 1/3 < p <= 2/3
-root = q2 + (3p - 2)(q3 - q2)           for p > 2/3
-u    = clamp(2 xc, 0, 1)
-xs   = xc + u^2 (3 - 2u) * (root - xc)
-x_exp = 2*xs - xs^2
+tau = 0.07 s * (level - 7) * clamp(recent exhale time / 2 s, 0.5, 1.5)
+p   = p + (target - p) * min(1, 0.01 s / tau)      each 10 ms tick, never rising
 ```
 
-The smooth fade (`u`) switches the stretch off below a phase of 0.5, so the
-pressure still settles at EPAP before the next breath and the curve has no
-corner. Level 7 is the same curve with no stretch, so the levels follow on
+Level 8 lags 0.07 s and level 14 about 0.5 s for a 2 s exhale; with shorter
+exhales the lag shrinks, so the pressure still settles near EPAP before the
+next breath. Level 7 is the same curve with no lag, so the levels follow on
 smoothly. A stored
 value above 14, left by another setting in the same variable, counts as level 0.
 
