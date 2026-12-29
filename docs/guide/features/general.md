@@ -169,7 +169,8 @@ therapy starts or when you stop it.
 Warm-up also stops by itself, with two blinks, when the water tub is missing
 or empty. A dry plate keeps heating at full speed, while water takes up the
 heat and slows the plate down within a minute. Between 15 and 30 seconds after
-Warm-up starts, the patch checks how fast the plate rose for the power it got.
+Warm-up starts, the patch checks how fast the plate rose for the power it had
+at 15 seconds.
 A plate without water rose about twice as fast as one with water. After a
 rise that fast, Warm-up stops once the plate passes 60 °C within the first 3
 minutes, which a plate with water does not do in Warm-up. The rise is checked once, only while the plate
@@ -178,6 +179,9 @@ temperature, for example right after therapy, is not caught. The stock plate
 limiter still guards that case. With a low plate temperature a dry plate may
 not reach 60 °C before the Warm-up control holds it back, and then Warm-up
 does not stop either.
+After this stop the drying blow follows as usual, but with
+Tube Drying (`--patch-cooldown-tube`) the tube is not heated in it: without the tub
+the tube sensor may not see the heat, so the tube could run too hot.
 
 #### Plate temperature
 

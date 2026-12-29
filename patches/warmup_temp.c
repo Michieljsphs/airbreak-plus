@@ -44,8 +44,9 @@ struct heater {
 struct warmup {
     /* mode: 1 standby, 2 therapy. timer_fired and tube_off are padding bytes
      * stock never touches (its constructor and methods use only state and
-     * mode). tube_off: a Home hold switched the tube off for this rest; the
-     * Cooldown Tube payload reads it at the same offset. While warming,
+     * mode). tube_off: a Home hold or a dry plate stop switched the tube off
+     * for this rest; the Cooldown Tube payload reads it at the same offset.
+     * While warming,
      * timer_fired holds the dry plate check instead (see dry_plate()): the
      * timer cannot start a Warm-up that is already running. */
     u8 state, mode, timer_fired, tube_off;
@@ -224,10 +225,15 @@ static int dry_plate(struct warmup *w, float measured,
         int dry = measured > DRY_PLATE_C;
         if (dry || expired(timer, DRY_LATE_MS))
             w->timer_fired = DRY_DONE;
+        /* No tube heat in the rest either: without the tub the tube sensor
+         * may not see the heat, so it could run too hot. */
+        if (dry)
+            w->tube_off = 1;
         return dry;
     }
     if (!expired(timer, DRY_SAMPLE_MS)) {
         w->timer_fired = 0;
+        w->tube_off = 0;
         return 0;
     }
     /* 1 is what the timer writes in its minute, not a sample. */
@@ -352,7 +358,9 @@ void warmup_timer_update(void *controller)
                 warmup_blink(on);
         }
     }
-    if (w->state != STATE_REST)
+    /* Kept while warming too: a dry plate stop sets it for the rest that
+     * follows, and warming clears it when it starts (see dry_plate()). */
+    if (w->state != STATE_REST && w->state != STATE_WARMING)
         w->tube_off = 0;
     warmup_update_original(controller);
 }
