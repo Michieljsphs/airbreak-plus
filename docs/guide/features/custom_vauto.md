@@ -82,8 +82,8 @@ long breath stays long.
 - **Inh. Shape** 0 is the normal VAuto rise. Higher levels feel closer to the
   quick rise of S mode with a short Rise Time.
 - **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
-  7 holds the support longer. Levels 8 to 14 hold it longer still; at 14 the
-  support lets go late and the pressure then falls quickly to EPAP.
+  7 holds the support longer. Levels 8 to 14 hold it longer still and also let go
+  more gently: at 14 the pressure takes about two seconds to settle back to EPAP.
 - **EPS** dips at most the set value below EPAP. The dip fades as the lungs
   empty, so the pressure is back at EPAP before the next breath. After a
   boosted breath the dip is smaller.
@@ -299,14 +299,21 @@ Level 0 gives the original custom curve `0.25*xc + 0.75*xc^2`;
 level 3 follows the stock curve between the custom pressure endpoints; level 7
 gives `2*xc - xc^2`.
 
-Levels 8 to 14 continue the same idea with a power curve instead of the
-quadratic term:
+Levels 8 to 14 keep the level 7 curve but stretch the fall in time. The phase is
+first blended towards its square root and then its fourth root, which slows the
+fall down by up to a factor of four at level 14, and the level 7 formula is
+applied to that:
 
 ```text
-x_exp = 1 - (1 - xc)^n        n = level - 5   (level 8 = 3 ... level 14 = 9)
+q1 = sqrt(xc),  q2 = sqrt(q1),  p = (level - 7) / 7
+xs = xc + 2p (q1 - xc)          for p <= 0.5
+xs = q1 + (2p - 1)(q2 - q1)     for p > 0.5
+x_exp = 2*xs - xs^2
 ```
 
-Level 7 is the same curve with n = 2, so the levels follow on smoothly. A stored
+Every level from 8 to 14 therefore lets go later and also more gently than the
+one before; level 7 is the same curve with no stretch, so the levels follow on
+smoothly. A stored
 value above 14, left by another setting in the same variable, counts as level 0.
 
 During expiration, the wrapper also projects flow approximately 80 ms ahead.
