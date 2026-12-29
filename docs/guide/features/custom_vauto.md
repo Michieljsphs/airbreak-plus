@@ -82,8 +82,8 @@ long breath stays long.
 - **Inh. Shape** 0 is the normal VAuto rise. Higher levels feel closer to the
   quick rise of S mode with a short Rise Time.
 - **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
-  7 holds the support longer. Levels 8 to 14 hold it longer still and also let go
-  more gently: at 14 the top is the roundest and the fall the gentlest.
+  7 holds the support longer. Levels 8 to 14 start to fall at the same moment as
+  level 7 but more gently, so the pressure eases down to EPAP.
 - **EPS** dips at most the set value below EPAP. The dip fades as the lungs
   empty, so the pressure is back at EPAP before the next breath. After a
   boosted breath the dip is smaller.
@@ -299,18 +299,19 @@ Level 0 gives the original custom curve `0.25*xc + 0.75*xc^2`;
 level 3 follows the stock curve between the custom pressure endpoints; level 7
 gives `2*xc - xc^2`.
 
-Levels 8 to 14 keep the level 7 curve as the target, but the pressure follows
-it through a time lag, so the top rounds off and the fall gets gentler:
+Levels 8 to 14 use the stock fall (level 3) as the target, and the pressure
+follows it through a time lag. It starts to drop as early as at level 7, but
+falls more gently at each level:
 
 ```text
-tau = 0.07 s * (level - 7) * clamp(recent exhale time / 2 s, 0.5, 1.5)
+tau = (0.16 s + 0.07 s * (level - 8)) * clamp(recent exhale time / 2 s, 0.5, 1.5)
 p   = p + (target - p) * min(1, 0.01 s / tau)      each 10 ms tick, never rising
 ```
 
-Level 8 lags 0.07 s and level 14 about 0.5 s for a 2 s exhale; with shorter
+Level 8 lags 0.16 s and level 14 about 0.58 s for a 2 s exhale; with shorter
 exhales the lag shrinks, so the pressure still settles near EPAP before the
-next breath. Level 7 is the same curve with no lag, so the levels follow on
-smoothly. A stored
+next breath (on recorded breaths level 14 is about 0.3 cmH2O above EPAP when the
+next inhale starts). A stored
 value above 14, left by another setting in the same variable, counts as level 0.
 
 During expiration, the wrapper also projects flow approximately 80 ms ahead.

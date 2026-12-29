@@ -110,13 +110,13 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   s->asv_sens = custom_asv_sens_multiplier();
   s->eps = custom_var_raw(wrapper_limit_max_pdiff_eps_var_id, 50) / 50.0f;
   // Exh. Shape levels 0-7 slide the quadratic term from -0.75 to 1.0. Levels
-  // 8-14 keep level 7's shape but stretch the fall in time (stretch 1/7 .. 1),
-  // so the pressure lets go later and less steeply. A value above 14 (a slot
-  // that held another setting before) counts as level 0.
+  // 8-14 follow the stock fall (level 3) through a time lag of 0.16-0.58 s, so
+  // the pressure starts to drop as early as level 7 but falls more gently. A
+  // value above 14 (a slot that held another setting before) counts as level 0.
   unsigned exh = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_exhale_shape_var_id, 0);
   if (exh > 14u) { exh = 0; }
-  s->exhale_shape = -0.75f + 0.25f * (float)(exh > 7u ? 7u : exh);
-  s->exhale_lag = exh > 7u ? 0.07f * (float)(exh - 7u) : 0.0f; // seconds at a 2 s exhale
+  s->exhale_shape = exh > 7u ? 0.0f : -0.75f + 0.25f * (float)exh;
+  s->exhale_lag = exh > 7u ? 0.16f + 0.07f * (float)(exh - 8u) : 0.0f; // s at a 2 s exhale
   // Stored 0 is off; n > 0 is (n - 10) / 50 cmH2O, so 0.0 is a real ramp start.
   const int ps_raw = custom_var_raw(wrapper_limit_max_pdiff_ps_ramp_var_id,
                                     (int)wrapper_limit_max_pdiff_ps_ramp_default);
@@ -429,9 +429,9 @@ void MAIN start() {
     float xc = clamp01(ps / exp_scale);
     float new_ps1 = xc + s->exhale_shape * xc * (1.0f - xc);
     new_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, feat->final_ips);
-    // Levels 8-14 let the level 7 fall through a time lag (0.07 s per level at
-    // a 2 s exhale, scaled with your recent exhale time). The pressure never
-    // rises in the lag, so the top rounds off and the fall gets gentler.
+    // Levels 8-14: the pressure follows the stock fall through a time lag,
+    // scaled with the recent exhale time, and never rises in it. It starts
+    // dropping straight away but more gently at each level.
     if (tr->st_just_started) { s->exhale_ps = feat->last_ips; }
     if (s->exhale_lag > 0.0f) {
       const float tau = s->exhale_lag * clamp(tr->recent.te * 0.5f, 0.5f, 1.5f);
