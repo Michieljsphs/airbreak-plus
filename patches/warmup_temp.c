@@ -246,16 +246,15 @@ static int dry_plate(struct warmup *w, float measured,
     }
     /* 1 is what the timer writes in its minute, not a sample. */
     if (slot < 2) {
-        float half = measured * 2.0f;
-        /* Also catches NaN: then no sample, and the check never judges. */
-        if (half >= 2.0f && half < 253.0f)
-            w->timer_fired = (u8)half;
+        /* Whole degrees. The conversion saturates and turns NaN into 0, so
+         * a failed sensor leaves no sample and the check never judges. */
+        w->timer_fired = (u8)measured;
         return 0;
     }
     if (!expired(timer, DRY_JUDGE_MS))
         return 0;
     w->timer_fired = measured < target - DRY_TARGET_MARGIN && duty >= DRY_MIN_DUTY &&
-                     measured - slot * 0.5f > DRY_RISE_PER_DUTY * duty ? DRY_FAST : DRY_DONE;
+                     measured - slot > DRY_RISE_PER_DUTY * duty ? DRY_FAST : DRY_DONE;
     return 0;
 }
 
