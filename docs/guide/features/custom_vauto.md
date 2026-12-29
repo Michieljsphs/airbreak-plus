@@ -308,8 +308,12 @@ applied to that:
 q1 = sqrt(xc),  q2 = sqrt(q1),  p = (level - 7) / 7
 xs = xc + 2p (q1 - xc)          for p <= 0.5
 xs = q1 + (2p - 1)(q2 - q1)     for p > 0.5
+xs = xc + clamp(xc / 0.3, 0, 1) * (xs - xc)
 x_exp = 2*xs - xs^2
 ```
+
+The third line fades the stretch out once the phase is below 0.3, so the
+pressure still settles at EPAP before the next breath.
 
 Every level from 8 to 14 therefore lets go later and also more gently than the
 one before; level 7 is the same curve with no stretch, so the levels follow on

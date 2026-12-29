@@ -435,6 +435,9 @@ void MAIN start() {
       const float q2 = sqrtf(q1);
       const float p = s->exhale_stretch;
       xs = p <= 0.5f ? xc + 2.0f * p * (q1 - xc) : q1 + (2.0f * p - 1.0f) * (q2 - q1);
+      // A root lifts small values most, so fade the stretch out below 0.3 to
+      // let the pressure settle at EPAP before the next breath.
+      xs = xc + clamp01(xc * (1.0f / 0.3f)) * (xs - xc);
     }
     float new_ps1 = xs + s->exhale_shape * xs * (1.0f - xs);
     new_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, feat->final_ips);
