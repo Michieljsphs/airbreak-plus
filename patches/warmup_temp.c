@@ -44,8 +44,9 @@ struct heater {
 struct warmup {
     /* mode: 1 standby, 2 therapy. timer_fired and tube_off are padding bytes
      * stock never touches (its constructor and methods use only state and
-     * mode). tube_off: a Home hold switched the tube off for this rest; the
-     * Cooldown Tube payload reads it at the same offset. While warming,
+     * mode). tube_off: a Home hold or a dry plate stop switched the tube off
+     * for this rest; the Cooldown Tube payload reads it at the same offset.
+     * While warming,
      * timer_fired holds the dry plate check instead (see dry_plate()): the
      * timer cannot start a Warm-up that is already running. */
     u8 state, mode, timer_fired, tube_off;
@@ -207,7 +208,7 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
 
 /* Missing or empty water tub: a dry plate keeps rising at full speed, while
  * water takes up the heat and slows the rise within a minute. Returns 1 when
- * the plate rose too fast between 15 and 30 s into warming at full power and
+ * the plate rose too fast for its duty between 15 and 30 s into warming and
  * then, within 3 minutes of warming, passes 60 degC; it judges the rise once
  * per Warm-up. Before the sample the slot is cleared, which also
  * drops what the timer left in it.
@@ -224,23 +225,32 @@ static int dry_plate(struct warmup *w, float measured,
         int dry = measured > DRY_PLATE_C;
         if (dry || expired(timer, DRY_LATE_MS))
             w->timer_fired = DRY_DONE;
+        /* No tube heat in the rest either: without the tub the tube sensor
+         * may not see the heat, so it could run too hot. */
+        if (dry)
+            w->tube_off = 1;
         return dry;
     }
     if (!expired(timer, DRY_SAMPLE_MS)) {
         w->timer_fired = 0;
+        w->tube_off = 0;
         return 0;
     }
     /* 1 is what the timer writes in its minute, not a sample. */
     if (slot < 2) {
-        /* Whole degrees. The conversion saturates and turns NaN into 0, so
-         * a failed sensor leaves no sample and the check never judges. */
-        w->timer_fired = (u8)measured;
+        /* The sample is the temperature a dry plate passes by the judgement,
+         * in whole degrees, from the duty now: the duty rises within the
+         * window once the tube is warm, and a dry plate is still rising at
+         * the old pace then. The conversion saturates and turns NaN into 0,
+         * so a failed sensor leaves no sample and the check never judges. */
+        w->timer_fired = duty >= DRY_MIN_DUTY ?
+                         (u8)(measured + DRY_RISE_PER_DUTY * duty) : DRY_DONE;
         return 0;
     }
     if (!expired(timer, DRY_JUDGE_MS))
         return 0;
-    w->timer_fired = measured < target - DRY_TARGET_MARGIN && duty >= DRY_MIN_DUTY &&
-                     measured - slot > DRY_RISE_PER_DUTY * duty ? DRY_FAST : DRY_DONE;
+    w->timer_fired = measured < target - DRY_TARGET_MARGIN && measured > slot ?
+                     DRY_FAST : DRY_DONE;
     return 0;
 }
 
@@ -348,7 +358,9 @@ void warmup_timer_update(void *controller)
                 warmup_blink(on);
         }
     }
-    if (w->state != STATE_REST)
+    /* Kept while warming too: a dry plate stop sets it for the rest that
+     * follows, and warming clears it when it starts (see dry_plate()). */
+    if (w->state != STATE_REST && w->state != STATE_WARMING)
         w->tube_off = 0;
     warmup_update_original(controller);
 }
