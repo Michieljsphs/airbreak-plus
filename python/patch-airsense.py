@@ -1452,7 +1452,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.redefine_g4_var(eps_var, 0x0007, 0, storage_dep, eps_label, 0,
                              150, 0, 1, 50, 10, cmh2o_units)
         self.redefine_g4_var(shape_var, 0x0007, 0, storage_dep, shape_label, 0,
-                             7, 0, 0, 1, 1, self.asf.str_id_empty)
+                             14, 0, 0, 1, 1, self.asf.str_id_empty)
         self.redefine_g4_var(fl_var, 0x0007, 0, storage_dep, fl_label, 0,
                              250, 0, 1, 50, 10, cmh2o_units)
         # RTI is not a stock member of the storage group; add it so FL Boost

@@ -42,7 +42,7 @@ pre-trigger assist, and Custom T/C are disabled.
 | ASV Sens | `RXM` | Very Low, Low, Med, High, Very High | Med | Therapy | VAuto | Scales the adaptive controller response | Med |
 | EPS | `RDH` | 0.0 to 3.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Maximum exhale relief below EPAP; zero disables relief | 1.0 cmH2O |
 | Inh. Shape | see [Inh. Shape](#inh-shape) | 0 to 7, step 1 | 0 | Therapy, below EPS | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | `--vauto-inhale-shape` |
-| Exh. Shape | `RDW` | 0 to 7, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
+| Exh. Shape | `RDW` | 0 to 14, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
 | FL Boost | `RTI` | 0.0 to 5.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Adds support during sustained flow limitation; zero disables it | Off |
 | Start PS | see [Start PS](#start-ps) | Off, 0.0 to 10.0 cmH2O, step 0.2 | Off | Comfort, below VAuto Start EPAP | VAuto | PS at the start of the ramp, rising to the set PS | `--vauto-start-ps` |
 | Custom T/C | `RPH` | Off, On | Off | Therapy | S, ST, VAuto, PAC | Uses custom multi-signal trigger and flow-shape cycle decisions | On where supported by the runtime path |
@@ -76,13 +76,14 @@ long breath stays long.
 | Part of the breath | Setting | Higher value |
 |--------------------|---------|--------------|
 | Breathing in | Inh. Shape (0 to 7) | Full support is reached sooner |
-| Start of breathing out | Exh. Shape (0 to 7) | Support lets go more slowly |
+| Start of breathing out | Exh. Shape (0 to 14) | Support lets go more slowly |
 | Middle of breathing out | EPS (cmH2O) | Pressure may dip further below EPAP |
 
 - **Inh. Shape** 0 is the normal VAuto rise. Higher levels feel closer to the
   quick rise of S mode with a short Rise Time.
 - **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
-  7 holds the support longest.
+  7 holds the support longer. Levels 8 to 14 hold it longer still and also let go
+  more gently: at 14 the pressure takes about two seconds to settle back to EPAP.
 - **EPS** dips at most the set value below EPAP. The dip fades as the lungs
   empty, so the pressure is back at EPAP before the next breath. After a
   boosted breath the dip is smaller.
@@ -281,7 +282,7 @@ relief = max(0, EPS - 0.25 * max(0, peak_support - PS))
 ```
 
 The relief fades with remaining integrated breath volume and with current and
-recent expiratory timing. Exh. Shape controls the descent between peak support
+recent expiratory timing. Exh. Shape (0 to 14) controls the descent between peak support
 and the expiratory offset. Higher levels hold more support during this descent:
 
 ```text
@@ -297,6 +298,27 @@ the end of inspiration.
 Level 0 gives the original custom curve `0.25*xc + 0.75*xc^2`;
 level 3 follows the stock curve between the custom pressure endpoints; level 7
 gives `2*xc - xc^2`.
+
+Levels 8 to 14 keep the level 7 curve but stretch the fall in time. The phase is
+first blended towards its square root and then its fourth root, which slows the
+fall down by up to a factor of four at level 14, and the level 7 formula is
+applied to that:
+
+```text
+q1 = sqrt(xc),  q2 = sqrt(q1),  p = (level - 7) / 7
+xs = xc + 2p (q1 - xc)          for p <= 0.5
+xs = q1 + (2p - 1)(q2 - q1)     for p > 0.5
+xs = xc + clamp(xc / 0.3, 0, 1) * (xs - xc)
+x_exp = 2*xs - xs^2
+```
+
+The third line fades the stretch out once the phase is below 0.3, so the
+pressure still settles at EPAP before the next breath.
+
+Every level from 8 to 14 therefore lets go later and also more gently than the
+one before; level 7 is the same curve with no stretch, so the levels follow on
+smoothly. A stored
+value above 14, left by another setting in the same variable, counts as level 0.
 
 During expiration, the wrapper also projects flow approximately 80 ms ahead.
 When the projected flow crosses the trigger threshold and current flow is

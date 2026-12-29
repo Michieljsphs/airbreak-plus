@@ -78,7 +78,7 @@ typedef struct {
   features_t features;
   int mode;
   vauto_state_t vauto_state;
-  float asv_max, asv_sens, eps, exhale_shape;
+  float asv_max, asv_sens, eps, exhale_shape, exhale_stretch;
   float start_ps; // Start PS (cmH2O) at the beginning of the ramp; negative = off
   float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
   float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
@@ -109,7 +109,14 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   s->asv_max = custom_var_raw(wrapper_limit_max_pdiff_asv_max_var_id, 0) / 50.0f;
   s->asv_sens = custom_asv_sens_multiplier();
   s->eps = custom_var_raw(wrapper_limit_max_pdiff_eps_var_id, 50) / 50.0f;
-  s->exhale_shape = -0.75f + 0.25f * custom_var_raw(wrapper_limit_max_pdiff_exhale_shape_var_id, 0);
+  // Exh. Shape levels 0-7 slide the quadratic term from -0.75 to 1.0. Levels
+  // 8-14 keep level 7's shape but stretch the fall in time (stretch 1/7 .. 1),
+  // so the pressure lets go later and less steeply. A value above 14 (a slot
+  // that held another setting before) counts as level 0.
+  unsigned exh = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_exhale_shape_var_id, 0);
+  if (exh > 14u) { exh = 0; }
+  s->exhale_shape = -0.75f + 0.25f * (float)(exh > 7u ? 7u : exh);
+  s->exhale_stretch = exh > 7u ? (float)(exh - 7u) / 7.0f : 0.0f;
   // Stored 0 is off; n > 0 is (n - 10) / 50 cmH2O, so 0.0 is a real ramp start.
   const int ps_raw = custom_var_raw(wrapper_limit_max_pdiff_ps_ramp_var_id,
                                     (int)wrapper_limit_max_pdiff_ps_ramp_default);
@@ -420,7 +427,19 @@ void MAIN start() {
     // Keep the completed inspiration's scale across positive PS edits.
     const float exp_scale = feat->insp_ps > 0.0f ? feat->insp_ps : vauto_ps;
     float xc = clamp01(ps / exp_scale);
-    float new_ps1 = xc + s->exhale_shape * xc * (1.0f - xc);
+    // Stretching: blend xc with its square root (fall twice as slow) and fourth
+    // root (four times as slow); the quadratic shape then applies to the result.
+    float xs = xc;
+    if (s->exhale_stretch > 0.0f) {
+      const float q1 = sqrtf(xc);
+      const float q2 = sqrtf(q1);
+      const float p = s->exhale_stretch;
+      xs = p <= 0.5f ? xc + 2.0f * p * (q1 - xc) : q1 + (2.0f * p - 1.0f) * (q2 - q1);
+      // A root lifts small values most, so fade the stretch out below 0.3 to
+      // let the pressure settle at EPAP before the next breath.
+      xs = xc + clamp01(xc * (1.0f / 0.3f)) * (xs - xc);
+    }
+    float new_ps1 = xs + s->exhale_shape * xs * (1.0f - xs);
     new_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, feat->final_ips);
     // min() would hide NaN/Inf from the final output check.
     if (__builtin_isfinite(new_ps)) { new_ps = min(new_ps, feat->last_ips); }
