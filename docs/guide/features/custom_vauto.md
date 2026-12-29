@@ -322,7 +322,9 @@ value above 14, left by another setting in the same variable, counts as level 0.
 
 During expiration, the wrapper also projects flow approximately 80 ms ahead.
 When the projected flow crosses the trigger threshold and current flow is
-positive, it can add 0.2 or 0.4 cmH2O of support before the detected inspiration.
+positive, it can add 0.2 or 0.4 cmH2O of support before the detected inspiration. This
+assist only starts once the flow of the current exhale has gone below
+-3 L/min, so it cannot lift the pressure right after the inhale ends.
 
 ### Trigger and cycle
 
