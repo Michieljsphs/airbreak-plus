@@ -425,7 +425,12 @@ void MAIN start() {
     // min() would hide NaN/Inf from the final output check.
     if (__builtin_isfinite(new_ps)) { new_ps = min(new_ps, feat->last_ips); }
 
-    if (tr->st_pre_trigger > 0) { feat->ips_fa = min(tr->st_pre_trigger, 2) * 0.2f; };
+    // Pre-trigger assist only once this exhale has really breathed out: right
+    // after cycling the flow is still above the trigger threshold, which would
+    // otherwise add 0.2-0.4 cmH2O on top of the held peak.
+    if (tr->st_pre_trigger > 0 && tr->current.exh_maxflow < -3.0f) {
+      feat->ips_fa = min(tr->st_pre_trigger, 2) * 0.2f;
+    }
     if (*flow_compensated <= 0.0f) { feat->ips_fa = 0.0f; }
     new_ps += feat->ips_fa;
   }
