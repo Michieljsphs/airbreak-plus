@@ -74,13 +74,6 @@ lower measured tube temperature at that moment, ask for less moisture, and the
 plate would cool by several degrees before recovering. If the tube was never
 held back, the humidity model behaves as stock.
 
-## Tube heater after a lower setting
-
-When the cap has been below the tube temperature, for example with a tube still
-warm from an earlier session, the stock tube heater can stay off for 1 to 3
-minutes after the cap rises above it again. While Humid Start is active, it
-makes the heater start at once instead.
-
 ## When warm-up restarts
 
 Humid Start has no signal for the start of therapy. It sees only that the tube
