@@ -25,6 +25,8 @@
  */
 #include "s10_vars.h"
 #include "humidity_model.h"
+#include "humidifier_state.h"
+#include "custom_menu_registry.h"
 
 typedef unsigned char u8;
 
@@ -38,27 +40,6 @@ struct heater {
     void *const *vptr;
     int unknown[2];
     int budget_percent;
-};
-
-/* The humidifier state machine (SX567-0401: climate controller + 0xc8). */
-struct warmup {
-    /* mode: 1 standby, 2 therapy. timer_fired and tube_off are padding bytes
-     * stock never touches (its constructor and methods use only state and
-     * mode). tube_off: a Home hold or a dry plate stop switched the tube off
-     * for this rest; the Cooldown Tube payload reads it at the same offset.
-     * While warming,
-     * timer_fired holds the dry plate check instead (see dry_plate()): the
-     * timer cannot start a Warm-up that is already running. */
-    u8 state, mode, timer_fired, tube_off;
-    struct obj *sensors;
-    struct heater *heater;
-    struct obj *inputs;
-    struct obj *other;  /* stock resets it with the others */
-    struct obj *plate_pi;
-    struct obj *tube_pi;
-    struct obj *unknown;
-    /* Started when warming (and the hold) begins. */
-    struct obj *phase_timer;
 };
 
 enum {
@@ -79,11 +60,6 @@ enum {
     /* The heater mode stock Warm-up selects every tick. */
     WARMUP_HEATER_MODE = 0xd0,
     WARMUP_TEMP_MIN = 40,
-    WARMUP_TEMP_MAX = 60,
-    MODE_STANDBY = 1,
-    /* State machine state while Warm-up heats toward its target (the hold
-     * after it is 5). */
-    STATE_WARMING = 3,
     /* Millisecond timer: expired(ms). */
     TIMER_EXPIRED = 0x0c / 4,
     /* Dry plate check: the plate is sampled this long into warming and
@@ -95,14 +71,11 @@ enum {
     DRY_LATE_MS = 180000,
     /* timer_fired while warming: 0 not sampled yet, DRY_DONE judged,
      * DRY_FAST rose too fast and waits for the plate to pass DRY_PLATE_C,
-     * anything between the plate at the sample in 0.5 degC. */
+     * anything between: the whole degC a dry plate passes by the judgement. */
     DRY_DONE = 0xff,
     DRY_FAST = 0xfe,
-    /* State machine state of the rest (the drying blow after therapy or
-     * Warm-up). */
-    STATE_REST = 4,
-    /* Warm-up Timer row: 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45. */
-    TIMER_OFF = 48,
+    /* Warm-up Timer row: a quarter clock (custom_menu_registry.h). */
+    TIMER_OFF = CUSTOM_MENU_QUARTER_CLOCK_OFF,
     /* 22:00, used when a Home hold switches the timer on without a kept time. */
     TIMER_DEFAULT = 40,
     /* The kept time is saved with this added, so a value a reclaimed slot still
@@ -112,8 +85,6 @@ enum {
      * reclaimed slot may still hold from its stock use, and not a kept
      * Warm-up Timer time (0x80 and up). */
     HOLD_REQUEST = 2,
-    /* The humidifier state machine inside the climate controller. */
-    CONTROLLER_WARMUP = 0xc8,
 };
 
 typedef float (*getf_t)(struct obj *);
@@ -148,23 +119,23 @@ extern const unsigned short warmup_plate_fixed_c;
 
 #define METHOD(o, slot, type) ((type)(o)->vptr[slot])
 
-/* Dry plate: rise from 15 to 30 s into warming, per unit of plate duty, above
- * which the water tub is taken to be missing or empty. A dry plate rose
- * 0.63 degC/s at duty 0.43 (1.47 per duty); with water the plate rose at most
- * about 0.8 degC/s per duty in that window, and slower the longer it heats. */
+/* Dry plate: rise in degC from 15 to 30 s into warming, per unit of plate duty
+ * at 15 s, above which the water tub is taken to be missing or empty. In the
+ * logs of 19-29 Dec 2026, dry plates rose 19.3-25.0 per unit duty, plates with
+ * water at most 14.8. */
 #define DRY_RISE_PER_DUTY 16.5f
 /* The check needs the plate still at full power (the PI saturated), so it is
  * skipped once the plate is this close to its target. */
 #define DRY_TARGET_MARGIN 2.0f
 #define DRY_MIN_DUTY 0.2f
-/* A fast rise alone does not end Warm-up: the plate must also pass this,
- * which a plate with water does not do in Warm-up (its hard limit is 60). */
-#define DRY_PLATE_C 60.0f
-
-/* Hard limit on the plate target in Warm-up, applied last whatever the
- * Auto table asks for. The stock plate limiter starts at 63 degC, and a unit
- * whose plate reading drops while the heater runs jumps up when it kicks in. */
+/* Hard limit on the plate target in Warm-up, applied last whatever Auto or
+ * --warmup-plate-temp asks for. The stock plate limiter starts at 63 degC,
+ * and a unit whose plate reading drops while the heater runs jumps up when it
+ * kicks in. */
 #define WARMUP_PLATE_HARD_MAX 60.0f
+/* A fast rise alone does not end Warm-up: the plate must also pass this,
+ * which a plate with water does not do in Warm-up (it aims at most here). */
+#define DRY_PLATE_C WARMUP_PLATE_HARD_MAX
 /* The highest plate duty stock therapy allows; Warm-up keeps to it too. */
 #define WARMUP_PLATE_MAX_DUTY 0.85f
 
@@ -182,10 +153,10 @@ extern const unsigned short warmup_plate_fixed_c;
  * the moisture the target RH needs at the tube reference temperature, from
  * the room's moisture and an assumed room temperature (the plate bound of humidity_model.h,
  * scaled to therapy). The reference is the Tube Temp setting, or with Tube
- * Temp Auto the stock table value for the humidity level. Kept to 40-60 degC;
- * a failed sensor (NaN) gives 40.
+ * Temp Auto the stock table value for the humidity level. At least 40 degC
+ * (start() caps it at WARMUP_PLATE_HARD_MAX); a failed sensor (NaN) gives 40.
  */
-static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
+static __attribute__((noinline)) float warmup_temp_auto(struct humidifier_state *w)
 {
     struct obj *sensors = w->sensors, *inputs = w->inputs;
     float tube = METHOD(inputs, INPUT_CLIMATE_MODE, geti_t)(inputs) == CLIMATE_AUTO_TUBE_NUMBER ?
@@ -201,8 +172,6 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
     float plate = WARMUP_AUTO_ROOM_T + (dew - WARMUP_AUTO_ROOM_T) * WARMUP_AUTO_PLATE_SCALE;
     if (!(plate >= WARMUP_TEMP_MIN))
         plate = WARMUP_TEMP_MIN;
-    if (plate > WARMUP_TEMP_MAX)
-        plate = WARMUP_TEMP_MAX;
     return plate;
 }
 
@@ -213,13 +182,13 @@ static __attribute__((noinline)) float warmup_temp_auto(struct warmup *w)
  * per Warm-up. Before the sample the slot is cleared, which also
  * drops what the timer left in it.
  */
-static int dry_plate(struct warmup *w, float measured,
+static int dry_plate(struct humidifier_state *w, float measured,
                      float target, float duty)
 {
     struct obj *timer = w->phase_timer;
     expired_t expired = METHOD(timer, TIMER_EXPIRED, expired_t);
     unsigned slot = w->timer_fired;
-    if (w->state != STATE_WARMING || slot == DRY_DONE)
+    if (w->state != HUMIDIFIER_STATE_WARMING || slot == DRY_DONE)
         return 0;
     if (slot == DRY_FAST) {
         int dry = measured > DRY_PLATE_C;
@@ -257,7 +226,7 @@ static int dry_plate(struct warmup *w, float measured,
 /* Replaces the stock Warm-up tick, which runs once per second while warming
  * and holding.
  */
-void start(struct warmup *w)
+void start(struct humidifier_state *w)
 {
     struct obj *sensors = w->sensors;
     struct obj *inputs = w->inputs;
@@ -284,6 +253,9 @@ void start(struct warmup *w)
         if (!(tube >= 0.0f))
             tube = 0.0f;
     }
+    /* A failed plate sensor gives NaN from the PI: off, as for the tube. */
+    if (!(plate >= 0.0f))
+        plate = 0.0f;
     if (plate > WARMUP_PLATE_MAX_DUTY)
         plate = WARMUP_PLATE_MAX_DUTY;
     if (plate > budget - tube)
@@ -308,7 +280,7 @@ void start(struct warmup *w)
  */
 void warmup_timer_update(void *controller)
 {
-    struct warmup *w = (struct warmup *)((u8 *)controller + CONTROLLER_WARMUP);
+    struct humidifier_state *w = (struct humidifier_state *)((u8 *)controller + HUMIDIFIER_STATE_OFFSET);
     unsigned timer = warmup_timer_var_id == 0xffffu ? TIMER_OFF
                                                     : (unsigned)variable_get_by_id(warmup_timer_var_id);
     if (timer != TIMER_OFF) {
@@ -317,11 +289,11 @@ void warmup_timer_update(void *controller)
         unsigned now = ((time >> 16) & 0xff) * 60 + ((time >> 8) & 0xff);
         if (now != quarter * 15) {
             /* While warming the slot holds the dry plate check. */
-            if (w->state != STATE_WARMING)
+            if (w->state != HUMIDIFIER_STATE_WARMING)
                 w->timer_fired = 0;
         } else if (!w->timer_fired) {
             w->timer_fired = 1;
-            if (w->mode == MODE_STANDBY &&
+            if (w->mode == HUMIDIFIER_MODE_STANDBY &&
                     METHOD(w->inputs, INPUT_HUMIDIFIER_ACTIVE, geti_t)(w->inputs) &&
                     !variable_get_by_id(VAR_ID_WUP))
                 variable_set_by_id(VAR_ID_WUP, 1);
@@ -339,7 +311,7 @@ void warmup_timer_update(void *controller)
             int on = -1;
             if (request != HOLD_REQUEST) {
                 /* A value left in the slot from before: drop it. */
-            } else if (w->state == STATE_REST) {
+            } else if (w->state == HUMIDIFIER_STATE_REST) {
                 w->tube_off = 1;
                 on = 0;
             } else if (warmup_timer_var_id != 0xffffu && warmup_last_var_id != 0xffffu) {
@@ -360,7 +332,7 @@ void warmup_timer_update(void *controller)
     }
     /* Kept while warming too: a dry plate stop sets it for the rest that
      * follows, and warming clears it when it starts (see dry_plate()). */
-    if (w->state != STATE_REST && w->state != STATE_WARMING)
+    if (w->state != HUMIDIFIER_STATE_REST && w->state != HUMIDIFIER_STATE_WARMING)
         w->tube_off = 0;
     warmup_update_original(controller);
 }

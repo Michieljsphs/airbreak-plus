@@ -151,16 +151,17 @@ static void custom_menu_format_time(void *item, char *buffer, unsigned size)
 	if (size) snprintf(buffer, size, "%02u:%02u", (packed >> 8) & 255, packed & 255);
 }
 
-/* 0..47 = 12:00..23:45, 48 = Off, 49..96 = 00:00..11:45, in quarter hours. */
+/* See CUSTOM_MENU_MODE_QUARTER_CLOCK. */
 static void custom_menu_format_quarter_clock(void *item, char *buffer, unsigned size)
 {
+	const unsigned off = CUSTOM_MENU_QUARTER_CLOCK_OFF;
 	unsigned stored = *(u32 *)((u8 *)item + 0x18);
 	if (!size) return;
-	if (stored == 48) {
+	if (stored == off) {
 		snprintf(buffer, size, "Off");
 		return;
 	}
-	unsigned quarter = stored < 48 ? stored + 48 : stored - 49;
+	unsigned quarter = stored < off ? stored + off : stored - off - 1;
 	snprintf(buffer, size, "%02u:%02u", quarter / 4, quarter % 4 * 15);
 }
 
