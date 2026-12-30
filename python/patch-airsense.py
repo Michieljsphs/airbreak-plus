@@ -185,18 +185,16 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     }
         
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
-                 vauto_start_ps=-1.0, palette_colors=None,
+                 palette_colors=None,
                  vauto_inhale_shape=0,
-                 warmup_plate_temp='auto', warmup_time=30, vauto_ramp_hold=False):
+                 warmup_plate_temp='auto', warmup_time=30):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
-        self.vauto_start_ps = vauto_start_ps
         self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
         self.palette_colors = palette_colors or {}
         self.warmup_plate_temp = warmup_plate_temp  # --warmup-plate-temp, 'auto' or whole degC
         self.warmup_time = warmup_time  # --warmup-time, whole minutes
-        self.vauto_ramp_hold = vauto_ramp_hold  # --vauto-ramp-hold, y/n
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -538,20 +536,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                              (table_num, request, vid, claims[vid]))
         claims[vid] = owner
         return reclaimed[vid]
-
-    def _vauto_start_ps_raw(self):
-        """Start PS as stored by the menu variable, validated.
-
-        0 is off. n > 0 is a start PS of (n - 10) / 50 cmH2O, one step above
-        zero, so a Start PS of 0.0 is distinct from off. --vauto-start-ps is
-        negative for off.
-        """
-        if self.vauto_start_ps < 0:
-            return 0
-        raw = int(round(self.vauto_start_ps * 50))
-        if not 0 <= raw <= 500 or raw % 10:
-            raise ValueError('--vauto-start-ps must be off or 0..10 cmH2O in steps of 0.2')
-        return raw + 10
 
     def custom_first_free_g4_var(self, candidates):
         """Return the first reclaimed, still unclaimed g[4] name of an ordered
@@ -1496,8 +1480,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                 # Inh. Shape, claimed later from a free slot, goes below EPS.
                 self.vauto_inhale_shape_after = previous
         self.vauto_custom_enable_var = vauto_var
-        # Remembered for Start PS, which is registered after all other features.
-        self.custom_vauto_last_menu = previous
         self.custom_menu_add(
             'therapy', tc_var, self.mop_bitmask('S', 'ST', 'VAuto', 'PAC'),
             before=stock('VTS'))
@@ -1544,45 +1526,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail("FFL source var_id=0x%04X at 0x%08X" % (ffl_vid, ffl_addr))
         self._custom_detail("trigger/cycle toggle var_id=0x%04X at 0x%08X" % (tc_vid, tc_addr))
 
-    # Reclaimed g[4] variables Start PS may use, in order of preference. A slot
-    # is free when its owning feature is not part of the build.
-    PS_RAMP_G4_CANDIDATES = ('RDF', 'RDM', 'RCF', 'RCW', 'RCH')
-
-    def custom_patch_settings_vauto_ps_ramp(self):
-        """Expose Start PS in a free reclaimed g[4] slot, if there is one.
-
-        Runs after every other feature has claimed its variables, so the free
-        slot is decided by the actual build. Without a free slot the patched
-        --vauto-start-ps default is used and there is no menu row.
-        """
-        payload = 'wrapper_limit_max_pdiff'
-        raw = self._vauto_start_ps_raw()
-
-        slot = self.custom_first_free_g4_var(self.PS_RAMP_G4_CANDIDATES)
-        if slot is None:
-            self._custom_detail('Start PS: no free reclaimed g[4] slot, no menu row; '
-                                'using the patched default')
-            return
-        var = self.custom_claim_g4_var(slot, 'vauto_start_ps')
-        label = self.redefine_fw_string(-1, {0: 'Start PS'}, 'vauto_start_ps_label')
-        dep = self.asf.find_var_table_index(4, 'RGT')
-        cmh2o_units = self.asf.read_u16(self.asf.find_var('IPC') + self.asf.G4_UNITS_STR)
-        # Stored 0 = Off, n > 0 = (n - 10) / 50 cmH2O; the menu formatter shows
-        # the Off, 0.0, 0.2, ... steps (max 510 = 10.0 cmH2O).
-        self.redefine_g4_var(var, 0x0007, 0, dep, label, raw,
-                             510, 0, 1, 50, 10, cmh2o_units)
-        # Directly below the stock Ramp "Start EPAP" row of VAuto (STV).
-        self.custom_menu_add('comfort', var, self.mop_bitmask('VAuto'),
-                             off_below_zero=True, after=stock('STV'))
-        # No Custom VAuto condition: Start PS also applies to stock VAuto.
-        vid = self.asf.resolve_var_id(var)
-        addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_ps_ramp_var_id', vid)
-        self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
-        self._custom_detail('VAuto Start PS: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
-                            (var, vid, label, addr))
-
     # Reclaimed g[4] variables Inh. Shape may use, in order of preference.
-    # Claimed after Start PS, so Start PS keeps its usual slot.
     VAUTO_INHALE_G4_CANDIDATES = ('RCW', 'RDM', 'RDF', 'RCF', 'RCH')
 
     def _vauto_inhale_shape_raw(self):
@@ -2169,8 +2113,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             ('learn_targets', self.custom_patch_settings_learn_targets),
 
             # Last: picks a free g[4] slot after all other claims.
-            ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_ps_ramp),
-            # After Start PS: takes the next free g[4] slot.
             ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_inhale),
 
             # Last: it takes whichever candidate slot the features above left free.
@@ -3524,22 +3466,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             replacement = self._encode_thumb_bl(site, target) + bytes.fromhex('af f3 00 80')
             self._replace_bytes_checked(site, expected, replacement, hook)
             details.append(self._hook_detail(hook, self.asf.FLASH_BASE + site, target))
-        # Start PS default, the single source of truth for both the menu
-        # descriptor default and the wrapper's no-menu fallback.
-        addr = self._write_payload_u16(
-            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_ps_ramp_default',
-            self._vauto_start_ps_raw())
-        details.append('Start PS default: %s at 0x%08X' %
-                       ('off' if self.vauto_start_ps < 0 else '%.1f cmH2O' % self.vauto_start_ps,
-                        addr))
         addr = self._write_payload_u16(
             'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
             self._vauto_inhale_shape_raw())
         details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
-        addr = self._write_payload_u16(
-            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_ramp_hold_default',
-            1 if self.vauto_ramp_hold else 0)
-        details.append('Ramp Hold: %s at 0x%08X' % ('on' if self.vauto_ramp_hold else 'off', addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -4540,12 +4470,10 @@ def run_patcher(args, detail_log=None):
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
                                 humid_start_min_tube=args.humid_start_min_tube,
-                                vauto_start_ps=args.vauto_start_ps,
                                 vauto_inhale_shape=args.vauto_inhale_shape,
                                 palette_colors=args.palette_colors,
                                 warmup_plate_temp=args.warmup_plate_temp,
-                                warmup_time=args.warmup_time,
-                                vauto_ramp_hold=args.vauto_ramp_hold)
+                                warmup_time=args.warmup_time)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 
