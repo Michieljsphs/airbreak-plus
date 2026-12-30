@@ -13,7 +13,8 @@ EasyBreathe).
 
 Build with `--patch-start-ps y`, or tick Start PS in AirBreaker. It is off by
 default. `--start-ps` sets the starting value: `off`, or 0 to 10 cmH2O in steps
-of 0.2. Default: `off`.
+of 0.2. Default: `off`. In AirBreaker, Start PS has a checkbox next to its
+value: unticked is `off`, and ticking it fills in 3.0 cmH2O to start from.
 
 When the build has a free setting slot, Start PS also gets a menu row, and
 `--start-ps` is only its first value. Without a free slot there is no row and

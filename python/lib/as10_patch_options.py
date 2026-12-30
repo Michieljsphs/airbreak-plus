@@ -154,7 +154,8 @@ PLATFORM = Platform('air10', categories=(
                             'to the set PS by the end of the ramp. off, or 0..10 in steps of 0.2 '
                             '(0 ramps from no support). Also the menu default; the menu row needs '
                             'a free reclaimed variable. Default: off.',
-                            Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0),
+                            Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0,
+                            off=-1.0, on_default=3.0),
               )),
         # Shares the Start PS payload; installs it on its own when needed.
         Patch('patch-ramp-hold',
