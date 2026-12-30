@@ -2816,9 +2816,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         '2968 f0ee400a 4969 9fed050a 2846 8847 a068 bde83440 0168'
         'dfed020a c969 0847 00002042 00000000')
     WARMUP_TIMERS = 0x40          # u32 ms: warming, hold, rest
-    # The payload's struct offsets and state numbers (warmup_humidifier.h) are
-    # checked against the stock state machine of these versions only.
-    WARMUP_VERIFIED_CDX = ('SX567-0401',)
+    # The payload's struct offsets and state numbers (humidifier_state.h) match
+    # the stock state machine code (0x080DAA08-0x080DB030 in 0401), which is
+    # byte for byte the same, only moved, in 0302, 0305, 0306 and 0402.
     WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
     # --warmup-time is warming plus hold (stock 20 + 10); the 10-minute hold
     # stays and the warming timer gets the rest.
@@ -2872,8 +2872,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def patch_warmup_temp(self):
         """Warm-up: set or automatic plate temperature, heated tube, set time."""
-        if (self.asf.cdx_ver not in self.WARMUP_VERIFIED_CDX or
-                not self._supports_compiled_payload('warmup_temp')):
+        if not self._supports_compiled_payload('warmup_temp'):
             return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
         tick = self._find_warmup_tick()
         if tick is None:

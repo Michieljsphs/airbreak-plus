@@ -141,8 +141,7 @@ optional patch with no menu setting. See [Humid Start](humid_start.md).
 
 The stock **Warm-up** (run from standby) heats the humidifier water before
 therapy. It heats at full power until the heater plate reaches 40 °C and then
-keeps it there, with the heated tube off. This optional patch (SX567-0401
-only; other versions are skipped until checked)
+keeps it there, with the heated tube off. This optional patch (SX567 only)
 changes three things:
 
 - The plate temperature is worked out from your settings by default (Auto, see
