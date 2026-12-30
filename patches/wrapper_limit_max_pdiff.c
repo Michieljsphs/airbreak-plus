@@ -34,6 +34,8 @@ extern const unsigned short wrapper_limit_max_pdiff_asv_sens_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_eps_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_exhale_shape_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_var_id;
+// Patch-time Inh. Shape level (0-7), used while the var_id slot is 0xFFFF.
+extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_default;
 extern const unsigned short wrapper_limit_max_pdiff_fl_boost_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_ffl_var_id;
 
@@ -111,7 +113,8 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   // Inh. Shape level 0-7 selects the exponent of 1 - (1 - phase)^n. A value
   // outside 0-7 counts as level 0. Exponents per level: 1 1.25 1.5 1.75 2 3 4 6.
   static const float inhale_powers[8] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f, 6.0f};
-  const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_inhale_shape_var_id, 0);
+  const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_inhale_shape_var_id,
+                                                 (int)wrapper_limit_max_pdiff_inhale_shape_default);
   s->inhale_power = rise > 7u ? 1.0f : inhale_powers[rise];
   s->fl_boost_max = wrapper_limit_max_pdiff_ffl_var_id == 0xFFFFu ? 0.0f :
                     custom_var_raw(wrapper_limit_max_pdiff_fl_boost_var_id, 0) / 50.0f;

@@ -181,10 +181,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16):
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16, vauto_inhale_shape=0):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
+        self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
+        self.vauto_inhale_shape_after = None
+        self.vauto_custom_enable_var = None
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -513,6 +516,15 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return self._custom_claim_var(
             request, owner, self.custom_g8_reclaimed,
             self.custom_g8_claims, 8)
+
+    def custom_first_free_g4_var(self, candidates):
+        """Return the first reclaimed, still unclaimed g[4] name of an ordered
+        candidate list, or None. Does not claim or raise."""
+        for name in candidates:
+            vid = self.asf.resolve_var_id(name)
+            if vid in self.custom_g4_reclaimed and vid not in self.custom_g4_claims:
+                return name
+        return None
 
     def custom_claim_g4_var(self, request, owner=None):
         """Claim one exact reclaimed g[4] variable and return its UART name."""
@@ -1356,7 +1368,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         sens_var = self.custom_claim_g8_var('RXM', 'my_asv_sens')
         eps_var = self.custom_claim_g4_var('RDH', 'vauto_eps')
         shape_var = self.custom_claim_g4_var('RDW', 'vauto_exhale_shape')
-        inhale_var = self.custom_claim_g4_var('RDT', 'vauto_inhale_shape')
         fl_var = self.custom_claim_g4_var('RTI', 'vauto_fl_boost')
         vauto_label = self.redefine_fw_string(-1, {0: 'Custom VAuto'}, 'custom_vauto_label')
         tc_label = self.redefine_fw_string(-1, {0: 'Custom T/C'}, 'custom_triggercycle_label')
@@ -1364,7 +1375,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         sens_label = self.redefine_fw_string(-1, {0: 'ASV Sens'}, 'my_asv_sens_label')
         eps_label = self.redefine_fw_string(-1, {0: 'EPS'}, 'vauto_eps_label')
         shape_label = self.redefine_fw_string(-1, {0: 'Exh. Shape'}, 'vauto_exhale_shape_label')
-        inhale_label = self.redefine_fw_string(-1, {0: 'Inh. Shape'}, 'vauto_inhale_shape_label')
         fl_label = self.redefine_fw_string(-1, {0: 'FL Boost'}, 'vauto_fl_boost_label')
 
         # Keep the Reminder group chain root (RGT). These variables still live in
@@ -1385,11 +1395,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                              150, 0, 1, 50, 10, cmh2o_units)
         self.redefine_g4_var(shape_var, 0x0007, 0, storage_dep, shape_label, 0,
                              14, 0, 0, 1, 1, self.asf.str_id_empty)
-        self.redefine_g4_var(inhale_var, 0x0007, 0, storage_dep, inhale_label, 0,
-                             7, 0, 0, 1, 1, self.asf.str_id_empty)
-        # RDT is not a stock member of the storage group; add it so Inh. Shape
-        # is saved like the other settings.
-        self.custom_storage_add(inhale_var)
         self.redefine_g4_var(fl_var, 0x0007, 0, storage_dep, fl_label, 0,
                              250, 0, 1, 50, 10, cmh2o_units)
         # RTI is not a stock member of the storage group; add it so FL Boost
@@ -1411,16 +1416,19 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         sens_vid = self.asf.resolve_var_id(sens_var)
         eps_vid = self.asf.resolve_var_id(eps_var)
         shape_vid = self.asf.resolve_var_id(shape_var)
-        inhale_vid = self.asf.resolve_var_id(inhale_var)
         fl_vid = self.asf.resolve_var_id(fl_var)
         previous = stock('SPT')
-        for var in (vauto_var, max_var, sens_var, eps_var, inhale_var, shape_var, fl_var):
+        for var in (vauto_var, max_var, sens_var, eps_var, shape_var, fl_var):
             previous = self.custom_menu_add(
                 'therapy', var, self.mop_bitmask('VAuto'), after=previous)
+            if var == eps_var:
+                # Inh. Shape, claimed later from a free slot, goes below EPS.
+                self.vauto_inhale_shape_after = previous
+        self.vauto_custom_enable_var = vauto_var
         self.custom_menu_add(
             'therapy', tc_var, self.mop_bitmask('S', 'ST', 'VAuto', 'PAC'),
             before=stock('VTS'))
-        for var in (max_var, sens_var, eps_var, inhale_var, shape_var, fl_var, tc_var):
+        for var in (max_var, sens_var, eps_var, shape_var, fl_var, tc_var):
             self.custom_menu_add_condition(var, vauto_var, self.mop_bitmask('VAuto'))
         # With PS 0 the wrapper falls back to stock VAuto, so FL Boost has no effect: disable the row.
         self.custom_menu_add_condition(fl_var, 'SPT', self.mop_bitmask('VAuto'), disable=True)
@@ -1435,10 +1443,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         sens_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_asv_sens_var_id', sens_vid)
         eps_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_eps_var_id', eps_vid)
         shape_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_exhale_shape_var_id', shape_vid)
-        inhale_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_inhale_shape_var_id', inhale_vid)
         fl_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_fl_boost_var_id', fl_vid)
         ffl_addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_ffl_var_id', ffl_vid)
-        for var in (vauto_var, tc_var, max_var, sens_var, eps_var, inhale_var, shape_var, fl_var):
+        for var in (vauto_var, tc_var, max_var, sens_var, eps_var, shape_var, fl_var):
             self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
 
         self._custom_detail("custom VAuto enable: %s var_id=0x%04X label_str=0x%04X" %
@@ -1451,8 +1458,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                             (eps_var, eps_vid, eps_label))
         self._custom_detail("VAuto exhale shape: %s var_id=0x%04X label_str=0x%04X" %
                             (shape_var, shape_vid, shape_label))
-        self._custom_detail("VAuto inhale shape: %s var_id=0x%04X label_str=0x%04X" %
-                            (inhale_var, inhale_vid, inhale_label))
         self._custom_detail("VAuto FL boost: %s var_id=0x%04X label_str=0x%04X" %
                             (fl_var, fl_vid, fl_label))
         self._custom_detail("custom trigger/cycle: %s var_id=0x%04X label_str=0x%04X" %
@@ -1462,10 +1467,47 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self._custom_detail("ASV Sens var_id=0x%04X at 0x%08X" % (sens_vid, sens_addr))
         self._custom_detail("EPS var_id=0x%04X at 0x%08X" % (eps_vid, eps_addr))
         self._custom_detail("Exhale Shape var_id=0x%04X at 0x%08X" % (shape_vid, shape_addr))
-        self._custom_detail("Inhale Shape var_id=0x%04X at 0x%08X" % (inhale_vid, inhale_addr))
         self._custom_detail("FL Boost var_id=0x%04X at 0x%08X" % (fl_vid, fl_addr))
         self._custom_detail("FFL source var_id=0x%04X at 0x%08X" % (ffl_vid, ffl_addr))
         self._custom_detail("trigger/cycle toggle var_id=0x%04X at 0x%08X" % (tc_vid, tc_addr))
+
+    # Reclaimed g[4] variables Inh. Shape may use, in order of preference.
+    # Each is a stock member of the saved group (CSG), so none adds storage.
+    VAUTO_INHALE_G4_CANDIDATES = ('RCW', 'RDM', 'RDF', 'RCF', 'RCH')
+
+    def _vauto_inhale_shape_raw(self):
+        level = int(self.vauto_inhale_shape)
+        if not 0 <= level <= 7:
+            raise ValueError('--vauto-inhale-shape must be 0..7')
+        return level
+
+    def custom_patch_settings_vauto_inhale(self):
+        """Expose Inh. Shape in a free reclaimed g[4] slot, if there is one.
+
+        Without a free slot the patched --vauto-inhale-shape level is used and
+        there is no menu row.
+        """
+        payload = 'wrapper_limit_max_pdiff'
+        level = self._vauto_inhale_shape_raw()
+        slot = self.custom_first_free_g4_var(self.VAUTO_INHALE_G4_CANDIDATES)
+        if slot is None:
+            self._custom_detail('Inh. Shape: no free reclaimed g[4] slot, no menu row; '
+                                'using the patched level %d' % level)
+            return
+        var = self.custom_claim_g4_var(slot, 'vauto_inhale_shape')
+        label = self.redefine_fw_string(-1, {0: 'Inh. Shape'}, 'vauto_inhale_shape_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, level,
+                             7, 0, 0, 1, 1, self.asf.str_id_empty)
+        self.custom_menu_add('therapy', var, self.mop_bitmask('VAuto'),
+                             after=self.vauto_inhale_shape_after)
+        self.custom_menu_add_condition(var, self.vauto_custom_enable_var,
+                                       self.mop_bitmask('VAuto'))
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16(payload, 'wrapper_limit_max_pdiff_inhale_shape_var_id', vid)
+        self.variable_callback_add(var, payload, 'custom_breath_settings_changed')
+        self._custom_detail('VAuto Inh. Shape: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
 
     def custom_patch_settings_ivaps(self):
         """Restore firmware-backed iVAPS controls."""
@@ -1883,6 +1925,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             ('target_rh', self.custom_patch_settings_target_rh),
             ('header_clock', self.custom_patch_settings_header_clock),
             ('learn_targets', self.custom_patch_settings_learn_targets),
+
+            # Last: picks a free g[4] slot after all other claims.
+            ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_inhale),
         )
         active = self.applied_payloads | self.enabled_custom_settings_features
         return [feature for source, feature in feature_patches if source in active]
@@ -3088,6 +3133,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             replacement = self._encode_thumb_bl(site, target) + bytes.fromhex('af f3 00 80')
             self._replace_bytes_checked(site, expected, replacement, hook)
             details.append(self._hook_detail(hook, self.asf.FLASH_BASE + site, target))
+        addr = self._write_payload_u16(
+            'wrapper_limit_max_pdiff', 'wrapper_limit_max_pdiff_inhale_shape_default',
+            self._vauto_inhale_shape_raw())
+        details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
@@ -3880,7 +3929,8 @@ def run_patcher(args, detail_log=None):
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
-                                humid_start_min_tube=args.humid_start_min_tube)
+                                humid_start_min_tube=args.humid_start_min_tube,
+                                vauto_inhale_shape=args.vauto_inhale_shape)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 

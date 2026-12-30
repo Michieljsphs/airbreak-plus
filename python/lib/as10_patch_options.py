@@ -25,6 +25,16 @@ def tube_temperature(value):
     return degrees
 
 
+def inhale_shape_level(value):
+    try:
+        level = int(value)
+    except ValueError:
+        level = None
+    if level is None or not 0 <= level <= 7:
+        raise argparse.ArgumentTypeError('Inh. Shape level 0 to 7 expected.')
+    return level
+
+
 # Patch order is part of the implementation. Payloads must be present before
 # custom settings patch their ABI slots; all MOP handlers must be registered
 # before finalization installs the shared dispatcher and expands the variable
@@ -126,7 +136,15 @@ PLATFORM = Platform('air10', categories=(
               False, 'patch_asv_task_wrapper', category='Therapy modifications'),
         Patch('patch-fw-vauto-wrapper',
               'Add Custom VAuto: adjustable pressure support and trigger/cycle assist in VAuto',
-              False, 'patch_wrapper_limit_max_pdiff', category='Therapy modifications'),
+              False, 'patch_wrapper_limit_max_pdiff', category='Therapy modifications',
+              parameters=(
+                  Parameter('vauto-inhale-shape',
+                            'Inh. Shape: how quickly support rises within each inhale, 0..7. '
+                            '0 is the stock VAuto rise; higher levels reach full PS sooner while '
+                            'still following the breath. Also the menu default; the menu row '
+                            'needs a free reclaimed variable. Default: 0.',
+                            Value(inhale_shape_level, 'LEVEL'), 0),
+              )),
     )),
 
     Phase('Custom settings integration', (

@@ -43,7 +43,7 @@ expiratory relief, pre-trigger assist, and Custom T/C are disabled.
 | ASV Max | `RCM` | 0.0 to 10.0 cmH2O, step 0.2 | 3.0 cmH2O | Therapy | VAuto | Limits adaptive boost above the custom base pressure shape; zero disables adaptive boost | `2 * VAuto PS` |
 | ASV Sens | `RXM` | Very Low, Low, Med, High, Very High | Med | Therapy | VAuto | Scales the adaptive controller response | Med |
 | EPS | `RDH` | 0.0 to 3.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Maximum exhale relief below EPAP; zero disables relief | 1.0 cmH2O |
-| Inh. Shape | `RDT` | 0 to 7, step 1 | 0 | Therapy | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | 0 |
+| Inh. Shape | see [Inh. Shape](#inh-shape) | 0 to 7, step 1 | 0 | Therapy, below EPS | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | `--vauto-inhale-shape` |
 | Exh. Shape | `RDW` | 0 to 14, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
 | FL Boost | `RTI` | 0.0 to 5.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Adds support during sustained flow limitation; zero disables it | Off |
 | Custom T/C | `RPH` | Off, On | Off | Therapy | S, ST, VAuto, PAC | Uses custom multi-signal trigger and flow-shape cycle decisions | On where supported by the runtime path |
@@ -160,7 +160,11 @@ long you breathe in. As a rough guide, level 7 reaches 90% of the support in
 about a third of the time level 0 needs. Inh. Shape cannot be faster than about
 0.25 s, because the stock phase only starts once VAuto has detected the inhale.
 
-A stored value outside 0 to 7 counts as level 0.
+Inh. Shape has no fixed variable. It takes a free reclaimed variable (`RCW`,
+`RDM`, `RDF`, `RCF`, `RCH`, in that order) after the other features have taken
+their own. Without a free variable there is no menu row and the patched
+`--vauto-inhale-shape` level is used. A stored value outside 0 to 7, left by
+another setting in the same variable, counts as level 0.
 
 ### Adaptive boost
 
