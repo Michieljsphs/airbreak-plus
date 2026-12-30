@@ -225,8 +225,9 @@ The adaptive response is stabilized by:
 FL Boost adds pressure support while the device reports sustained inspiratory
 flow limitation, independent of the volume-based adaptive boost. It reads the
 firmware's fuzzy flow-limitation index (`FFL`, reported as `FlowLim.2s`,
-0.00 to 1.00) once per breath, at the start of inspiration, and averages it
-with a fast attack and a slow release:
+0.00 to 1.00) once per breath, at the start of inspiration. `FFL` is already
+the firmware's moving average over the last 3 breaths. FL Boost smooths it
+further with a fast attack and a slow release:
 
 ```text
 rate  = 0.15 if FFL > level else 0.03
@@ -234,13 +235,21 @@ level = level + rate * (FFL - level)
 fl_ps = FL Boost * clamp((level - 0.05) / (0.25 - 0.05), 0, 1)
 ```
 
-A single flattened breath moves the level by at most 15% of its FFL value. A
-mildly flattened breath (FFL below about 0.33) adds nothing. One fully
-flattened breath (FFL 1.00) adds half of the setting on the next breath, which
-then fades over about 35 breaths. Sustained flow limitation reaches the full
-setting within a few breaths. The slow release fades the support over a
-few minutes after flow limitation clears (about 17 breaths to fall from full
-to half), so the boost does not switch off as soon as it starts working.
+Because `FFL` spreads one flattened breath over the next 3 readings, a single
+mildly flattened breath (below about 0.4 on its own) adds nothing. One fully
+flattened breath adds about 40% of the setting, reached on the third breath
+after it, which then fades over about 30 breaths. Sustained flow limitation
+reaches the full setting within a few breaths (about 8 breaths at a steady
+flow limitation of 0.4). The
+slow release fades the support over a few minutes after flow limitation clears,
+so the boost does not switch off as soon as it starts working. From a level of
+0.25 it takes about 17 breaths to fall from full to half the setting. After
+strong flow limitation the level sits higher, so full support holds first:
+about 15 more breaths from a level of 0.4, about 45 from 1.0.
+
+<p align="center">
+  <img src="../../images/custom-vauto-fl-boost.png" alt="FL Boost level and support over breaths, and its inhale shape next to the base shape and an adaptive boost" width="640">
+</p>
 
 The boost rises along the same curve as the rest of the inhale pressure, so it
 arrives no faster than the base shape, and is added to it:
