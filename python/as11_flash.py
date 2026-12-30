@@ -5,7 +5,7 @@ Build, upload and apply firmware images on AirSense 11 / AirCurve 11
 devices. Works over BLE, CAN, and AirCANnect TCP; transport selected with
 -d/--device:
 
-    -d ble:<mac|alias>          BLE
+    -d ble:<mac|uuid|alias>     BLE (service also accepts the advertised OpenFGBL name)
     -d can:<target>             CAN target (slcan, socketcan, or waveshare)
     -d tcp:<host>[:<port>]      AirCANnect TCP bridge (default port 39011)
     --addr <x>                  same as -d ble:<x>
@@ -18,10 +18,11 @@ Offline subcommands (no device needed):
     extract    extract firmware blocks or individual segments from .abc
 
 Device-touching subcommands:
+    identify   show the application and bootloader reported over RPC
     upload     push and verify a pre-built .abc; apply only when requested
     flash      build .abc from firmware, upload, and apply by transport default
     apply      apply a previously uploaded and verified .abc by file or hash
-    service    use the bootloader service over CAN or AirCANnect TCP
+    service    use the bootloader service over CAN, AirCANnect TCP or OpenFGBL BLE
 
 Apply-mode flags, highest precedence first:
     --apply-plain          ApplyUpgrade (unauthenticated)
@@ -43,7 +44,7 @@ or stored BLE device otaKey.
 from __future__ import annotations
 
 import argparse
-import binascii
+import getpass
 import hashlib
 import hmac
 import io
@@ -53,7 +54,7 @@ import os
 import re
 import sys
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 from enum import Enum, auto
 from pathlib import Path
 
@@ -83,20 +84,23 @@ from as11_rpc import (  # noqa: E402
 )
 from resmed_credentials import load_all_credentials  # noqa: E402
 from lib.as11_firmware import (  # noqa: E402
-    AS11_APCX_BLOCKS, AS11_BLOCK_NAMES, AS11_FLASH_BASE as FLASH_BASE,
-    AS11_FULL_IMAGE_SIZE as FULL_FLASH_SIZE, AS11_IMAGE_SIZES, AS11_LAYOUT,
-    FGBL_KEY_DIR, Air11Integrity, Air11Verifier, as11_boot_id, as11_has_fgbl,
-    as11_bootloader, as11_integrity_error, as11_layout_for_fgbl, as11_layout_for_image,
-    as11_standalone_block, fgbl_public_key_sha256, fgbl_skf, load_fgbl_public_key,
-    openfgbl_policy, openfgbl_version,
+    AS11_APCX_BLOCKS, AS11_IMAGE_SIZES, FGBL_KEY_DIR, OPENFGBL, Air11Integrity, Air11Verifier,
+    RunningBootloader,
+    as11_boot_id, as11_bootloader, as11_has_fgbl, as11_integrity_error, as11_layout_for_fgbl, as11_layout_for_image,
+    as11_sign_block, as11_signature_valid, as11_standalone_block, fgbl_public_key_sha256, fgbl_skf,
+    load_as11_signing_key, load_fgbl_public_key, openfgbl_policy, openfgbl_version,
 )
 from lib.as11_openfgbl import OpenFgblPolicy  # noqa: E402
+from lib.as11_ota import (  # noqa: E402
+    FORMAT_0005, FORMAT_0006, MAGIC, PACIFIC_FG, TARGETS, TargetRegion, build_0005, build_0006, extract_firmware,
+    parse_container, reconstruct_image, regions_in_payload, target_for_container, validate_segment_table,
+)
 from lib.as11_patch_versions import (  # noqa: E402
     AS11_FGBL_PATCH_VERSIONS,
     AS11_OTA_COMPATIBILITY_FINGERPRINT_PRESETS,
     AS11_OTA_FGBL_COMPATIBILITY_FINGERPRINTS,
 )
-from lib.firmware_io import ImageError, block_crc, paths_alias, read_file, write_output  # noqa: E402
+from lib.firmware_io import ImageError, block_crc, open_output, paths_alias, read_file, write_output  # noqa: E402
 
 
 log = logging.getLogger("as11.flash")
@@ -104,105 +108,16 @@ log = logging.getLogger("as11.flash")
 
 _FORCE_CRC_HELP = "allow a block CRC16 mismatch"
 _FORCE_OTA_HELP = (
-    _FORCE_CRC_HELP + ". Treat checks against the installed bootloader's OTA policy as warnings. "
-    "The device still enforces its policy. "
+    _FORCE_CRC_HELP + ". Warn on bootloader replacement policy conflicts and CONF/APPL signature errors. "
+    "FGBL protection and required OTA!0006 container signatures are still checked. "
     "Stock FGBL 2.1 checks signatures after programming and may fail to boot."
 )
 _FORCE_CONTAINER_HELP = _FORCE_OTA_HELP + " Also treat selected container errors, including CRC32 mismatches, as warnings."
 
 
-MAGIC          = b"OTA!"
-FORMAT_0005    = b"0005"
-PRIMARY_SIZE   = 0x58
-DESCRIPTOR_SIZE = 0x50
-PAYLOAD_OFFSET_0005 = PRIMARY_SIZE + DESCRIPTOR_SIZE   # 0xa8
-SEGMENT_ENTRY_SIZE = 8
-
-OFF_MAGIC      = 0x00
-OFF_FORMAT     = 0x04
-OFF_COMPONENT  = 0x48
-COMPONENT_LEN  = 0x10
-
-DEFAULT_COMPONENT_0005 = "PacificFG"
-
 XFER_RAW_BYTES    = 500
 LONG_RPC_TIMEOUT  = 120.0
 BLOCK_RPC_TIMEOUT = 15.0
-
-@dataclass(frozen=True)
-class TargetRegion:
-    code: str
-    layout: dict[str, tuple[int, int]] = field(default_factory=lambda: AS11_LAYOUT, repr=False, hash=False)
-    conf_appl_compatibility_fingerprint_required: bool = False
-    fgbl_appl_compatibility_fingerprint_required: bool = False
-    danger_flag: str | None = None
-    notes: str = ""
-
-    def __post_init__(self) -> None:
-        if len(self.code.encode("ascii")) != 4:
-            raise ValueError(
-                f"TargetRegion code must be exactly 4 ASCII bytes, "
-                f"got {self.code!r}")
-
-    @property
-    def blocks(self) -> tuple[str, ...]:
-        if self.code == "FGCB":
-            return AS11_BLOCK_NAMES
-        if self.code == "APCX":
-            return AS11_APCX_BLOCKS
-        return (self.code,)
-
-    @property
-    def full_image_offset(self) -> int:
-        return self.layout[self.blocks[0]][0]
-
-    @property
-    def flash_start(self) -> int:
-        return FLASH_BASE + self.full_image_offset
-
-    @property
-    def size(self) -> int:
-        return sum(self.layout[name][1] for name in self.blocks)
-
-    @property
-    def flash_end(self) -> int:
-        return self.flash_start + self.size
-
-
-@dataclass(frozen=True)
-class SegmentEntry:
-    length: int
-    flash_start: int
-
-    @property
-    def flash_end(self) -> int:
-        return self.flash_start + self.length
-
-
-TARGETS: dict[str, TargetRegion] = {
-    "APPL": TargetRegion(
-        "APPL",
-        conf_appl_compatibility_fingerprint_required=True,
-        fgbl_appl_compatibility_fingerprint_required=True,
-        notes="main app image"),
-    "CONF": TargetRegion(
-        "CONF",
-        conf_appl_compatibility_fingerprint_required=True,
-        notes="config/aux block before app"),
-    "APCX": TargetRegion(
-        "APCX",
-        fgbl_appl_compatibility_fingerprint_required=True,
-        notes="combined CONF+APPL range"),
-    "FGBL": TargetRegion(
-        "FGBL",
-        fgbl_appl_compatibility_fingerprint_required=True,
-        danger_flag="include_bootloader",
-        notes="bootloader / low updater region"),
-    "FGCB": TargetRegion(
-        "FGCB",
-        danger_flag="include_bootloader",
-        notes="complete internal flash image"),
-}
 
 
 BLOCK_ALIASES: dict[str, str] = {
@@ -224,33 +139,6 @@ BLOCK_ALIASES: dict[str, str] = {
 COMPATIBILITY_FINGERPRINT_PRESETS = AS11_OTA_COMPATIBILITY_FINGERPRINT_PRESETS
 
 
-def u32_le(value: int) -> bytes:
-    if not 0 <= value <= 0xFFFFFFFF:
-        raise ValueError(f"u32 out of range: {value!r}")
-    return value.to_bytes(4, "little")
-
-
-def get_u32(buf: bytes, off: int) -> int:
-    return int.from_bytes(buf[off:off + 4], "little")
-
-
-def put_u32(buf: bytearray, off: int, value: int) -> None:
-    buf[off:off + 4] = u32_le(value)
-
-
-def crc32_final(data: bytes) -> int:
-    return binascii.crc32(data) & 0xFFFFFFFF
-
-
-def regions_in_payload(target: TargetRegion) -> list[tuple[str, int, int]]:
-    start = target.full_image_offset
-    regions = []
-    for name in target.blocks:
-        offset, size = target.layout[name]
-        regions.append((name, offset - start, size))
-    return regions
-
-
 @dataclass(frozen=True)
 class CheckedPayload:
     target: TargetRegion
@@ -266,12 +154,23 @@ class CheckedPayload:
             for address, _, after in sites["integrity_check"]
         )
 
-    def checks_for_device(self, bid: str, skf: int | None,
-                          apcx_key_digests: tuple[bytes, ...] | None = None) -> dict[str, Air11Integrity]:
+    def checks_for_device(self, device: RunningBootloader) -> dict[str, Air11Integrity]:
         """Select the running bootloader's key only when the update retains it."""
         if "FGBL" in self.checks:
             return self.checks
-        boot = as11_bootloader(bid)
+        bid = device.bid
+        boot = device.profile
+        if boot is None:
+            if not device.apcx_signatures_required:
+                return self.checks
+            digests = device.public_key_digests or ()
+            if device.source == "rpc" and device.primary_skf is not None:
+                digests = (fg_security_digest(device.primary_skf),)
+            verifier = Air11Verifier(None, layout=self.target.layout, apcx_key_digests=digests)
+            return {name: replace(verifier.check(name, self.data[off:off + size]), boot_id=bid)
+                    for name, off, size in regions_in_payload(self.target)}
+        skf = device.primary_skf if device.source == "rpc" else None
+        apcx_key_digests = device.public_key_digests if device.apcx_signatures_required else None
         checks = {}
         verifier = None
         for name, off, size in regions_in_payload(self.target):
@@ -280,25 +179,69 @@ class CheckedPayload:
             same_coverage = (result.crc is not None) == (name in boot.crc_blocks)
             if apcx_key_digests is None and same_coverage and (not signed or skf in result.signatures):
                 signatures = {skf: result.signatures[skf]} if signed else {}
-                checks[name] = replace(result, boot_id=bid, signatures=signatures, signature_errors=())
+                checks[name] = replace(result, boot_id=bid, signatures=signatures, signature_errors=(),
+                                       local_keys_only=False)
             else:
                 if verifier is None:
                     verifier = Air11Verifier(bid, skf=skf, apcx_key_digests=apcx_key_digests)
                 checks[name] = verifier.check(name, self.data[off:off + size])
         return checks
 
+    def apcx(self) -> CheckedPayload:
+        """Check the application regions independently of a replacement bootloader."""
+        if self.target.code != "FGCB":
+            return self
+        target = replace(TARGETS["APCX"], layout=self.target.layout)
+        data = self.data[target.full_image_offset:]
+        checks = {name: self.checks[name] for name in target.blocks}
+        if any(result.signature_present and not result.signatures for result in checks.values()):
+            return check_payload(data, target)
+        return CheckedPayload(target, data, checks)
 
-def check_payload(payload: bytes, target: TargetRegion, *, fix_crc: bool = False) -> CheckedPayload:
+
+@dataclass(frozen=True)
+class OtaUpdate:
+    """Only a 0005 build can be waiting for device compatibility fingerprints."""
+    payload: CheckedPayload
+    abc: bytes | None = None
+    info: dict | None = None
+
+    @property
+    def format(self) -> bytes:
+        return self.info["format"] if self.info is not None else FORMAT_0005
+
+
+def check_payload(payload: bytes, target: TargetRegion, *, fix_crc: bool = False,
+                  signing_key=None, sign_blocks: bool = False, allow_crc_mismatch: bool = False) -> CheckedPayload:
     """Check the supplied bytes with the incoming FGBL, or all known keys for a partial update."""
     bid = as11_boot_id(payload) if "FGBL" in target.blocks else None
-    verifier = Air11Verifier(bid, fgbl=payload, layout=target.layout)
+    public_key = signing_key.public_key() if signing_key is not None else None
+    verifier = Air11Verifier(bid, fgbl=payload, layout=target.layout, local_key=public_key)
     target = replace(target, layout=verifier.layout)
     if len(payload) != target.size:
         raise ImageError(f"{target.code}: expected {target.size} bytes, got {len(payload)}")
     checks = {}
-    buf = bytearray(payload) if fix_crc else None
+    buf = bytearray(payload) if fix_crc or sign_blocks else None
     for name, off, size in regions_in_payload(target):
-        result = verifier.check(name, payload[off:off + size])
+        block = payload[off:off + size]
+        signing = sign_blocks and name in AS11_APCX_BLOCKS
+        if signing:
+            if not (fix_crc or allow_crc_mismatch) and not block_crc(block)[2]:
+                raise ImageError(f"{name} CRC mismatch before signing. Use --fix-crc to recalculate it.")
+            block = as11_sign_block(name, block, signing_key)
+            buf[off:off + size] = block
+        result = verifier.check(name, block)
+        if signing:
+            skf = fgbl_skf(fgbl_public_key_sha256(public_key))
+            if skf not in result.signatures:
+                raise ImageError(f"{name}: cannot verify the new signature with SKF 0x{skf:08x} "
+                                 f"under the image's bootloader policy. {result}")
+            if not result.signatures[skf]:
+                raise ImageError(f"{name}: invalid new signature for SKF 0x{skf:08x}")
+            if not result.crc[2]:
+                raise ImageError(f"{name}: CRC mismatch after signing")
+        if not (verifier.boot and verifier.boot.signed_blocks):
+            result = replace(result, local_keys_only=True)
         if fix_crc and result.crc and not result.crc[2]:
             crc = result.crc[1]
             buf[off + size - 2:off + size] = crc.to_bytes(2, "big")
@@ -306,65 +249,7 @@ def check_payload(payload: bytes, target: TargetRegion, *, fix_crc: bool = False
             result = replace(result, crc=block_crc(buf[off:off + size]))
             print(f"  fixed {name} CRC -> 0x{crc:04X}")
         checks[name] = result
-    return CheckedPayload(target, bytes(buf) if fix_crc else bytes(payload), checks)
-
-
-def build_segment_table(segments: list[SegmentEntry]) -> bytes:
-    if not 1 <= len(segments) <= 0xFF:
-        raise ValueError(f"0005 segment count must be 1..255, got {len(segments)}")
-    out = bytearray()
-    for seg in segments:
-        out += u32_le(seg.length)
-        out += u32_le(seg.flash_start)
-    return bytes(out)
-
-
-def build_0005_rest(target: TargetRegion, payload: bytes
-                    ) -> tuple[bytes, list[SegmentEntry]]:
-    segments = [SegmentEntry(length=len(payload), flash_start=target.flash_start)]
-    return build_segment_table(segments) + payload, segments
-
-
-def parse_0005_segments(descriptor: bytes, rest: bytes,
-                        *, absolute_payload_offset: int = PAYLOAD_OFFSET_0005
-                        ) -> dict:
-    """Decode the SRAM-updater segment table stored at descriptor+0x48.
-
-        segment_count * {u32 length, u32 destination} + concatenated data.
-    """
-    count = get_u32(descriptor, 0x48)
-    table_size = count * SEGMENT_ENTRY_SIZE
-    table_ok = 1 <= count <= 0xFF and table_size <= len(rest)
-    segments = []
-    data_cursor = 0
-
-    if table_ok:
-        for idx in range(count):
-            off = idx * SEGMENT_ENTRY_SIZE
-            length = get_u32(rest, off)
-            flash_start = get_u32(rest, off + 4)
-            segments.append({
-                "index": idx,
-                "length": length,
-                "flash_start": flash_start,
-                "flash_end": flash_start + length,
-                "data_offset": absolute_payload_offset + table_size + data_cursor,
-                "rest_data_offset": table_size + data_cursor,
-            })
-            data_cursor += length
-
-    segment_data_size = len(rest) - table_size if table_ok else None
-    segment_data_len_ok = (segment_data_size is not None
-                           and data_cursor == segment_data_size)
-    return {
-        "segment_count": count,
-        "segment_table_size": table_size,
-        "segment_table_ok": table_ok,
-        "segment_data_size": segment_data_size,
-        "segment_data_expected_size": data_cursor if table_ok else None,
-        "segment_data_len_ok": segment_data_len_ok,
-        "segments": segments,
-    }
+    return CheckedPayload(target, bytes(buf) if buf is not None else bytes(payload), checks)
 
 
 def parse_u32(text: str) -> int:
@@ -396,17 +281,23 @@ def normalize_version(raw: str | None) -> str | None:
     return m.group(1) if m else None
 
 
-def fetch_fg_security_fingerprint(t: Transport, *, for_descriptor: bool = True) -> int | None:
-    """Only the OTA descriptor uses zero when boot information is unavailable."""
+def read_rpc_boot_info(t: Transport, device: RunningBootloader) -> RunningBootloader:
+    """APPL reports protection and the primary SKF from the last boot."""
     try:
-        resp = t.rpc("Get", ["_SBA", "_SKF"], timeout=10.0)
+        resp = t.rpc("Get", ["_SBA", "_SKF", "_SBE"], timeout=10.0)
     except Exception as e:
-        log.warning("Get(_SBA,_SKF) failed: %s", e)
-        return None
+        log.warning("Get(_SBA,_SKF,_SBE) failed: %s", e)
+        return device
     result = resp.get("result")
+    # InvalidObject keeps the successful selectors in error.data.
+    error = resp.get("error")
+    if isinstance(error, dict) and error.get("code") == -11201:
+        partial = error.get("data")
+        if isinstance(partial, dict) and "_SBA" in partial:
+            result = partial
     if not isinstance(result, dict):
-        log.warning("Get(_SBA,_SKF) returned unexpected shape: %r", result)
-        return None
+        log.warning("Get(_SBA,_SKF,_SBE) returned unexpected shape: %r", result)
+        return device
 
     available = result.get("_SBA")
     fingerprint = result.get("_SKF")
@@ -423,13 +314,16 @@ def fetch_fg_security_fingerprint(t: Transport, *, for_descriptor: bool = True) 
     log.info("device reports _SBA=%r  _SKF=%s", available, skf_text)
 
     if available == "No":
-        return 0 if for_descriptor else None
+        return replace(device, boot_info_available=False, primary_skf=None, fgbl_secure=None)
     if available != "Yes" or fingerprint is None:
         log.warning("unexpected FG security values: _SBA=%r _SKF=%s", available, skf_text)
-        return None
-    if value is None:
+        if available != "Yes":
+            return device
+    elif value is None:
         log.warning("Get(_SKF) returned an invalid 32-bit fingerprint: %r", fingerprint)
-    return value
+    status = result.get("_SBE")
+    secure = status == "On" if status in ("On", "Off") else None
+    return replace(device, boot_info_available=True, primary_skf=value, fgbl_secure=secure)
 
 
 def fg_security_digest(skf: int) -> bytes:
@@ -683,7 +577,7 @@ def load_payload(args, target: TargetRegion) -> tuple[TargetRegion, bytes]:
 
 def resolve_descriptor_fingerprints(
         args, target: TargetRegion, *, transport: Transport | None = None,
-        device_id: str | None = None, device_skf: int | None = None,
+        device: RunningBootloader | None = None,
         ) -> tuple[int, int, int] | None:
     """Return descriptor values, or None when a dry run needs automatic detection."""
     conf_appl = args.conf_appl_compatibility_fingerprint
@@ -691,25 +585,23 @@ def resolve_descriptor_fingerprints(
     security = args.fg_security_fingerprint
     need_conf = target.conf_appl_compatibility_fingerprint_required
     need_fgbl = target.fgbl_appl_compatibility_fingerprint_required
-    if (need_conf and conf_appl == 0) or (need_fgbl and fgbl_appl == 0):
-        raise SystemExit(f"{target.code} requires nonzero compatibility fingerprints")
-
-    preset = COMPATIBILITY_FINGERPRINT_PRESETS.get(args.fingerprint_preset, {})
+    preset_name = args.fingerprint_preset or "auto"
+    preset = COMPATIBILITY_FINGERPRINT_PRESETS.get(preset_name, {})
     need_preset = (need_conf and conf_appl is None) or (need_fgbl and fgbl_appl is None)
-    if args.fingerprint_preset == "auto" and need_preset:
-        if transport is not None:
-            preset = detect_compatibility_fingerprints(transport, target, device_id)
+    if preset_name == "auto" and need_preset:
+        if device is not None:
+            preset = detect_compatibility_fingerprints(transport, target, device.compatibility_id)
         elif getattr(args, "dry_run", False):
             return None
 
     if conf_appl is None:
-        conf_appl = preset.get("conf_appl_compatibility_fingerprint", 0)
+        conf_appl = preset.get("conf_appl_compatibility_fingerprint")
     if fgbl_appl is None:
-        fgbl_appl = preset.get("fgbl_appl_compatibility_fingerprint", 0)
+        fgbl_appl = preset.get("fgbl_appl_compatibility_fingerprint")
     missing = []
-    if need_conf and not conf_appl:
+    if need_conf and conf_appl is None:
         missing.append("--conf-appl-fingerprint")
-    if need_fgbl and not fgbl_appl:
+    if need_fgbl and fgbl_appl is None:
         missing.append("--fgbl-appl-fingerprint")
     if missing:
         known = ", ".join(sorted(COMPATIBILITY_FINGERPRINT_PRESETS))
@@ -718,157 +610,50 @@ def resolve_descriptor_fingerprints(
             f"Use --fingerprint-preset (one of {known}) or pass explicit "
             "compatibility fingerprints.")
 
-    if security is None and transport is not None:
-        security = device_skf
-        if security is None:
-            security = fetch_fg_security_fingerprint(transport)
+    if security is None and device is not None:
+        # A bootloader update must use the same boot information checked before transfer.
+        if "FGBL" not in target.blocks and device.primary_skf is None and device.boot_info_available is not False:
+            device = read_rpc_boot_info(transport, device)
+        # Only the descriptor uses zero when APPL has no boot information.
+        security = 0 if device.boot_info_available is False else device.primary_skf
         if security is None:
             raise SystemExit(
                 "could not resolve the device FG security fingerprint; "
                 "pass --fg-security-fingerprint explicitly")
         print(f"[auto] using FG security fingerprint 0x{security:08x} in descriptor")
-    return conf_appl, fgbl_appl, security or 0
-
-
-def build_primary_header(*, fmt: bytes, component: str) -> bytes:
-    hdr = bytearray(PRIMARY_SIZE)
-    hdr[OFF_MAGIC:OFF_MAGIC + 4]   = MAGIC
-    hdr[OFF_FORMAT:OFF_FORMAT + 4] = fmt
-    comp_bytes = component.encode("ascii")
-    if len(comp_bytes) > COMPONENT_LEN:
-        raise ValueError(f"component too long: {component!r}")
-    hdr[OFF_COMPONENT:OFF_COMPONENT + len(comp_bytes)] = comp_bytes
-    return bytes(hdr)
-
-
-def build_descriptor(target: TargetRegion, rest: bytes,
-                     *, primary_header: bytes,
-                     conf_appl_compatibility_fingerprint: int,
-                     fgbl_appl_compatibility_fingerprint: int,
-                     fg_security_fingerprint: int,
-                     segment_count: int) -> bytes:
-    if len(primary_header) != PRIMARY_SIZE:
-        raise ValueError(f"primary header must be {PRIMARY_SIZE} bytes")
-    if not 1 <= segment_count <= 0xFF:
-        raise SystemExit(
-            f"0005 segment count out of range: {segment_count}")
-    desc = bytearray(DESCRIPTOR_SIZE)
-    put_u32(desc, 0x00, 1)
-    desc[0x04:0x08] = target.code.encode("ascii")
-    put_u32(desc, 0x08, conf_appl_compatibility_fingerprint)
-    put_u32(desc, 0x0C, fgbl_appl_compatibility_fingerprint)
-    desc[0x10:0x30] = fg_security_digest(fg_security_fingerprint)
-    put_u32(desc, 0x40, len(rest))
-    put_u32(desc, 0x44, crc32_final(rest))
-    put_u32(desc, 0x48, segment_count)
-    # Descriptor CRC (0x4c) covers primary header + descriptor[0:0x4c]
-    put_u32(desc, 0x4C, crc32_final(primary_header + bytes(desc[:0x4C])))
-    return bytes(desc)
-
-
-def build_0005(target: TargetRegion, payload: bytes,
-               *, conf_appl_compatibility_fingerprint: int,
-               fgbl_appl_compatibility_fingerprint: int,
-               fg_security_fingerprint: int = 0,
-               ) -> bytes:
-    primary = build_primary_header(fmt=FORMAT_0005,
-                                   component=DEFAULT_COMPONENT_0005)
-    rest, segments = build_0005_rest(target, payload)
-    descriptor = build_descriptor(
-        target, rest,
-        primary_header=primary,
-        conf_appl_compatibility_fingerprint=conf_appl_compatibility_fingerprint,
-        fgbl_appl_compatibility_fingerprint=fgbl_appl_compatibility_fingerprint,
-        fg_security_fingerprint=fg_security_fingerprint,
-        segment_count=len(segments),
-    )
-    return primary + descriptor + rest
-
-
-def target_for_container(info: dict, *, base=None, layout=AS11_LAYOUT) -> TargetRegion | None:
-    """Resolve the OTA target against the incoming or retained flash layout."""
-    target = TARGETS.get(info.get("code"))
-    if info["format"] != FORMAT_0005 or target is None:
-        return None
-    if "FGBL" in target.blocks:
-        layout = info.get("layout", layout)
-    elif base is not None and as11_has_fgbl(base):
-        _, layout = as11_layout_for_image(base)
-    return replace(target, layout=layout)
-
-
-def parse_container(data: bytes) -> dict:
-    """Decode the OTA header and segment table, including their stored and computed CRCs."""
-    if len(data) < PRIMARY_SIZE:
-        raise ValueError(f"file too short for OTA container: {len(data)} bytes")
-    primary   = data[:PRIMARY_SIZE]
-    magic     = primary[OFF_MAGIC:OFF_MAGIC + 4]
-    fmt       = primary[OFF_FORMAT:OFF_FORMAT + 4]
-    comp_raw  = primary[OFF_COMPONENT:OFF_COMPONENT + COMPONENT_LEN]
-    component = comp_raw.split(b"\x00", 1)[0].decode("ascii", "replace")
-
-    info = {
-        "file_size":  len(data),
-        "file_sha256": hashlib.sha256(data).digest(),
-        "magic":      magic,
-        "magic_ok":   magic == MAGIC,
-        "format":     fmt,
-        "component":  component,
-    }
-
-    if fmt != FORMAT_0005:
-        raise ValueError(
-            f"unsupported OTA format {fmt!r}; expected {FORMAT_0005!r}")
-    if len(data) < PAYLOAD_OFFSET_0005:
-        raise ValueError(f"0005 container too short: {len(data)} bytes")
-    descriptor = data[PRIMARY_SIZE:PAYLOAD_OFFSET_0005]
-    exp_payload_len = get_u32(descriptor, 0x40)
-    container_size = PAYLOAD_OFFSET_0005 + exp_payload_len
-    # NOR file allocation can extend beyond the container's declared end.
-    rest = data[PAYLOAD_OFFSET_0005:container_size]
-    exp_payload_crc = get_u32(descriptor, 0x44)
-    exp_desc_crc    = get_u32(descriptor, 0x4C)
-    act_payload_crc = crc32_final(rest)
-    act_desc_crc    = crc32_final(primary + descriptor[:0x4C])
-    seg_info = parse_0005_segments(descriptor, rest)
-    info.update({
-        "payload_offset":     PAYLOAD_OFFSET_0005,
-        "payload_size":       len(rest),
-        "rest_size":          len(rest),
-        "container_size":     container_size,
-        "trailing_size":      max(0, len(data) - container_size),
-        "code":               descriptor[0x04:0x08].decode("ascii", "replace"),
-        "marker":             get_u32(descriptor, 0x00),
-        "conf_appl_compatibility_fingerprint": get_u32(descriptor, 0x08),
-        "fgbl_appl_compatibility_fingerprint": get_u32(descriptor, 0x0C),
-        "fg_security_fingerprint": get_u32(descriptor, 0x10),
-        "payload_len_ok":     len(data) == container_size,
-        "expected_payload_len": exp_payload_len,
-        "payload_crc":        act_payload_crc,
-        "expected_payload_crc": exp_payload_crc,
-        "payload_crc_ok":     act_payload_crc == exp_payload_crc,
-        "descriptor_crc":     act_desc_crc,
-        "expected_desc_crc":  exp_desc_crc,
-        "descriptor_crc_ok":  act_desc_crc == exp_desc_crc,
-    })
-    info.update(seg_info)
-    return info
+    return conf_appl or 0, fgbl_appl or 0, security or 0
 
 
 def container_payload(data: bytes, info: dict) -> CheckedPayload:
-    if info["component"] != DEFAULT_COMPONENT_0005:
+    if info["file_size"] < info["container_size"]:
+        raise ValueError(f"incomplete OTA container, missing {info['container_size'] - info['file_size']} bytes")
+    if info["component"] != PACIFIC_FG:
         raise ValueError(f"unsupported OTA component {info['component']!r}")
     target = target_for_container(info)
     if target is None:
         raise ValueError(f"unknown OTA target {info['code']!r}")
-    if not info["segment_table_ok"] or not info["segment_data_len_ok"]:
-        raise ValueError("cannot verify incomplete OTA segments")
     return check_payload(extract_firmware(data, info, target), target)
+
+
+def check_container_signature(data: bytes, info: dict, *, public_key=None) -> Air11Integrity:
+    """Check the signed file bytes independently of the bootloader in the payload."""
+    if len(data) < info["container_size"]:
+        return Air11Integrity(None, None, True, {}, ("incomplete container",))
+    signed = data[info["signed_offset"]:info["container_size"]]
+    if public_key is not None:
+        skf = fgbl_skf(fgbl_public_key_sha256(public_key))
+        valid = as11_signature_valid(signed, info["signature"], public_key)
+        return Air11Integrity(None, None, True, {skf: valid})
+    verifier = Air11Verifier(None)
+    signatures = verifier.verify_signature(signed, info["signature"])
+    return Air11Integrity(None, None, True, signatures, tuple(verifier.key_errors), local_keys_only=True)
 
 
 def inspect_container(data: bytes) -> dict:
     """Include diagnostic checks where the container can be reconstructed."""
     info = parse_container(data)
+    if info["format"] == FORMAT_0006:
+        info["container_check"] = check_container_signature(data, info)
     if info["segment_table_ok"] and info["segment_data_len_ok"]:
         try:
             checked = container_payload(data, info)
@@ -894,26 +679,31 @@ def print_info(info: dict, path: str | None = None) -> None:
         print(f"Trailing data: {info['trailing_size']} bytes outside the container")
     elif info['file_size'] < info['container_size']:
         print(f"Missing data:  {info['container_size'] - info['file_size']} bytes")
+    print(f"Code:          {info['code']}  marker={info['marker']}")
     if info["format"] == FORMAT_0005:
-        print(f"Code:          {info['code']}  marker={info['marker']}")
         print("Compatibility: "
               f"CONF/APPL=0x{info['conf_appl_compatibility_fingerprint']:08X}  "
               f"FGBL/APPL=0x{info['fgbl_appl_compatibility_fingerprint']:08X}")
         print("FG security:   "
               f"0x{info['fg_security_fingerprint']:08x}")
-        print(f"Segment count: {info['segment_count']}")
-        table_tag = "ok" if info["segment_table_ok"] else "INVALID"
-        data_tag = "ok" if info["segment_data_len_ok"] else "MISMATCH"
-        print(f"Segments:      table={info['segment_table_size']} B {table_tag}; "
-              f"data={info.get('segment_data_size')} B {data_tag}")
-        for seg in info.get("segments", []):
-            print(f"  [{seg['index']:02d}] file=0x{seg['data_offset']:08X} len=0x{seg['length']:08X} "
-                  f"dest=0x{seg['flash_start']:08X}..0x{seg['flash_end']:08X}")
+    else:
+        print(f"Metadata:      {info['metadata'].hex()}")
+    print(f"Segment count: {info['segment_count']}")
+    table_tag = "ok" if info["segment_table_ok"] else "INVALID"
+    data_tag = "ok" if info["segment_data_len_ok"] else "MISMATCH"
+    print(f"Segments:      table={info['segment_table_size']} B {table_tag}; "
+          f"data={info.get('segment_data_size')} B {data_tag}")
+    for index, seg in enumerate(info["segments"]):
+        print(f"  [{index:02d}] file=0x{seg.data_offset:08X} len=0x{seg.length:08X} "
+              f"dest=0x{seg.flash_start:08X}..0x{seg.flash_end:08X}")
+    if info["format"] == FORMAT_0005:
         print(f"Rest CRC:      0x{info['payload_crc']:08X}  "
               f"({'ok' if info['payload_crc_ok'] else 'MISMATCH, desc says 0x'+format(info['expected_payload_crc'],'08X')})")
         print(f"Desc CRC:      0x{info['descriptor_crc']:08X}  "
               f"({'ok' if info['descriptor_crc_ok'] else 'MISMATCH, desc says 0x'+format(info['expected_desc_crc'],'08X')})")
         print(f"Desc CRC span: primary[0:0x58] + descriptor[0:0x4c]")
+    elif "container_check" in info:
+        print(f"Container:     {info['container_check']}")
 
     for name, result in info.get("checks", {}).items():
         print(f"  {name}: {result}")
@@ -924,7 +714,7 @@ def print_info(info: dict, path: str | None = None) -> None:
 BLOCK_ATTEMPTS = 3  # per-UpgradeDataBlock retry budget
 
 
-def _upgrade_result(method: str, response: dict) -> object:
+def _rpc_result(method: str, response: dict) -> object:
     if "error" in response:
         error = response["error"]
         if isinstance(error, dict):
@@ -947,7 +737,7 @@ def _send_block(t: Transport, params: dict) -> None:
                          timeout=BLOCK_RPC_TIMEOUT,
                          post_send_delay=0.0)
             block = f"UpgradeDataBlock @0x{params['fileOffset']:08x}"
-            result = _upgrade_result(block, resp)
+            result = _rpc_result(block, resp)
             if result is True:
                 return
             raise SystemExit(
@@ -1042,6 +832,8 @@ def build_service_client(args):
     )
 
     spec = _resolve_device_spec(args)
+    if args.service_key_file is not None and not spec.startswith("ble:"):
+        raise SystemExit("service --key-file applies only to OpenFGBL BLE")
     if spec.startswith("can:"):
         target = spec[4:]
         if not target:
@@ -1061,9 +853,19 @@ def build_service_client(args):
         )
         return client, transport
 
+    if args.block_size is not None:
+        raise SystemExit("--block-size applies only to direct CAN service transport")
+
+    if spec.startswith("ble:"):
+        target = spec[4:]
+        if not target:
+            raise SystemExit("ble: service needs an OpenFGBL name, MAC, UUID or alias")
+        from as11_ble_service import BleServiceTransport
+        transport = BleServiceTransport(target, key_file=args.service_key_file)
+        transport.connect()
+        return ServicePacketClient(transport), transport
+
     if spec.startswith("tcp:"):
-        if args.block_size is not None:
-            raise SystemExit("--block-size applies only to direct CAN service transport")
         target = spec[4:]
         if not target:
             raise SystemExit("tcp: spec needs host[:port]")
@@ -1076,7 +878,7 @@ def build_service_client(args):
         return ServicePacketClient(transport), transport
 
     raise SystemExit(
-        "service mode requires -d can:<target> or tcp:<host>[:<port>]"
+        "service mode requires -d ble:<target>, can:<target> or tcp:<host>[:<port>]"
     )
 
 
@@ -1243,15 +1045,15 @@ def phase_initiate(t: Transport, total: int) -> int:
     resp = t.rpc("InitiateUpgrade",
                  {"upgradeFileSize": total},
                  timeout=BLOCK_RPC_TIMEOUT)
-    result = _upgrade_result("InitiateUpgrade", resp)
+    result = _rpc_result("InitiateUpgrade", resp)
     if not isinstance(result, dict):
         raise SystemExit(f"InitiateUpgrade: unexpected result {result!r}")
     raw_block = int(result.get("xferBlockSize", XFER_RAW_BYTES))
-    if raw_block <= 0 or raw_block > XFER_RAW_BYTES:
-        raise RuntimeError(f"device returned suspicious xferBlockSize={raw_block}")
+    if raw_block <= 0:
+        raise RuntimeError(f"device returned invalid xferBlockSize={raw_block}")
     if raw_block != XFER_RAW_BYTES:
         print(f"  device advertised xferBlockSize={raw_block}")
-    return raw_block
+    return min(raw_block, XFER_RAW_BYTES)
 
 
 def phase_stream(t: Transport, abc: bytes, raw_block: int) -> None:
@@ -1306,7 +1108,7 @@ def phase_check(t: Transport, file_hash: str,
     resp = t.rpc("CheckUpgradeFile",
                  {"upgradeFileHash": file_hash},
                  timeout=verify_timeout)
-    result = _upgrade_result("CheckUpgradeFile", resp)
+    result = _rpc_result("CheckUpgradeFile", resp)
     print(f"  result: {result!r}")
     if result is not True:
         raise SystemExit(
@@ -1340,7 +1142,7 @@ def phase_apply(t: Transport, *,
     else:
         raise ValueError(f"phase_apply called with mode={mode!r}; caller bug")
 
-    result = _upgrade_result(method, t.rpc(method, params, timeout=timeout))
+    result = _rpc_result(method, t.rpc(method, params, timeout=timeout))
     if not isinstance(result, dict) or result.get("confirmResult") != "MatchingFileUpgradeTriggered":
         raise SystemExit(f"{method}: device did not confirm the upgrade (result={result!r})")
     print(f"  result: {result!r}")
@@ -1376,22 +1178,80 @@ def transfer_container(t: Transport, abc: bytes, *, apply_mode: ApplyMode,
 
 
 def check_danger_ack(args, target: TargetRegion) -> None:
-    if not target.danger_flag:
+    if "FGBL" not in target.blocks or getattr(args, "include_bootloader", False):
         return
-    if getattr(args, target.danger_flag, False):
-        return
-    flag = "--" + target.danger_flag.replace("_", "-")
     raise SystemExit(
         f"{target.code} targets {target.notes} "
         f"({target.flash_start:#010x}..{target.flash_end:#010x}); "
-        f"pass {flag} to continue.")
+        "pass --include-bootloader to continue.")
 
 
-def known_boot_id(identifier: str | None) -> str:
-    bid = (identifier or "").removeprefix("SW04601.00.")
-    if as11_bootloader(bid) is None:
-        raise SystemExit(f"cannot verify update for unknown device bootloader {identifier!r}")
-    return bid
+def openfgbl_replacement(policy: OpenFgblPolicy | None) -> tuple[str, str] | None:
+    if policy is None:
+        return None
+    return (
+        "disallowed" if policy & OpenFgblPolicy.DISALLOW_OTA0005_FGBL else "allowed",
+        "disallowed" if policy & OpenFgblPolicy.DISALLOW_OTA0006_FGBL else "allowed",
+    )
+
+
+def rpc_bootloader_identity(t: Transport, identifier: str | None) -> RunningBootloader:
+    """Keep APPL's original compatibility ID for OTA fingerprint presets."""
+    version = fetch_firmware_identifier(t, "OpenFgblVersion")
+    build_id = f"OpenFGBL {version}"
+    if openfgbl_version(build_id) is None:
+        build_id = None
+    return RunningBootloader("rpc", build_id=build_id, compatibility_id=identifier)
+
+
+def read_rpc_bootloader(t: Transport, update: OtaUpdate) -> RunningBootloader:
+    identifier = fetch_firmware_identifier(t, "BootloaderIdentifier")
+    device = rpc_bootloader_identity(t, identifier)
+    if device.build_id:
+        log.info("device reports %s (BootloaderIdentifier %s)", device.build_id, identifier)
+    boot = device.profile
+    target = update.payload.target
+    replacing = "FGBL" in target.blocks
+    if boot is None or replacing or (update.format == FORMAT_0006 and boot.accepts_ota0006):
+        device = read_rpc_boot_info(t, device)
+    if boot is OPENFGBL or boot is None:
+        raw = fetch_firmware_value(t, "OpenFgblPolicy")
+        if raw is None:
+            return device
+        try:
+            policy = OpenFgblPolicy.decode(raw)
+        except ValueError as exc:
+            return replace(device, policy_error=str(exc))
+        log.info("device reports OpenFgblPolicy=0x%02x", policy)
+        ota_signature = policy & OpenFgblPolicy.REQUIRE_OTA0006_SIGNATURE
+        device = replace(
+            device,
+            apcx_signatures_required=bool(policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES),
+            fgbl_replacement=openfgbl_replacement(policy),
+            ota0006_signature_policy="required" if ota_signature else "not_required",
+        )
+    if boot is not None and update.format == FORMAT_0005 and not replacing and (boot.signed_blocks or device.apcx_signatures_required):
+        return read_rpc_boot_info(t, device)
+    return device
+
+
+def read_service_bootloader(client, info, timeout: float) -> RunningBootloader:
+    """Reuse the connection probe or read a fresh identity for a session command."""
+    info = info or client.info(timeout=timeout)
+    security = client.security_info(timeout=timeout)
+    digest = security.public_key_sha256
+    return RunningBootloader(
+        "service", build_id=info.fgbl_build_id,
+        security_enabled=security.security_enabled,
+        fgbl_secure=security.fgbl_secure,
+        primary_skf=fgbl_skf(digest) if digest is not None else None,
+        public_key_digests=security.public_key_digests,
+        boot_signatures_enforced=security.boot_signatures_enforced,
+        fgbl_signature_required=security.fgbl_signature_required,
+        apcx_signatures_required=security.apcx_signatures_required,
+        fgbl_replacement=security.fgbl_replacement or openfgbl_replacement(security.policy),
+        ota0006_signature_policy=security.ota0006_signature_policy,
+    )
 
 
 class SignaturePolicy(Enum):
@@ -1407,22 +1267,46 @@ def require_integrity(checks: dict[str, Air11Integrity], *, label: str, allow_cr
     for name, result in checks.items():
         if error := as11_integrity_error(name, result, allow_crc_mismatch=allow_crc_mismatch,
                                          allow_unsigned=allow_unsigned):
-            raise SystemExit(f"{label}: {error}")
+            raise SystemExit(error if label == name else f"{label}: {error}")
         if signatures is SignaturePolicy.WARN and result.signature_failed(name):
             warning = ("OpenFGBL checks signatures before installation." if result.require_apcx_signature else
                        "Stock FGBL 2.1 checks signatures after programming and may fail to boot.")
-            log.warning("--force: %s signature unverified (%s). %s", name, result, warning)
+            log.warning("--force: %s: %s. %s", name, result, warning)
 
 
-def verify_device_payload(bid: str, checked: CheckedPayload, *, skf: int | None = None,
-                          apcx_key_digests: tuple[bytes, ...] | None = None,
+def verify_fgbl_protection(device: RunningBootloader, image_id: str | None) -> None:
+    """Check the incoming bootloader's secure-area handoff to APPL."""
+    if device.security_enabled is False or device.fgbl_secure is False:
+        return
+    incoming = as11_bootloader(image_id)
+    if incoming is None:
+        log.warning("Cannot confirm secure-area handoff for %s while flash protection may be active",
+                    image_id or "unknown bootloader")
+        return
+    if incoming.supports_secure_area_handoff:
+        return
+    if device.fgbl_secure is True:
+        raise SystemExit(f"FGBL {image_id} does not support secure-area handoff to APPL")
+    log.warning("FGBL %s has no secure-area handoff; device protection state is unknown", image_id)
+
+
+def verify_device_payload(device: RunningBootloader, checked: CheckedPayload, *,
                           allow_crc_mismatch: bool = False,
-                          signatures: SignaturePolicy = SignaturePolicy.ENFORCE) -> None:
+                          signatures: SignaturePolicy = SignaturePolicy.ENFORCE,
+                          defer_handoff: bool = False) -> None:
     target = checked.target
-    boot = as11_bootloader(bid)
+    bid = device.bid
+    boot = device.profile
+    layout = TARGETS["FGCB"].layout if device.source == "service" or boot is None else boot.layout
     if "FGBL" in target.blocks:
         image_id = checked.checks["FGBL"].boot_id
-        if target.layout != boot.layout:
+        try:
+            verify_fgbl_protection(device, image_id)
+        except SystemExit as exc:
+            if not defer_handoff:
+                raise
+            log.warning("--force: %s (staging only)", exc)
+        if target.layout != layout:
             raise SystemExit(f"flash layout mismatch: device runs {bid}, image has {image_id}")
         if bid != image_id:
             log.warning("replacing FGBL %s with %s", bid, image_id)
@@ -1436,95 +1320,167 @@ def verify_device_payload(bid: str, checked: CheckedPayload, *, skf: int | None 
         if target.code == "FGBL" and requires_apcx:
             log.warning("FGBL %s requires signed CONF and APPL. The installed blocks cannot be verified "
                         "from an FGBL-only image.", image_id)
-    elif any(target.layout[name] != boot.layout[name] for name in target.blocks):
+    elif any(target.layout[name] != layout[name] for name in target.blocks):
         raise SystemExit(f"{target.code}: flash layout mismatch for device bootloader {bid}")
-    require_integrity(checked.checks_for_device(bid, skf, apcx_key_digests), label=target.code,
+    require_integrity(checked.checks_for_device(device), label=target.code,
                       allow_crc_mismatch=allow_crc_mismatch, signatures=signatures)
 
 
-def verify_openfgbl_ota(t: Transport, bid: str, checked: CheckedPayload, *, force: bool) -> int | None:
-    """Check the installed loader's 0005 policy and return the primary SKF if queried."""
-    raw = fetch_firmware_value(t, "OpenFgblPolicy")
-    if raw is None:
-        log.warning("OpenFgblPolicy unavailable. Cannot check the installed %s OTA policy.", bid)
-        return None
-    try:
-        policy = OpenFgblPolicy.decode(raw)
-    except ValueError as exc:
+def verify_openfgbl_ota(device: RunningBootloader, checked: CheckedPayload, *, fmt: bytes, force: bool) -> None:
+    """Check replacement permissions and signatures required before programming."""
+    bid = device.bid
+    if device.policy_error is not None:
         if not force:
-            raise SystemExit(f"invalid OpenFgblPolicy: {exc}") from exc
-        log.warning("--force: invalid OpenFgblPolicy: %s", exc)
-        return None
-    log.info("device reports OpenFgblPolicy=0x%02x", policy)
+            raise SystemExit(f"invalid OpenFgblPolicy: {device.policy_error}")
+        log.warning("--force: invalid OpenFgblPolicy: %s", device.policy_error)
+        return
+    if device.fgbl_replacement is None:
+        log.warning("OpenFgblPolicy unavailable. Cannot check the installed %s OTA policy.", bid)
+        return
     target = checked.target
-    if "FGBL" in target.blocks and policy & OpenFgblPolicy.DISALLOW_OTA0005_FGBL:
-        message = f"{bid} rejects {target.code} in OTA!0005 (DISALLOW_OTA0005_FGBL)"
+    index = 1 if fmt == FORMAT_0006 else 0
+    if "FGBL" in target.blocks and device.fgbl_replacement[index] == "disallowed":
+        version = fmt.decode("ascii")
+        message = f"{bid} rejects {target.code} in OTA!{version} (DISALLOW_OTA{version}_FGBL)"
         if not force:
             raise SystemExit(message)
         log.warning("--force: %s", message)
-    if not policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES or target.code == "FGBL":
-        return None
+    if not device.apcx_signatures_required or target.code == "FGBL":
+        return
 
-    # Partial images were checked with all local keys. For FGCB those
-    # results describe the incoming loader, so check APCX independently.
-    checks = checked.checks
-    if target.code == "FGCB":
-        start = target.layout["CONF"][0]
-        checks = check_payload(checked.data[start:], TARGETS["APCX"]).checks
-    checks = {name: replace(result, boot_id=bid, require_apcx_signature=True) for name, result in checks.items()}
+    checks = {name: replace(result, boot_id=bid, require_apcx_signature=True, local_keys_only=True)
+              for name, result in checked.apcx().checks.items()}
     require_integrity(checks, label=target.code, allow_crc_mismatch=force,
                       signatures=SignaturePolicy.WARN if force else SignaturePolicy.ENFORCE)
 
-    skf = fetch_fg_security_fingerprint(t, for_descriptor=False)
     for name, result in checks.items():
-        if result.valid_signature and not result.signatures.get(skf):
+        if result.valid_signature and not result.signatures.get(device.primary_skf):
             log.warning("%s signature matches a local key. RPC cannot confirm whether %s trusts it.", name, bid)
-    return skf
 
 
-def verify_device_update(t: Transport, checked: CheckedPayload, *, force: bool = False) -> tuple[str, int | None]:
-    # Keep APPL's compatibility ID for the descriptor, even when it reports OpenFGBL separately.
-    identifier = fetch_firmware_identifier(t, "BootloaderIdentifier")
-    version = fetch_firmware_identifier(t, "OpenFgblVersion")
-    bid = f"OpenFGBL {version}"
-    if openfgbl_version(bid) is None:
-        bid = known_boot_id(identifier)
-    else:
-        log.info("device reports %s (BootloaderIdentifier %s)", bid, identifier)
-    boot = as11_bootloader(bid)
+def verify_ota0006(device: RunningBootloader, result: Air11Integrity) -> None:
+    """The running bootloader authenticates the file, including its own replacement."""
+    boot = device.profile
+    if boot is not None and not boot.accepts_ota0006:
+        raise SystemExit(f"FGBL {device.bid} does not accept OTA!0006")
+    if boot is OPENFGBL or (boot is None and device.ota0006_signature_policy != "unknown"):
+        if device.ota0006_signature_policy == "not_required":
+            return
+        if not result.matches_any_key:
+            raise SystemExit(f"OTA!0006 for {device.bid}: {result}. RPC exposes only the first key's SKF.")
+        if not result.signatures.get(device.primary_skf):
+            log.warning("Container signature matches a local key. RPC cannot confirm whether %s trusts it.", device.bid)
+        return
+    skf = device.primary_skf
+    if skf is None:
+        raise SystemExit(f"OTA!0006 signature unverified. FGBL {device.bid} did not report its SKF.")
+    if skf not in result.signatures:
+        raise SystemExit(f"OTA!0006 signature unverified for FGBL {device.bid}. "
+                         f"Required public key unavailable (SKF 0x{skf:08x}).")
+    if not result.signatures[skf]:
+        raise SystemExit(f"Invalid OTA!0006 signature for FGBL {device.bid} (SKF 0x{skf:08x}).")
+
+
+def verify_device_update(device: RunningBootloader, update: OtaUpdate, *, force: bool = False,
+                         staging_only: bool = False) -> None:
+    bid = device.bid
+    boot = device.profile
+    checked = update.payload
     target = checked.target
-    skf = None
+    if boot is None and target.code != "FGBL" and device.apcx_signatures_required is None:
+        raise SystemExit(f"{bid} did not report its CONF/APPL signature policy")
     signatures = SignaturePolicy.ENFORCE
-    if "FGBL" in target.blocks:
-        if not boot.accepts_fgbl_ota0005:
-            # Stock APPL can report the same BID and SKF for OpenFGBL and stock.
-            if not force:
-                raise SystemExit(f"FGBL {bid} does not accept {target.code} in OTA!0005")
-            log.warning("--force: OpenFGBL unconfirmed. Stock FGBL %s does not accept %s in OTA!0005.",
-                        bid, target.code)
-    elif any(name in boot.signed_blocks for name in target.blocks):
-        skf = fetch_fg_security_fingerprint(t, for_descriptor=False)
-        if force:
-            signatures = SignaturePolicy.WARN
-    verify_device_payload(bid, checked, skf=skf, allow_crc_mismatch=force, signatures=signatures)
-    if openfgbl_version(bid) is not None:
-        skf = verify_openfgbl_ota(t, bid, checked, force=force)
-    return identifier, skf
+    if update.format == FORMAT_0006:
+        verify_ota0006(device, update.info["container_check"])
+    elif "FGBL" in target.blocks and boot is not None and not boot.accepts_fgbl_ota0005:
+        # Stock APPL can report the same BID and SKF for OpenFGBL and stock.
+        if not force:
+            raise SystemExit(f"FGBL {bid} does not accept {target.code} in OTA!0005")
+        log.warning("--force: OpenFGBL unconfirmed. Stock FGBL %s does not accept %s in OTA!0005.",
+                    bid, target.code)
+    if force and "FGBL" not in target.blocks and boot is not None and any(name in boot.signed_blocks for name in target.blocks):
+        signatures = SignaturePolicy.WARN
+    verify_device_payload(device, checked, allow_crc_mismatch=force, signatures=signatures,
+                          defer_handoff=force and staging_only)
+    if boot is OPENFGBL or boot is None:
+        verify_openfgbl_ota(device, checked, fmt=update.format, force=force)
+    if update.format == FORMAT_0006 and target.code == "FGCB" and boot is not OPENFGBL:
+        # Stock 2.1 verifies the installed application with the updater's own key.
+        require_integrity(checked.apcx().checks_for_device(device), label=target.code, allow_crc_mismatch=force)
 
 
-def prepare_payload(args, target: TargetRegion, *, signatures: SignaturePolicy = SignaturePolicy.ENFORCE) -> CheckedPayload:
+def verify_service_update(device: RunningBootloader, checked: CheckedPayload, *, force: bool) -> None:
+    boot = device.profile
+    replacing = "FGBL" in checked.target.blocks
+    if replacing:
+        enforced = device.boot_signatures_enforced if boot is None or boot.signed_blocks else False
+    else:
+        enforced = device.apcx_signatures_required
+        if enforced is None and (boot is None or boot.signed_blocks or boot is OPENFGBL):
+            raise SystemExit(f"{device.bid} did not report its CONF/APPL signature policy")
+    signatures = SignaturePolicy.ENFORCE
+    if enforced is False and (not replacing or checked.has_boot_signature_bypass()):
+        signatures = SignaturePolicy.IGNORE
+    verify_device_payload(device, checked, allow_crc_mismatch=force, signatures=signatures)
+
+
+def prepare_payload(args, target: TargetRegion, *, signatures: SignaturePolicy = SignaturePolicy.ENFORCE,
+                    signing_key=None) -> CheckedPayload:
     target, payload = load_payload(args, target)
-    checked = check_payload(payload, target, fix_crc=args.fix_crc)
+    checked = check_payload(payload, target, fix_crc=args.fix_crc, signing_key=signing_key,
+                            sign_blocks=getattr(args, "sign_blocks", False), allow_crc_mismatch=args.force)
     for name, result in checked.checks.items():
         print(f"  {name}: {result}")
     require_integrity(checked.checks, label="input image", allow_crc_mismatch=args.force, signatures=signatures)
     return checked
 
 
-def _build_container(args, checked: CheckedPayload, *, transport: Transport | None = None,
-                     device_id: str | None = None, device_skf: int | None = None) -> bytes | None:
-    fingerprints = resolve_descriptor_fingerprints(
-        args, checked.target, transport=transport, device_id=device_id, device_skf=device_skf)
+def prepare_ota(args, target: TargetRegion) -> OtaUpdate:
+    """Prepare signed bytes offline. Only 0005 can need fingerprints from a device."""
+    if args.format == "0006":
+        if args.signing_key is None:
+            raise SystemExit("--format 0006 requires --signing-key")
+        if any(value is not None for value in (
+                args.fingerprint_preset, args.conf_appl_compatibility_fingerprint,
+                args.fgbl_appl_compatibility_fingerprint, args.fg_security_fingerprint)):
+            raise SystemExit("fingerprint options apply only to --format 0005")
+    elif args.signing_key is not None and not args.sign_blocks:
+        raise SystemExit("--signing-key requires --format 0006 or --sign-blocks")
+    if args.sign_blocks:
+        if args.signing_key is None:
+            raise SystemExit("--sign-blocks requires --signing-key")
+        if target.code == "FGBL":
+            raise SystemExit("--sign-blocks requires a target containing CONF or APPL")
+
+    output = args.output if args.cmd == "build" else args.save_abc
+    if output and any(paths_alias(output, path) for _, path, _ in firmware_sources(args)):
+        raise SystemExit("output must differ from the input firmware")
+    signing_key = None
+    if args.signing_key is not None:
+        if output and paths_alias(output, args.signing_key):
+            raise SystemExit("output must differ from the signing key")
+        prompt = getpass.getpass if sys.stdin and sys.stdin.isatty() else None
+        signing_key = load_as11_signing_key(args.signing_key, password_prompt=prompt)
+    checked = prepare_payload(args, target, signing_key=signing_key)
+    if args.format == "0006":
+        abc = build_0006(checked.target, checked.data, signing_key=signing_key)
+    else:
+        if args.cmd == "flash" and not args.dry_run:
+            return OtaUpdate(checked)
+        abc = build_with_fingerprints(args, checked)
+        if abc is None:
+            return OtaUpdate(checked)
+    info = parse_container(abc)
+    if info["format"] == FORMAT_0006:
+        info["container_check"] = check_container_signature(abc, info, public_key=signing_key.public_key())
+        if not info["container_check"].matches_any_key:
+            raise SystemExit("Invalid OTA!0006 container signature for the supplied signing key.")
+    return OtaUpdate(checked, abc, info)
+
+
+def build_with_fingerprints(args, checked: CheckedPayload, *, transport: Transport | None = None,
+                            device: RunningBootloader | None = None) -> bytes | None:
+    fingerprints = resolve_descriptor_fingerprints(args, checked.target, transport=transport, device=device)
     if fingerprints is None:
         return None
     conf_appl, fgbl_appl, security = fingerprints
@@ -1532,8 +1488,29 @@ def _build_container(args, checked: CheckedPayload, *, transport: Transport | No
         checked.target, checked.data,
         conf_appl_compatibility_fingerprint=conf_appl,
         fgbl_appl_compatibility_fingerprint=fgbl_appl,
-        fg_security_fingerprint=security,
+        public_key_digest=fg_security_digest(security),
     )
+
+
+def cmd_identify(args) -> int:
+    t = build_transport_for_flash(args)
+    try:
+        names = ["ApplicationIdentifier", "BootloaderIdentifier"]
+        result = _rpc_result("Get", t.rpc("Get", names, timeout=10.0))
+        if not isinstance(result, dict):
+            raise SystemExit("Get: expected a firmware identifier object")
+        for name in names:
+            if not isinstance(result.get(name), str) or not result[name].strip():
+                raise SystemExit(f"Get: missing or invalid {name}")
+        device = rpc_bootloader_identity(t, result["BootloaderIdentifier"])
+    finally:
+        t.close()
+
+    print(f"Application:    {result['ApplicationIdentifier']}")
+    print(f"Bootloader:     {device.build_id or device.compatibility_id}")
+    if device.build_id:
+        print(f"Compatibility:  {device.compatibility_id}")
+    return 0
 
 
 def cmd_targets(_args) -> int:
@@ -1541,10 +1518,7 @@ def cmd_targets(_args) -> int:
     for source_set, code in TARGET_BY_SOURCE_SET.items():
         source = firmware_source_set_label(source_set)
         t = TARGETS[code]
-        flag = ""
-        if t.danger_flag:
-            option = t.danger_flag.replace("_", "-")
-            flag = f"  (flash needs --{option})"
+        flag = "  (flash needs --include-bootloader)" if "FGBL" in t.blocks else ""
         print(f"{source:30s} {code:6s} "
               f"{t.flash_start:#010x}..{t.flash_end:#010x}  "
               f"{t.size:>10d} B{flag}")
@@ -1558,174 +1532,233 @@ def cmd_targets(_args) -> int:
 
 
 def _connect_service_or_enter(args, *, entry_timeout: float):
+    ble = _resolve_device_spec(args).startswith("ble:")
     client, transport = build_service_client(args)
     try:
-        info = client.info(timeout=min(args.timeout, 1.0))
+        info = client.info(timeout=args.timeout if ble else min(args.timeout, 1.0))
     except (TimeoutError, TransportError) as exc:
         log.debug("service INFO probe failed: %s", exc)
         transport.close()
+        if ble:
+            raise
         client, transport = build_service_client(args)
         try:
-            _service_enter(client, transport, entry_timeout=entry_timeout)
+            info = _service_enter(client, transport, entry_timeout=entry_timeout)
         except Exception:
             transport.close()
             raise
     else:
         print("Service mode already active.")
-        _print_service_identity(info)
-    return client, transport
+    return client, transport, info
 
 
-def cmd_service(args) -> int:
-    service_flash = None
+def _prepare_service_command(args, default_timeout=None):
+    if args.timeout is None:
+        args.timeout = default_timeout or (30.0 if args.service_cmd in ("enter", "diagnostics") else 5.0)
     if args.service_cmd == "flash":
         target = resolve_target_from_args(args)
         check_danger_ack(args, target)
         # Decide the signature policy once the running service reports its state.
-        service_flash = prepare_payload(args, target, signatures=SignaturePolicy.IGNORE)
+        return prepare_payload(args, target, signatures=SignaturePolicy.IGNORE)
+    return None
 
+
+def cmd_service(args) -> int:
+    default_timeout = args.timeout
+    service_flash = _prepare_service_command(args)
     if args.service_cmd in ("enter", "flash") or getattr(args, "enter", False):
         entry_timeout = args.timeout if args.service_cmd == "enter" else 30.0
-        client, transport = _connect_service_or_enter(
+        client, transport, info = _connect_service_or_enter(
             args, entry_timeout=entry_timeout
         )
     else:
         client, transport = build_service_client(args)
+        info = None
     try:
-        if args.service_cmd == "info":
-            info = client.info(timeout=args.timeout)
-            _print_service_identity(info)
-            return 0
-
-        if args.service_cmd == "security-info":
-            _print_service_security(client.security_info(timeout=args.timeout))
-            return 0
-
-        if args.service_cmd in ("enable-security", "disable-security"):
-            if args.service_cmd == "enable-security":
-                client.enable_security(timeout=args.timeout)
-                print("FGBL protection requested for the next reset.")
-            else:
-                client.disable_security(timeout=args.timeout)
-                print("OpenFGBL verified that FGBL protection is off.")
-            client.reset(timeout=args.timeout)
-            print("Reset requested. Verify protection with service security-info or _SBE after boot.")
-            return 0
-
-        if args.service_cmd == "enter":
-            return 0
-
-        if args.service_cmd == "flash":
-            from as11_service import MAX_WRITE_DATA
-
-            target_region = service_flash.target
-            bid = known_boot_id(client.info(timeout=args.timeout).fgbl_build_id)
-            enforced = bool(as11_bootloader(bid).signed_blocks)
-            apcx_key_digests = None
-            if openfgbl_version(bid) is not None and "FGBL" not in target_region.blocks:
-                security = client.security_info(timeout=args.timeout)
-                enforced = security.apcx_signatures_required
-                if enforced is None:
-                    raise SystemExit("OpenFGBL did not report its CONF/APPL signature policy")
-                if enforced:
-                    apcx_key_digests = security.public_key_digests
-            elif enforced:
-                enforced = client.security_info(timeout=args.timeout).boot_signatures_enforced
-            signatures = SignaturePolicy.ENFORCE
-            if enforced is False and (
-                "FGBL" not in target_region.blocks or service_flash.has_boot_signature_bypass()
-            ):
-                signatures = SignaturePolicy.IGNORE
-            verify_device_payload(bid, service_flash, apcx_key_digests=apcx_key_digests,
-                                  allow_crc_mismatch=args.force, signatures=signatures)
-            (service_target, _target_name, target_start, target_size,
-             erase_size, program_size) = _service_storage("flash")
-            _service_write(
-                client, service_target, target_region.code,
-                target_region.flash_start, target_region.size,
-                service_flash.data,
-                target_start=target_start,
-                target_size=target_size,
-                erase_size=erase_size,
-                program_size=program_size,
-                max_write_data=MAX_WRITE_DATA,
-                timeout=args.timeout,
-            )
-            client.reset(timeout=args.timeout)
-            time.sleep(0.1)
-            print("Reset requested.")
-            return 0
-
-        if args.service_cmd == "reset":
-            client.reset(timeout=args.timeout)
-            print("Reset requested.")
-            return 0
-
-        if args.service_cmd == "ota-key":
-            from as11_nor import OTA_KEY, NorFormatError
-            from as11_service import TARGET_SPIN
-
-            value = client.read(TARGET_SPIN, OTA_KEY.offset, OTA_KEY.size, timeout=args.timeout)
-            try:
-                text = OTA_KEY.hex_text(value)
-            except NorFormatError as exc:
-                raise SystemExit(str(exc)) from exc
-            path = Path(args.file)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="ascii")
-            print(f"Saved OTA key to {args.file}")
-            return 0
-
-        if args.service_cmd == "read-rtc-bkp":
-            from as11_service import RTC_BKP_COUNT, TARGET_RTCB
-
-            start = 0 if args.index is None else args.index
-            count = RTC_BKP_COUNT if args.index is None else 1
-            data = client.read(TARGET_RTCB, start * 4, count * 4, timeout=args.timeout)
-            for position in range(count):
-                value = int.from_bytes(data[position * 4:position * 4 + 4], "little")
-                print(f"BKP{start + position}R: 0x{value:08X}")
-            return 0
-
-        if args.service_cmd == "write-rtc-bkp":
-            from as11_service import TARGET_RTCB
-
-            client.write(TARGET_RTCB, args.index * 4, args.value.to_bytes(4, "little"), timeout=args.timeout)
-            print(f"BKP{args.index}R: 0x{args.value:08X}")
-            return 0
-
-        if args.service_cmd in ("read-flash", "read-nor", "read-bkpsram", "read-sram"):
-            (target, target_name, offset, length, _target_start, _target_size,
-             _erase_size, _program_size) = _service_range(
-                args.service_cmd.removeprefix("read-"), args.selection, read=True
-            )
-            _service_read_to_file(
-                client, target, target_name, offset, length,
-                Path(args.file), timeout=args.timeout,
-            )
-            return 0
-
-        if args.service_cmd in ("write-flash", "write-nor", "write-bkpsram", "write-sram"):
-            from as11_service import MAX_WRITE_DATA
-
-            (target, target_name, offset, length, target_start, target_size,
-             erase_size, program_size) = _service_range(
-                args.service_cmd.removeprefix("write-"), args.selection
-            )
-
-            _service_write(
-                client, target, target_name, offset, length,
-                Path(args.file), target_start=target_start,
-                target_size=target_size, erase_size=erase_size,
-                program_size=program_size,
-                max_write_data=MAX_WRITE_DATA,
-                timeout=args.timeout,
-            )
-            return 0
-
-        raise SystemExit(f"unknown service command {args.service_cmd!r}")
+        if args.service_cmd == "session":
+            _service_session(client, info, default_timeout)
+        else:
+            _run_service_command(client, args, service_flash, info)
+        return 0
     finally:
         transport.close()
+
+
+def _service_session(client, info, default_timeout) -> None:
+    from as11_service import ServiceResponseError
+    from as11_session import session_commands
+
+    parser = argparse.ArgumentParser(prog="service", epilog="Use help COMMAND, or quit to disconnect.")
+    _add_service_commands(parser, in_session=True)
+    interactive = sys.stdin.isatty()
+    if interactive:
+        _print_service_identity(info or client.info(timeout=default_timeout or 5.0))
+        print("Type help for commands or quit to disconnect.")
+
+    for tokens in session_commands(parser, "service> ", fail_fast=not interactive):
+        try:
+            args = parser.parse_args(tokens)
+            service_flash = _prepare_service_command(args, default_timeout)
+            if _run_service_command(client, args, service_flash):
+                break
+        except SystemExit as exc:
+            if exc.code == 0:
+                continue
+            if not interactive:
+                raise
+            if isinstance(exc.code, str):
+                print(exc.code, file=sys.stderr)
+        except (ServiceResponseError, ImageError, FileNotFoundError, IsADirectoryError, PermissionError) as exc:
+            if not interactive:
+                raise
+            print(f"error: {exc}", file=sys.stderr)
+
+
+def _run_service_command(client, args, service_flash, info=None) -> bool:
+    """Run one command on the open transport and report whether it sent RESET."""
+    if args.service_cmd == "info":
+        info = client.info(timeout=args.timeout)
+    if info is not None:
+        _print_service_identity(info)
+    if args.service_cmd in ("info", "enter"):
+        if info.supports_diagnostics:
+            _print_service_entry(client.entry_summary(timeout=args.timeout))
+        return False
+
+    if args.service_cmd == "diagnostics":
+        info = client.info(timeout=args.timeout)
+        report = client.diagnostics(full=args.full, timeout=args.timeout)
+        if args.json:
+            print(json.dumps({
+                "service_version": ".".join(map(str, info.service_version)),
+                "fgbl_build_id": info.fgbl_build_id,
+                "diagnostics": asdict(report),
+            }, indent=2))
+        else:
+            _print_service_identity(info)
+            _print_service_entry(report)
+            _print_service_checks(report.checks)
+        return False
+
+    if args.service_cmd == "security-info":
+        _print_service_security(client.security_info(timeout=args.timeout))
+        return False
+
+    if args.service_cmd in ("enable-security", "disable-security"):
+        if args.service_cmd == "enable-security":
+            client.enable_security(timeout=args.timeout)
+            print("FGBL protection requested for the next reset.")
+        else:
+            client.disable_security(timeout=args.timeout)
+            print("OpenFGBL verified that FGBL protection is off.")
+        client.reset(timeout=args.timeout)
+        print("Reset requested. Verify protection with service security-info or _SBE after boot.")
+        return True
+
+    if args.service_cmd == "flash":
+        from as11_service import MAX_WRITE_DATA
+
+        target_region = service_flash.target
+        device = read_service_bootloader(client, info, args.timeout)
+        verify_service_update(device, service_flash, force=args.force)
+        (service_target, _target_name, target_start, target_size,
+         erase_size, program_size) = _service_storage("flash")
+        _service_write(
+            client, service_target, target_region.code,
+            target_region.flash_start, target_region.size,
+            service_flash.data,
+            target_start=target_start,
+            target_size=target_size,
+            erase_size=erase_size,
+            program_size=program_size,
+            max_write_data=MAX_WRITE_DATA,
+            timeout=args.timeout,
+        )
+        client.reset(timeout=args.timeout)
+        time.sleep(0.1)
+        print("Reset requested.")
+        return True
+
+    if args.service_cmd == "reset":
+        client.reset(timeout=args.timeout)
+        print("Reset requested.")
+        return True
+
+    if args.service_cmd == "ota-key":
+        from as11_nor import OTA_KEY, NorFormatError
+        from as11_service import TARGET_SPIN
+
+        value = client.read(TARGET_SPIN, OTA_KEY.offset, OTA_KEY.size, timeout=args.timeout)
+        try:
+            text = OTA_KEY.hex_text(value)
+        except NorFormatError as exc:
+            raise SystemExit(str(exc)) from exc
+        path = Path(args.file)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="ascii")
+        print(f"Saved OTA key to {args.file}")
+        return False
+
+    if args.service_cmd == "read-rtc-bkp":
+        from as11_service import RTC_BKP_COUNT, TARGET_RTCB
+
+        start = 0 if args.index is None else args.index
+        count = RTC_BKP_COUNT if args.index is None else 1
+        data = client.read(TARGET_RTCB, start * 4, count * 4, timeout=args.timeout)
+        for position in range(count):
+            value = int.from_bytes(data[position * 4:position * 4 + 4], "little")
+            print(f"BKP{start + position}R: 0x{value:08X}")
+        return False
+
+    if args.service_cmd == "write-rtc-bkp":
+        from as11_service import TARGET_RTCB
+
+        client.write(TARGET_RTCB, args.index * 4, args.value.to_bytes(4, "little"), timeout=args.timeout)
+        print(f"BKP{args.index}R: 0x{args.value:08X}")
+        return False
+
+    if args.service_cmd in ("read-flash", "read-nor", "read-bkpsram", "read-sram"):
+        (target, target_name, offset, length, _target_start, _target_size,
+         _erase_size, _program_size) = _service_range(
+            args.service_cmd.removeprefix("read-"), args.selection, read=True
+        )
+        _service_read_to_file(
+            client, target, target_name, offset, length,
+            Path(args.file), timeout=args.timeout,
+        )
+        return False
+
+    if args.service_cmd in ("write-flash", "write-nor", "write-bkpsram", "write-sram"):
+        from as11_service import MAX_WRITE_DATA
+
+        (target, target_name, offset, length, target_start, target_size,
+         erase_size, program_size) = _service_range(
+            args.service_cmd.removeprefix("write-"), args.selection
+        )
+
+        source: Path | bytes = Path(args.file)
+        if args.service_cmd == "write-flash" and offset < TARGETS["FGBL"].flash_end:
+            # The first sector starts at file offset zero for both range and full images.
+            if not source.is_file():
+                raise SystemExit(f"write input is not a file: {source}")
+            with source.open("rb") as stream:
+                source = stream.read(target_size + 1)
+            if len(source) > target_size:
+                raise SystemExit(f"Flash input exceeds {target_size} bytes")
+            device = read_service_bootloader(client, info, args.timeout)
+            verify_fgbl_protection(device, as11_boot_id(source[:TARGETS["FGBL"].size]))
+
+        _service_write(
+            client, target, target_name, offset, length,
+            source, target_start=target_start,
+            target_size=target_size, erase_size=erase_size,
+            program_size=program_size,
+            max_write_data=MAX_WRITE_DATA,
+            timeout=args.timeout,
+        )
+        return False
+
+    raise SystemExit(f"unknown service command {args.service_cmd!r}")
 
 
 def _print_service_identity(info) -> None:
@@ -1734,36 +1767,159 @@ def _print_service_identity(info) -> None:
     print(f"FGBL:    {info.fgbl_build_id}")
 
 
+_ENTRY_REASONS = {
+    0: "Unknown", 3: "Installed image check failed", 5: "Manual", 7: "Flash read failed",
+    8: "Watchdog setup failed", 9: "OTA installation failed", 10: "Flash protection failed",
+    11: "Boot limit reached", 12: "Supply monitor failed", 13: "Clock setup failed",
+}
+_DIAGNOSTIC_TARGETS = ("Unknown", "FGBL", "CONF", "APPL", "APCX", "FGCB")
+_DIAGNOSTIC_OPERATIONS = (
+    "Unknown", "Image check", "Preparation", "Erase", "Programming", "Verification",
+    "Supply monitoring", "Clock setup", "APPL handoff", "Watchdog setup", "Flash protection",
+)
+_DIAGNOSTIC_ERRORS = (
+    "Unknown", "CRC mismatch", "Invalid signature", "Read failure", "Not writable", "Erase failure",
+    "Write failure", "Read-back mismatch", "Timeout", "Setup failure", "Staged sector changed",
+)
+_CHECK_RESULTS = ("Not checked", "OK", "Invalid", "Read error", "Not required", "N/A", "Malformed")
+_RESET_FLAGS = {
+    17: "CPU", 19: "D1", 20: "D2", 21: "Brownout", 22: "Pin", 23: "Power-on",
+    24: "Software", 26: "IWDG1", 28: "WWDG1", 30: "Low power",
+}
+
+
+def _diagnostic_label(code: int, labels: tuple[str, ...]) -> str:
+    return labels[code] if code < len(labels) else f"Unknown ({code})"
+
+
+def _diagnostic_count(value: int, limit: int = 0xFFFF) -> str:
+    return f"{value}+" if value == limit else str(value)
+
+
+def _diagnostic_event(event) -> str:
+    parts = []
+    if event.operation:
+        parts.append(_diagnostic_label(event.operation, _DIAGNOSTIC_OPERATIONS))
+    if event.region:
+        parts.append(_diagnostic_label(event.region, _DIAGNOSTIC_TARGETS))
+    if event.address:
+        parts.append(f"at 0x{event.address:08X}")
+    if event.error:
+        error = _diagnostic_label(event.error, _DIAGNOSTIC_ERRORS)
+        parts.append(f"({error})" if parts else error)
+    return " ".join(parts)
+
+
+def _print_service_entry(report) -> None:
+    print(f"Entry:   {report.reason} ({_ENTRY_REASONS.get(report.reason, 'Unknown')})")
+    if report.target:
+        print(f"Target:  {_diagnostic_label(report.target, _DIAGNOSTIC_TARGETS)}")
+    if failure := _diagnostic_event(report.failure):
+        print(f"Failure: {failure}")
+    if report.retry_result:
+        result = _diagnostic_label(report.retry_result, ("None", "Successful", "Failed", "Interrupted"))
+        print(f"Retry:   {_diagnostic_event(report.retry)}")
+        print(f"         Result: {result}")
+    if report.nor_retries:
+        print(f"NOR CRC retries at boot: {_diagnostic_count(report.nor_retries)} "
+              f"({_diagnostic_count(report.nor_recovered)} recovered)")
+
+
+def _print_service_checks(checks) -> None:
+    def show(name, value):
+        print(f"  {name + ':':23s} {value}")
+
+    flags = checks.reset_flags
+    if flags != 0xFFFFFFFF or checks.boot_count != 0xFFFFFFFF:
+        print("\nBoot")
+    if flags != 0xFFFFFFFF:
+        labels = [label for bit, label in _RESET_FLAGS.items() if flags & (1 << bit)]
+        show("Reset flags", f"0x{flags:08X}" + (f" ({', '.join(labels)})" if labels else ""))
+    if checks.boot_count != 0xFFFFFFFF:
+        show("Boot counter", checks.boot_count)
+
+    print("\nInstalled firmware")
+    print(f"  {'Region':12s} {'CRC16':18s} RSA")
+    for region, code in checks.crc.items():
+        crc = _diagnostic_label(code, _CHECK_RESULTS)
+        rsa = _diagnostic_label(checks.rsa[region], _CHECK_RESULTS)
+        print(f"  {region:12s} {crc:18s} {rsa}")
+
+    print("\nHardware")
+    show("CPU clock", _diagnostic_label(checks.cpu, ("Unknown", "HSI 64 MHz", "PLL1P 200 MHz")))
+    show("FDCAN clock", _diagnostic_label(checks.fdcan, (
+        "Unknown", "HSE", "PLL1Q from HSE", "PLL1Q from HSI", "PLL2Q from HSI",
+    )))
+    show("FDCAN init failures", _diagnostic_count(checks.init_failures, 255))
+    if checks.first_timeout:
+        show("First FDCAN timeout", _diagnostic_label(checks.first_timeout, (
+            "None", "Leave clock stop", "Enter INIT", "Enable configuration", "Leave INIT", "Transmit",
+        )))
+    voltage = "Unavailable" if checks.supply_adc == 0xFFFF else f"{checks.supply_adc * 22 / 2199:.1f} V"
+    show("Supply voltage", voltage)
+    show("Write readiness", _diagnostic_label(checks.write_gate, (
+        "Unknown", "Ready", "Flash timing unconfirmed", "Voltage scaling unconfirmed",
+        "Low supply", "ADC unavailable", "Waiting for stable supply",
+    )))
+    sectors = [str(i) for i in range(16) if checks.failed_sectors & (1 << i)]
+    show("Failed flash sectors", ", ".join(sectors) or "None")
+
+    print("\nExternal storage")
+    show("NOR JEDEC ID", bytes(checks.jedec).hex(" ").upper() if any(checks.jedec) else "Unavailable")
+    show("Upgrade volume", _diagnostic_label(checks.volume, _CHECK_RESULTS))
+    file_status = {1: "Present", 2: "Missing"}.get(checks.file, _diagnostic_label(checks.file, _CHECK_RESULTS))
+    show("Upgrade file", file_status)
+    if checks.container:
+        show("Staged container", f"{checks.container:04d}")
+    if checks.staged_target:
+        show("Staged target", _diagnostic_label(checks.staged_target, _DIAGNOSTIC_TARGETS))
+    integrity = "Container integrity"
+    if checks.container == 5 and (checks.remaining == 2 or checks.integrity in (1, 2)):
+        integrity = "Container CRC32"
+    elif checks.container == 6 and checks.integrity in (1, 2, 4):
+        integrity = "Container RSA-PSS"
+    result = _diagnostic_label(checks.integrity, _CHECK_RESULTS)
+    if checks.remaining == 2:
+        result += " (use --full)"
+    show(integrity, result)
+    if checks.scan_retries:
+        show("NOR CRC retries", f"{_diagnostic_count(checks.scan_retries)} "
+             f"({_diagnostic_count(checks.scan_recovered)} recovered)")
+    show("OTA pending", _diagnostic_label(checks.pending, ("Unknown", "No", "Yes")))
+
+
 def _print_service_security(info) -> None:
     state = {True: "yes", False: "no", None: "unknown"}
     print(f"SECURITY enabled:        {state[info.security_enabled]}")
     print(f"FGBL protected:          {state[info.fgbl_secure]}")
-    if info.policy is None:
+    if info.fgbl_replacement is not None:
+        requirement = {True: "required", False: "not required", None: "unknown"}
+        print(f"FGBL signature:          {requirement[info.fgbl_signature_required]}")
+        print(f"CONF/APPL signatures:    {requirement[info.apcx_signatures_required]}")
+    elif info.policy is None:
         print(f"Boot signatures enforced: {state[info.boot_signatures_enforced]}")
     else:
         print(f"CONF/APPL signatures:    {'required' if info.apcx_signatures_required else 'not required'}")
     print(f"OTA0006 signature:       {info.ota0006_signature_policy.replace('_', ' ')}")
-    if info.policy is None:
+    replacement = info.fgbl_replacement or openfgbl_replacement(info.policy)
+    if replacement is None:
         digest = info.public_key_sha256
         print(f"Public key SHA-256:      {digest.hex() if digest is not None else 'unavailable'}")
         return
     print("Bootloader replacement:")
-    for fmt, mask in (("0005", OpenFgblPolicy.DISALLOW_OTA0005_FGBL),
-                      ("0006", OpenFgblPolicy.DISALLOW_OTA0006_FGBL)):
-        print(f"  OTA {fmt}:              {'disallowed' if info.policy & mask else 'allowed'}")
+    for fmt, status in zip(("0005", "0006"), replacement):
+        print(f"  OTA {fmt}:              {status}")
     print("Trusted keys:" if info.public_key_digests else "Trusted keys:            none")
     for index, digest in enumerate(info.public_key_digests):
         print(f"  [{index}] SKF 0x{fgbl_skf(digest):08x}{' (primary)' if index == 0 else ''}")
         print(f"      SHA-256 {digest.hex()}")
 
 
-def _service_enter(client, transport, *, entry_timeout: float) -> None:
+def _service_enter(client, transport, *, entry_timeout: float):
     from as11_can_common import CanTxBufferFull
 
     if not hasattr(client, "raw_can"):
-        info = client.enter(timeout=entry_timeout + 5.0)
-        _print_service_identity(info)
-        return
+        return client.enter(timeout=entry_timeout + 5.0)
 
     request = build_request(
         "ResetDevice", {"type": "Fast"},
@@ -1790,8 +1946,7 @@ def _service_enter(client, transport, *, entry_timeout: float) -> None:
             time.sleep(0.0005)
 
     print(f"CAN entry burst (up to {entry_timeout:g} s)...")
-    info = client.info_during_activity(burst, timeout=entry_timeout)
-    _print_service_identity(info)
+    return client.info_during_activity(burst, timeout=entry_timeout)
 
 
 def _service_read_to_file(client, target: int, target_name: str,
@@ -1808,7 +1963,13 @@ def _service_read_to_file(client, target: int, target_name: str,
         flush=True,
     )
 
-    with output.open("wb") as stream:
+    destination = output.resolve()
+    if destination.exists() and not destination.is_file():
+        # Pipes and devices must be written in place.
+        sink = destination.open("wb")
+    else:
+        sink = open_output(destination, overwrite=True)
+    with sink as stream:
         for chunk in client.iter_read(
                 target, offset, length, timeout=timeout):
             stream.write(chunk)
@@ -1825,6 +1986,8 @@ def _service_read_to_file(client, target: int, target_name: str,
                     flush=True,
                 )
                 next_report = now + 1.0
+        if done != length:
+            raise FramingError(f"service read returned {done} bytes, expected {length}")
 
     elapsed = max(time.monotonic() - started, 0.001)
     print(
@@ -1940,16 +2103,16 @@ def _service_write(client, target: int, target_name: str,
 
 def cmd_build(args) -> int:
     target = resolve_target_from_args(args)
-    checked = prepare_payload(args, target)
+    update = prepare_ota(args, target)
     if _explicit_device_spec(args) and args.fg_security_fingerprint is None:
-        log.warning("build runs offline and ignores the device selector. "
-                    "Defaulting to --fg-security-fingerprint 0.")
-    abc = _build_container(args, checked)
+        message = "build runs offline and ignores the device selector."
+        if args.format == "0005":
+            message += " Defaulting to --fg-security-fingerprint 0."
+        log.warning(message)
     out = Path(args.output)
-    out.write_bytes(abc)
-    print(f"Wrote {out} ({len(abc)} bytes, format {FORMAT_0005.decode('ascii')}, "
-          f"target {target.code})")
-    print_info(parse_container(abc))
+    out.write_bytes(update.abc)
+    print(f"Wrote {out} ({len(update.abc)} bytes, format {args.format}, target {target.code})")
+    print_info(update.info)
     return 0
 
 
@@ -1962,71 +2125,27 @@ def cmd_info(args) -> int:
     return 0
 
 
-def reconstruct_image(data: bytes, info: dict, block: TargetRegion, base: bytes | None = None):
-    """Place available segments in flash, retaining the FGBL needed to interpret the requested block."""
-    if base is not None and len(base) != FULL_FLASH_SIZE:
-        raise ValueError('--base must be a complete 2 MiB internal-flash image')
-    target = target_for_container(info, base=base, layout=block.layout)
-    if info['component'] != DEFAULT_COMPONENT_0005 or target is None:
-        raise ValueError('firmware extraction requires a known PacificFG target; use --segment for raw data')
-    image = bytearray(base) if base is not None else bytearray(b'\xff' * FULL_FLASH_SIZE)
-    # A base supplies only the blocks outside the target. Gaps in the OTA stay erased.
-    start = target.full_image_offset
-    image[start:start + target.size] = b'\xff' * target.size
-    end = min(len(data), info['container_size'])
-    missing = []
-    for seg in info['segments']:
-        if not target.flash_start <= seg['flash_start'] <= seg['flash_end'] <= target.flash_end:
-            raise ValueError(f"segment {seg['index']} is outside {target.code}")
-        start = seg['flash_start'] - FLASH_BASE
-        offset = seg['data_offset']
-        length = min(seg['length'], max(0, end - offset))
-        image[start:start + length] = data[offset:offset + length]
-        if length < seg['length']:
-            missing.append((seg['index'], seg['flash_start'] + length, seg['flash_end']))
-
-    if "FGBL" in target.blocks:
-        boot = as11_bootloader(as11_boot_id(image))
-        if boot:
-            target = replace(target, layout=boot.layout)
-    block = replace(block, layout=target.layout)
-    for index, first, last in missing:
-        if first < block.flash_end and last > block.flash_start:
-            raise ValueError(f"cannot extract {block.code}: missing data in segment {index}")
-    return image, target, block
-
-
-def extract_firmware(data: bytes, info: dict, block: TargetRegion, base: bytes | None = None) -> bytes:
-    image, _, block = reconstruct_image(data, info, block, base)
-    start = block.full_image_offset
-    return bytes(image[start:start + block.size])
-
-
 def cmd_extract(args) -> int:
     data, info = read_container(args.file)
-    if not info['magic_ok'] or not info['segment_table_ok']:
-        raise SystemExit('cannot extract: invalid or truncated container/segment table')
-    if info['segment_table_size'] + info['segment_data_expected_size'] != info['expected_payload_len']:
-        raise SystemExit('cannot extract: segment lengths do not match declared payload size')
+    if not info['magic_ok']:
+        raise SystemExit('cannot extract: invalid container magic')
     if any(paths_alias(args.output, path) for path in (args.file, args.base) if path):
         raise SystemExit('output must differ from the input container and base image')
-    for name in ('descriptor', 'payload'):
-        if name == 'payload' and info['file_size'] < info['container_size']:
-            print('Warning: incomplete container; payload CRC cannot be verified.', file=sys.stderr)
-            continue
-        if not info[name + '_crc_ok']:
-            print(f'Warning: {name} CRC mismatch; extracting unchanged bytes.', file=sys.stderr)
 
     if args.segment is not None:
         if args.base:
             raise SystemExit('--base applies to firmware reconstruction, not --segment')
+        try:
+            validate_segment_table(info)
+        except ValueError as exc:
+            raise SystemExit(f'cannot extract: {exc}') from exc
         if not 0 <= args.segment < info['segment_count']:
             raise SystemExit(f"segment index must be 0..{info['segment_count'] - 1}")
         seg = info['segments'][args.segment]
-        if seg['data_offset'] + seg['length'] > min(len(data), info['container_size']):
+        if seg.data_end > min(len(data), info['container_size']):
             raise SystemExit(f'cannot extract segment {args.segment}: missing data')
-        payload = data[seg['data_offset']:seg['data_offset'] + seg['length']]
-        label = f"segment {args.segment}, destination 0x{seg['flash_start']:08X}"
+        payload = data[seg.data_offset:seg.data_end]
+        label = f"segment {args.segment}, destination 0x{seg.flash_start:08X}"
     else:
         block = resolve_block(args.block or 'full')
         base = Path(args.base).read_bytes() if args.base else None
@@ -2049,7 +2168,21 @@ def cmd_extract(args) -> int:
                 print("  FGBL: unavailable")
                 continue
             result = verifier.check(name, payload[off:off + size])
+            if not (verifier.boot and verifier.boot.signed_blocks):
+                result = replace(result, local_keys_only=True)
             print(f"  {name}: {result}")
+
+    if info["format"] == FORMAT_0006:
+        result = check_container_signature(data, info)
+        if not result.matches_any_key:
+            print(f"Warning: container {result}.", file=sys.stderr)
+    else:
+        for name in ('descriptor', 'payload'):
+            if name == 'payload' and info['file_size'] < info['container_size']:
+                print('Warning: incomplete container; payload CRC cannot be verified.', file=sys.stderr)
+                continue
+            if not info[name + '_crc_ok']:
+                print(f'Warning: {name} CRC mismatch; extracting unchanged bytes.', file=sys.stderr)
     write_output(args.output, payload, overwrite=args.overwrite)
     print(f'Wrote {args.output} ({len(payload)} bytes; {label})')
     if info['trailing_size']:
@@ -2119,20 +2252,16 @@ def parse_sha256_arg(value: str, option: str) -> tuple[str, bytes]:
     return clean.upper(), raw
 
 
-def apply_input(args) -> tuple[str, bytes, CheckedPayload | None]:
+def apply_input(args) -> tuple[bytes, OtaUpdate | None]:
     has_abc_file = bool(getattr(args, "file", None))
     has_hash = bool(getattr(args, "hash", None))
     if has_abc_file == has_hash:
         raise SystemExit("pass either an .abc file or --hash")
     if has_hash:
-        if args.force:
-            raise SystemExit("apply --force requires an .abc file")
-        return (*parse_sha256_arg(args.hash, "--hash"), None)
+        return parse_sha256_arg(args.hash, "--hash")[1], None
 
-    data, info = read_container(args.file)
-    checked = validate_container(data, info, args.file, force=args.force)
-    digest = info["file_sha256"]
-    return digest.hex().upper(), digest, checked
+    update = validate_container(args.file, force=args.force)
+    return update.info["file_sha256"], update
 
 
 def _apply_kwargs_from_args(args, *, apply_mode: ApplyMode) -> dict:
@@ -2161,16 +2290,18 @@ def _apply_kwargs_from_args(args, *, apply_mode: ApplyMode) -> dict:
 
 
 def cmd_apply(args) -> int:
-    file_hash, file_hash_bytes, checked = apply_input(args)
-    if checked is not None:
+    file_hash_bytes, update = apply_input(args)
+    file_hash = file_hash_bytes.hex().upper()
+    if update is not None:
         print(f"SHA256:        {file_hash}")
     apply_mode = resolved_apply_mode_for_command(args)
     kwargs = _apply_kwargs_from_args(args, apply_mode=apply_mode)
 
     t = build_transport_for_flash(args)
     with t:
-        if checked is not None:
-            verify_device_update(t, checked, force=args.force)
+        if update is not None:
+            device = read_rpc_bootloader(t, update)
+            verify_device_update(device, update, force=args.force)
         phase_apply(t,
                     file_hash=file_hash,
                     file_hash_bytes=file_hash_bytes,
@@ -2178,12 +2309,11 @@ def cmd_apply(args) -> int:
     return 0
 
 
-def validate_container(data: bytes, info: dict, path: str, *, force: bool) -> CheckedPayload:
+def validate_container(path: str, *, force: bool) -> OtaUpdate:
     """Check a local OTA file before opening a transport."""
+    data, info = read_container(path)
     if not info["magic_ok"]:
         raise SystemExit(f"{path}: bad magic {info['magic']!r}, expected {MAGIC!r}")
-    if info["file_size"] < info["container_size"]:
-        raise SystemExit(f"{path}: incomplete OTA container, missing {info['container_size'] - info['file_size']} bytes")
     try:
         checked = container_payload(data, info)
     except (ValueError, ImageError) as exc:
@@ -2195,37 +2325,44 @@ def validate_container(data: bytes, info: dict, path: str, *, force: bool) -> Ch
         log.warning("ignoring: %s (--force)", message)
 
     if info["marker"] != 1:
-        warn_or_fail(f"0005 descriptor marker={info['marker']} (verifier requires 1)")
-    if info["segment_data_size"] != checked.target.size:
-        warn_or_fail(f"0005 segment data totals {info['segment_data_size']} bytes, "
-                     f"but {checked.target.code} target size is {checked.target.size} bytes")
+        warn_or_fail(f"{info['format'].decode('ascii')} descriptor marker={info['marker']} (verifier requires 1)")
     if not info["payload_len_ok"]:
         warn_or_fail("descriptor rest length field doesn't match actual payload size")
-    if not info["payload_crc_ok"]:
-        warn_or_fail("descriptor rest CRC mismatch")
-    if not info["descriptor_crc_ok"]:
-        warn_or_fail("descriptor CRC mismatch")
+    if info["format"] == FORMAT_0006:
+        result = check_container_signature(data, info)
+        info["container_check"] = result
+        if not result.matches_any_key:
+            warn_or_fail(f"OTA!0006 container: {result}")
+    else:
+        if not info["payload_crc_ok"]:
+            warn_or_fail("descriptor rest CRC mismatch")
+        if not info["descriptor_crc_ok"]:
+            warn_or_fail("descriptor CRC mismatch")
     require_integrity(checked.checks, label=path, allow_crc_mismatch=force)
     for name, result in checked.checks.items():
         if result.crc and not result.crc[2]:
             log.warning("--force: %s CRC16 mismatch (%s)", name, result)
         elif result.signature_errors:
             log.warning("%s: %s", name, result)
-    return checked
+    return OtaUpdate(checked, data, info)
 
 
-def report_dry_run(checked: CheckedPayload) -> None:
+def report_dry_run(update: OtaUpdate) -> None:
     print("dry-run: device not contacted")
-    if "FGBL" in checked.checks:
+    if update.format == FORMAT_0006:
+        print("Device checks pending: OTA!0006 support, target permissions and trusted signing keys.")
+    elif "FGBL" in update.payload.checks:
         print("Device checks pending: installed bootloader ID, flash layout and support for bootloader updates in OTA!0005.")
-        if checked.target.code == "FGBL":
-            print("The installed CONF and APPL are unavailable for verification.")
     else:
         print("Device checks pending: installed bootloader ID, flash layout and required signing key (SKF).")
+    if "FGBL" in update.payload.checks:
+        print("FGBL protection status is unavailable offline.")
+    if update.payload.target.code == "FGBL":
+        print("The installed CONF and APPL are unavailable for verification.")
 
 
 def report_flash_container(args, target: TargetRegion, abc: bytes) -> None:
-    print(f"Built {FORMAT_0005.decode('ascii')} container for {target.code}  "
+    print(f"Built {args.format} container for {target.code}  "
           f"({target.flash_start:#010x}..{target.flash_end:#010x}, "
           f"{len(abc)} bytes)")
     if args.save_abc:
@@ -2233,13 +2370,17 @@ def report_flash_container(args, target: TargetRegion, abc: bytes) -> None:
         print(f"Saved built container to {args.save_abc}")
 
 
-def run_upload(args, checked: CheckedPayload, *, apply_mode: ApplyMode, abc: bytes | None = None) -> int:
+def run_upload(args, update: OtaUpdate, *, apply_mode: ApplyMode) -> int:
     upload_kwargs = _upload_kwargs_from_args(args, apply_mode=apply_mode)
     t = build_transport_for_flash(args)
     try:
-        device_id, skf = verify_device_update(t, checked, force=args.force)
+        checked = update.payload
+        device = read_rpc_bootloader(t, update)
+        verify_device_update(device, update, force=args.force, staging_only=apply_mode == APPLY_NONE)
+        abc = update.abc
         if abc is None:
-            abc = _build_container(args, checked, transport=t, device_id=device_id, device_skf=skf)
+            abc = build_with_fingerprints(args, checked, transport=t, device=device)
+        if args.cmd == "flash":
             report_flash_container(args, checked.target, abc)
         return transfer_container(t, abc, **upload_kwargs)
     finally:
@@ -2248,35 +2389,33 @@ def run_upload(args, checked: CheckedPayload, *, apply_mode: ApplyMode, abc: byt
 
 def cmd_upload(args) -> int:
     apply_mode = resolve_apply_mode(args)
-    abc, info = read_container(args.file)
-    checked = validate_container(abc, info, args.file, force=args.force)
+    update = validate_container(args.file, force=args.force)
     if args.dry_run:
-        print_info({**info, "checks": checked.checks}, path=args.file)
-        report_dry_run(checked)
+        print_info({**update.info, "checks": update.payload.checks}, path=args.file)
+        report_dry_run(update)
         return 0
 
-    return run_upload(args, checked, apply_mode=apply_mode, abc=abc)
+    return run_upload(args, update, apply_mode=apply_mode)
 
 
 def cmd_flash(args) -> int:
     target = resolve_target_from_args(args)
     check_danger_ack(args, target)
-    checked = prepare_payload(args, target)
+    update = prepare_ota(args, target)
     apply_mode = resolved_apply_mode_for_command(args)
     if not args.dry_run:
-        return run_upload(args, checked, apply_mode=apply_mode)
+        return run_upload(args, update, apply_mode=apply_mode)
 
-    abc = _build_container(args, checked)
-    if abc is None:
+    if update.abc is None:
         print(f"Checked {target.code} input. Building the container needs device compatibility "
               "fingerprints or an explicit --fingerprint-preset.")
     else:
-        if args.fg_security_fingerprint is None:
+        if update.format == FORMAT_0005 and args.fg_security_fingerprint is None:
             print("Using 0 for the FG security fingerprint offline. Flashing reads it from the device.")
-        report_flash_container(args, checked.target, abc)
-        print_info(parse_container(abc))
-    report_dry_run(checked)
-    if abc is None and args.save_abc:
+        report_flash_container(args, update.payload.target, update.abc)
+        print_info(update.info)
+    report_dry_run(update)
+    if update.abc is None and args.save_abc:
         raise SystemExit("cannot save an .abc without compatibility fingerprints")
     return 0
 
@@ -2295,15 +2434,20 @@ def _add_input_args(p: argparse.ArgumentParser) -> None:
 
 def _add_build_args(p: argparse.ArgumentParser) -> None:
     """Descriptor and image-validation options."""
+    p.add_argument("--format", choices=("0005", "0006"), default="0005",
+                   help="OTA container format (default: 0005)")
+    p.add_argument("--signing-key", type=Path, metavar="PEM",
+                   help="RSA-4096 private key for --format 0006 or --sign-blocks")
+    p.add_argument("--sign-blocks", action="store_true",
+                   help="sign each included CONF and APPL block with --signing-key and update its CRC16")
     # 0005 descriptor knobs
-    p.add_argument("--fingerprint-preset", default="auto",
+    p.add_argument("--fingerprint-preset",
                    choices=(["auto"] +
                             sorted(COMPATIBILITY_FINGERPRINT_PRESETS) +
                             ["none"]),
-                   help="fill compatibility fingerprints from a known firmware "
-                        "preset (default: auto). With `auto`, `flash` queries "
-                        "the device's ApplicationIdentifier and matches it to "
-                        "the preset table; `build` requires an explicit version.")
+                   help="set 0005 compatibility fingerprints from a firmware version. "
+                        "The default auto detects the release during live flash. "
+                        "Offline builds except FGCB need a version or explicit fingerprints.")
     p.add_argument("--conf-appl-fingerprint", type=parse_u32,
                    dest="conf_appl_compatibility_fingerprint", metavar="U32",
                    help="override the CONF/APPL compatibility fingerprint")
@@ -2334,10 +2478,7 @@ def _add_upload_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--reset-settings", action="store_true",
                    help="send resetSettingsToDefault=true with plain ApplyUpgrade "
                         "(default sends false to preserve settings)")
-    p.add_argument("--key", metavar="HEX64",
-                   help="K_ota as 64 hex chars")
-    p.add_argument("--key-file", metavar="PATH",
-                   help="K_ota as a 32-byte binary file or a hex-text file")
+    _add_ota_key_args(p)
     p.add_argument("--verify-timeout", type=float, default=LONG_RPC_TIMEOUT,
                    metavar="SECONDS",
                    help=(f"timeout for CheckUpgradeFile and Apply* "
@@ -2346,6 +2487,11 @@ def _add_upload_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--dry-run", action="store_true",
                    help="validate the container and print the plan; "
                         "do not contact the device")
+
+
+def _add_ota_key_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--key", metavar="HEX64", help="device OTA key for HMAC authentication (64 hex digits)")
+    p.add_argument("--key-file", metavar="PATH", help="device OTA key for HMAC authentication (32 bytes or hex text)")
 
 
 def _add_apply_args(p: argparse.ArgumentParser) -> None:
@@ -2360,10 +2506,7 @@ def _add_apply_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--reset-settings", action="store_true",
                    help="send resetSettingsToDefault=true with plain ApplyUpgrade "
                         "(default sends false to preserve settings)")
-    p.add_argument("--key", metavar="HEX64",
-                   help="K_ota as 64 hex chars")
-    p.add_argument("--key-file", metavar="PATH",
-                   help="K_ota as a 32-byte binary file or a hex-text file")
+    _add_ota_key_args(p)
     p.add_argument("--authentication", metavar="HEX64",
                    help="precomputed ApplyAuthenticatedUpgrade authentication; "
                         "implies authenticated apply")
@@ -2380,8 +2523,9 @@ def _add_device_args(p: argparse.ArgumentParser, *, show_help: bool = True) -> N
     _add_debug_arg(p)
     g = p.add_argument_group("device selection")
     g.add_argument("-d", "--device", default=suppr,
-                   help=("device spec: ble:<mac|alias>, can:<port>, "
-                         "tcp:<host>[:<port>] (env: AS11_DEVICE)") if show_help else suppr)
+                   help=("device spec: ble:<address|alias>, can:<port>, tcp:<host>[:<port>] "
+                         "(env: AS11_DEVICE). BLE service also accepts the advertised OpenFGBL name.")
+                   if show_help else suppr)
     g.add_argument("--addr", default=suppr,
                    help=("BLE target (compat for -d ble:<x>)"
                          if show_help else suppr))
@@ -2453,6 +2597,110 @@ def _add_service_link_args(p: argparse.ArgumentParser, *, defaults: bool,
         metavar="FRAMES",
         help="direct CAN receive block size, 0 for unlimited (default: 255)",
     )
+    p.add_argument(
+        "--key-file", dest="service_key_file", metavar="PATH",
+        default=None if defaults else argparse.SUPPRESS,
+        help="OpenFGBL BLE client X25519 private key (PEM), overrides the device's serviceKeyFile",
+    )
+
+
+def _add_service_commands(parser, *, in_session=False):
+    commands = parser.add_subparsers(dest="service_cmd", required=True)
+
+    def command(name, *, enter=False, timeout_help="service response timeout (default: 5)", **options):
+        sub = commands.add_parser(name, **options)
+        if in_session:
+            sub.add_argument("--timeout", type=_service_timeout, metavar="SECONDS", help=timeout_help)
+        else:
+            _add_device_args(sub, show_help=False)
+            _add_service_link_args(sub, defaults=False, timeout_help=timeout_help)
+            if enter:
+                sub.add_argument("--enter", action="store_true", help="enter service mode first, as service enter does")
+        return sub
+
+    if not in_session:
+        command("session", enter=True, help="run service commands on one connection",
+                description="Enter service commands without the service prefix. Use help or quit at the prompt.",
+                timeout_help="default response timeout for commands in this session")
+        command("enter", help="enter service mode during reset or connect to an active BLE service",
+                timeout_help="CAN entry window (default: 30)")
+    command("info", help="show service identity and entry reason")
+    p_s_diag = command("diagnostics", help="report service entry details and run read-only checks",
+                       timeout_help="diagnostic scan timeout (default: 30)")
+    p_s_diag.add_argument("--full", action="store_true", help="also scan the staged OTA payload on OpenFGBL")
+    p_s_diag.add_argument("--json", action="store_true", help="print the report as JSON with numeric codes")
+
+    command("security-info", help="show flash protection and firmware signature requirements")
+    for name, summary, description in (
+            ("enable-security", "request FGBL protection and reset",
+             "Request FGBL protection and reset the device. Removing protection may require erasing flash."),
+            ("disable-security", "remove OpenFGBL protection and reset",
+             "Remove OpenFGBL protection and reset the device after verification.")):
+        p_s_change = command(name, enter=True, help=summary, description=description, allow_abbrev=False)
+        p_s_change.add_argument("--confirm-security-change", action="store_true", required=True,
+                                help="confirm changing FGBL protection and resetting the device")
+
+    command("reset", help="leave service mode and reset")
+    p_s_flash = command("flash", help="program firmware and reset" if in_session else
+                        "enter service mode, program firmware, and reset")
+    _add_input_args(p_s_flash)
+    p_s_flash.add_argument(
+        "--block", metavar="NAME",
+        help="select CONF, APPL, APCX, FGBL, or FGCB from the supplied "
+             "firmware regions",
+    )
+    p_s_flash.add_argument(
+        "--include-bootloader", action="store_true",
+        help="include FGBL; with --full and no --block, select the complete "
+             "FGCB target",
+    )
+    p_s_flash.add_argument(
+        "--fix-crc", action="store_true",
+        help="recompute and patch CRC16-CCITT footers in memory before "
+             "programming",
+    )
+    p_s_flash.add_argument("--force", action="store_true", help=_FORCE_CRC_HELP)
+
+    p_s_bkp_read = command("read-rtc-bkp", enter=True, help="show RTC backup register values")
+    p_s_bkp_read.add_argument("index", nargs="?", type=_service_bkp_index,
+                              metavar="INDEX", help="0..31 or BKP3R; omit to read all")
+
+    p_s_bkp_write = command("write-rtc-bkp", help="write one RTC backup register")
+    p_s_bkp_write.add_argument("index", type=_service_bkp_index, metavar="INDEX",
+                               help="0..31 or BKP3R")
+    p_s_bkp_write.add_argument("value", type=_service_u32, metavar="VALUE",
+                               help="unsigned 32-bit value, decimal or 0x-prefixed hex")
+
+    for name, selection_help in (
+            ("read-flash", "optional REGION or absolute OFFSET LENGTH"),
+            ("read-nor", "optional VOLUME (settings, datalog, upgrade, nor:N) or physical OFFSET LENGTH"),
+            ("read-bkpsram", "optional OFFSET LENGTH"),
+            ("read-sram", "optional absolute OFFSET LENGTH"),
+            ("ota-key", None)):
+        p_s_read = command(
+            name, enter=True, help="save the device OTA key as hex" if name == "ota-key" else "read storage to a raw file"
+        )
+        p_s_read.add_argument("file", help="output file")
+        if selection_help:
+            p_s_read.add_argument(
+                "selection", nargs="*", metavar="RANGE",
+                help=f"{selection_help}; omit for the complete target",
+            )
+
+    for name, selection_help in (
+            ("write-flash", "optional REGION or absolute OFFSET LENGTH"),
+            ("write-nor", "optional physical OFFSET LENGTH"),
+            ("write-bkpsram", "optional OFFSET LENGTH"),
+            ("write-sram", "absolute OFFSET LENGTH")):
+        p_s_write = command(
+            name, help="write storage from a raw file"
+        )
+        p_s_write.add_argument("file", help="input file")
+        p_s_write.add_argument(
+            "selection", nargs=2 if name == "write-sram" else "*", metavar="RANGE",
+            help=(selection_help if name == "write-sram" else
+                  f"{selection_help}; omit for the complete target"),
+        )
 
 
 def main(argv=None) -> int:
@@ -2501,6 +2749,11 @@ def main(argv=None) -> int:
     p_e.add_argument('--overwrite', action='store_true', help='replace an existing output file')
     p_e.set_defaults(func=cmd_extract)
 
+    # identify
+    p_id = sub.add_parser("identify", help="show the application and bootloader reported over RPC")
+    _add_device_args(p_id, show_help=False)
+    p_id.set_defaults(func=cmd_identify)
+
     # upload
     p_u = sub.add_parser("upload",
                          help="push a pre-built .abc; CheckUpgradeFile only "
@@ -2508,7 +2761,8 @@ def main(argv=None) -> int:
     _add_device_args(p_u, show_help=False)
     p_u.add_argument("file", help=".abc file to upload")
     _add_upload_args(p_u)
-    p_u.add_argument("--force", action="store_true", help=_FORCE_CONTAINER_HELP)
+    p_u.add_argument("--force", action="store_true", help=_FORCE_CONTAINER_HELP +
+                     " Without apply, also warn on secure-area handoff conflicts.")
     p_u.set_defaults(func=cmd_upload)
 
     # apply only
@@ -2545,127 +2799,17 @@ def main(argv=None) -> int:
 
     # Bootloader service mode
     p_s = sub.add_parser(
-        "service", help="communicate with the bootloader service"
+        "service", help="communicate with the bootloader service",
+        description=("For BLE, enter OpenFGBL service on the device first. Use -d ble:<name> "
+                     "with the advertised OpenFGBL name, address or alias. Press Start/Stop when prompted."),
     )
     _add_device_args(p_s, show_help=False)
     _add_service_link_args(p_s, defaults=True)
-    service_sub = p_s.add_subparsers(dest="service_cmd", required=True)
-
-    p_s_info = service_sub.add_parser("info", help="query service identity")
-    _add_device_args(p_s_info, show_help=False)
-    _add_service_link_args(p_s_info, defaults=False)
-
-    p_s_security = service_sub.add_parser("security-info", help="show flash protection and firmware signature requirements")
-    _add_device_args(p_s_security, show_help=False)
-    _add_service_link_args(p_s_security, defaults=False)
-
-    for command, summary, description in (
-            ("enable-security", "request FGBL protection and reset",
-             "Request FGBL protection and reset the device. Removing protection may require erasing flash."),
-            ("disable-security", "remove OpenFGBL protection and reset",
-             "Remove OpenFGBL protection and reset the device after verification.")):
-        p_s_change = service_sub.add_parser(command, help=summary, description=description, allow_abbrev=False)
-        _add_device_args(p_s_change, show_help=False)
-        _add_service_link_args(p_s_change, defaults=False)
-        p_s_change.add_argument("--confirm-security-change", action="store_true", required=True,
-                                help="confirm changing FGBL protection and resetting the device")
-        p_s_change.add_argument("--enter", action="store_true", help="enter service mode first, as service enter does")
-
-    p_s_enter = service_sub.add_parser(
-        "enter", help="enter service mode during a reset"
-    )
-    _add_device_args(p_s_enter, show_help=False)
-    _add_service_link_args(
-        p_s_enter, defaults=False,
-        timeout_help="CAN entry window (default: 30)",
-    )
-    p_s_reset = service_sub.add_parser("reset", help="leave service mode and reset")
-    _add_device_args(p_s_reset, show_help=False)
-    _add_service_link_args(p_s_reset, defaults=False)
-
-    p_s_flash = service_sub.add_parser(
-        "flash", help="enter service mode, program firmware, and reset"
-    )
-    _add_device_args(p_s_flash, show_help=False)
-    _add_service_link_args(p_s_flash, defaults=False)
-    _add_input_args(p_s_flash)
-    p_s_flash.add_argument(
-        "--block", metavar="NAME",
-        help="select CONF, APPL, APCX, FGBL, or FGCB from the supplied "
-             "firmware regions",
-    )
-    p_s_flash.add_argument(
-        "--include-bootloader", action="store_true",
-        help="include FGBL; with --full and no --block, select the complete "
-             "FGCB target",
-    )
-    p_s_flash.add_argument(
-        "--fix-crc", action="store_true",
-        help="recompute and patch CRC16-CCITT footers in memory before "
-             "programming",
-    )
-    p_s_flash.add_argument("--force", action="store_true", help=_FORCE_CRC_HELP)
-
-    p_s_bkp_read = service_sub.add_parser("read-rtc-bkp", help="show RTC backup register values")
-    _add_device_args(p_s_bkp_read, show_help=False)
-    _add_service_link_args(p_s_bkp_read, defaults=False)
-    p_s_bkp_read.add_argument("index", nargs="?", type=_service_bkp_index,
-                              metavar="INDEX", help="0..31 or BKP3R; omit to read all")
-    p_s_bkp_read.add_argument("--enter", action="store_true",
-                              help="enter service mode first, as service enter does")
-
-    p_s_bkp_write = service_sub.add_parser("write-rtc-bkp", help="write one RTC backup register")
-    _add_device_args(p_s_bkp_write, show_help=False)
-    _add_service_link_args(p_s_bkp_write, defaults=False)
-    p_s_bkp_write.add_argument("index", type=_service_bkp_index, metavar="INDEX",
-                               help="0..31 or BKP3R")
-    p_s_bkp_write.add_argument("value", type=_service_u32, metavar="VALUE",
-                               help="unsigned 32-bit value, decimal or 0x-prefixed hex")
-
-    for command, selection_help in (
-            ("read-flash", "optional REGION or absolute OFFSET LENGTH"),
-            ("read-nor", "optional VOLUME (settings, datalog, upgrade, nor:N) or physical OFFSET LENGTH"),
-            ("read-bkpsram", "optional OFFSET LENGTH"),
-            ("read-sram", "optional absolute OFFSET LENGTH"),
-            ("ota-key", None)):
-        p_s_read = service_sub.add_parser(
-            command, help="save the device OTA key as hex" if command == "ota-key" else "read storage to a raw file"
-        )
-        _add_device_args(p_s_read, show_help=False)
-        _add_service_link_args(p_s_read, defaults=False)
-        p_s_read.add_argument("file", help="output file")
-        if selection_help:
-            p_s_read.add_argument(
-                "selection", nargs="*", metavar="RANGE",
-                help=f"{selection_help}; omit for the complete target",
-            )
-        p_s_read.add_argument(
-            "--enter", action="store_true",
-            help="enter service mode first, as service enter does",
-        )
-
-    for command, selection_help in (
-            ("write-flash", "optional REGION or absolute OFFSET LENGTH"),
-            ("write-nor", "optional physical OFFSET LENGTH"),
-            ("write-bkpsram", "optional OFFSET LENGTH"),
-            ("write-sram", "absolute OFFSET LENGTH")):
-        p_s_write = service_sub.add_parser(
-            command, help="write storage from a raw file"
-        )
-        _add_device_args(p_s_write, show_help=False)
-        _add_service_link_args(p_s_write, defaults=False)
-        p_s_write.add_argument("file", help="input file")
-        p_s_write.add_argument(
-            "selection", nargs=2 if command == "write-sram" else "*", metavar="RANGE",
-            help=(selection_help if command == "write-sram" else
-                  f"{selection_help}; omit for the complete target"),
-        )
+    _add_service_commands(p_s)
     p_s.set_defaults(func=cmd_service)
 
     args = ap.parse_args(argv)
     _explicit_device_spec(args)
-    if args.cmd == "service" and args.timeout is None:
-        args.timeout = 30.0 if args.service_cmd == "enter" else 5.0
     if getattr(args, "debug", False):
         logging.getLogger().setLevel(logging.DEBUG)
 
