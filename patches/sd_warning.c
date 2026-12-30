@@ -16,8 +16,9 @@
  * 1, which is what OK does), it starts a thirty minute timer and raises the
  * message again when that expires in Standby (clearing the condition for one
  * check first, so the GUI treats it as new). Inserting the card clears the
- * message, as in stock, and stops the reminders. ZKA is not used to detect
- * OK: the reminder never came when it did.
+ * message, as in stock, and stops the reminders. If Standby is left while
+ * the message is still up, it is raised again when Standby returns. ZKA is
+ * not used to detect OK: the reminder never came when it did.
  *
  * State lives in a heap block that replaces the status object's vtable
  * pointer with a copy of the stock vtable, allocated once on the first check.
@@ -27,17 +28,16 @@
 #include "s10_vars.h"
 
 typedef void (*card_check_t)(void *ctx, int present, int standby);
-typedef void (*member_set_t)(int index, int bit);
 typedef void (*method_t)(void);
 
 /* Filled in by the patcher. */
 extern const card_check_t sd_warning_original;
-extern const member_set_t sd_warning_member_set;
 extern const method_t *const sd_warning_vtable;
 extern const unsigned short sd_warning_zpk_index;
 
 extern int variable_get_by_id(int var_id);
 extern void variable_set_by_id(int var_id, int raw_value);
+extern void variable_set_member_set_by_index(int index, int bit);
 extern void variable_set_member_clear_by_index(int index, int bit);
 extern void *malloc(unsigned size);
 extern void millisecond_timer_init(void *timer, unsigned elapsed);
@@ -76,6 +76,7 @@ static struct state *state_of(struct status *ctx)
     struct state *s = (struct state *)ctx->vptr;
     if (ctx->vptr != sd_warning_vtable)
         return s->magic == STATE_MAGIC ? s : 0;
+    /* Out of heap: run stock, and try again at the next check. */
     if (!(s = malloc(sizeof(*s))))
         return 0;
     for (unsigned i = 0; i < VTABLE_SLOTS; ++i)
@@ -101,7 +102,7 @@ static void raise_message(struct state *s)
     millisecond_timer_init(s->timer, 0);
     /* An earlier OK would keep the message hidden. */
     variable_set_by_id(VAR_ID_ZKA, 0);
-    sd_warning_member_set(sd_warning_zpk_index, ZPK_NO_SD_CARD);
+    variable_set_member_set_by_index(sd_warning_zpk_index, ZPK_NO_SD_CARD);
 }
 
 void sd_warning_check(struct status *ctx, int present, int standby)
@@ -111,7 +112,11 @@ void sd_warning_check(struct status *ctx, int present, int standby)
     if (s && present) {
         s->phase = PHASE_IDLE;
     } else if (s) {
-        if (s->phase == PHASE_IDLE)
+        /* Not dismissed before Standby was left (therapy started): show
+         * it again when Standby comes back, not only after the timer.
+         */
+        if (s->phase == PHASE_IDLE ||
+            (!standby && (s->phase == PHASE_RAISED || s->phase == PHASE_SHOWN)))
             s->phase = PHASE_PENDING;
         if (standby && warning_enabled()) {
             int shown = variable_get_by_id(VAR_ID_SPM) == SPM_NO_SD_CARD;

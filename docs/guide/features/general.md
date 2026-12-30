@@ -166,10 +166,14 @@ each OK, until the card is inserted again. A card taken out to read its data
 is then not forgotten at bedtime. If the card is removed during therapy, the
 message appears when therapy stops; nothing is shown during therapy.
 
+If the message is still on screen when therapy starts, it comes back as soon
+as therapy stops.
+
 The message follows the stock setting that enables the power-up warning, so a
-device with that warning turned off stays silent. On older firmware that has
-no such setting, the message is always on. There is no menu setting.
-Works on all supported AirSense 10 firmware versions.
+device with that warning turned off stays silent. Firmware versions 0302 and
+0305 have no such setting, so there the message is always on. There is no menu
+setting: turn it on when patching with `--patch-sd-warning y` (off by default).
+Works on AirSense 10 firmware 0302, 0305, 0306, 0401 and 0402.
 
 ## EDF Recording
 
