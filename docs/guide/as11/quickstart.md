@@ -1,205 +1,213 @@
 # Air11 Quickstart
 
-End-to-end guide for unlocking ResMed AirSense 11 and AirCurve 11 devices.
+This guide installs Airbreak on an AirSense 11 or AirCurve 11 that still
+runs its factory firmware. If the device already has Airbreak, OpenFGBL
+or the fgbl-service extension, go to
+[Installing firmware](flashing.md#choose-a-method) instead.
 
-## What You Need
+There are five steps: check the bootloader, back up the firmware, build
+Airbreak from the backup, install it and verify it. The bootloader
+version decides how you connect for the backup and the installation:
 
-Two paths, depending on whether you already have an unmodified Air11 firmware
-image.
+| Bootloader version | Connection | Case |
+|---|---|---|
+| `1.1.0.736edbdfd` | CAN or SWD | Stays closed with CAN |
+| `2.1.0.8046cc2bd` | SWD | Must be opened |
 
-### Path A: you already have an unmodified Air11 image
+CAN connects through the power socket, with a USB-CAN adapter and a
+pass-through cable or with an AirCANnect bridge. SWD connects a
+programmer to the board inside the case. [Connections](connection.md)
+lists the hardware. Step 1 needs neither, so check the version before
+you buy anything.
 
-The device stays closed and needs no SWD hardware. Place your unmodified image
-in the repository root as `as11.bin`, keep an unchanged copy as a backup, then
-go to [step 3 (patch)](#3-patch). Flashing is over CAN (the device's wired data
-link, reached with a USB-CAN adapter without opening the case).
+## Before you start
 
-Hardware:
-
-- a [supported USB-CAN adapter](../../as11/can_connection.md#tested-adapters)
-- a [PSU and CAN pass-through cable](../../as11/can_connection.md#connector-and-pinout)
-
-Software:
-
-- Python 3.10 or newer
-- GNU Make
-- the Arm embedded GCC toolchain
-- Python serial support when using a serial SLCAN adapter
-
-The patch source does not have to match the firmware release or product variant
-on the device. It must be a complete Air11 image; the patcher validates the
-required structures before producing the output.
-
-### Path B: dump the firmware from the device
-
-Use this when no unmodified image is available. The dump is also your recovery
-backup.
-
-The usual route connects over SWD (a wired link to the device's processor,
-using an ST-Link programmer and a TC2050 cable on the open board), which also
-stays available afterward for recovery.
-
-**Alternative: CAN service dump (no SWD).** To keep the case closed, the
-[bootloader CAN service](service_dump.md) can dump the firmware over CAN. It
-needs a separate unmodified Air11 image as a reference and it rewrites the
-device bootloader, so read its recovery warning before choosing it. With no
-reference image and no way to open the case, there is no dump path; obtain an
-image and use Path A instead.
-
-SWD hardware:
-
-- an SWD programmer, such as ST-Link or WeAct MiniDebugger
-- a TC2050-IDC cable and jumper wires
-- access to the TC2050 footprint on the Air11 main board
-
-SWD software:
-
-- OpenOCD
-- Python 3.10 or newer
-- GNU Make
-- the Arm embedded GCC toolchain
-
-See [Disassembly](disassembly.md) for access to the programming footprint and
-[Connection](connection.md#swd) for the exact programmer wiring. The CAN
-alternative's hardware and steps are in [CAN firmware dump](service_dump.md).
-
-## 1. Prepare the Tools
-
-On Debian or Ubuntu:
+Set up the tools with the [Windows](../wsl_setup.md) or
+[macOS](../macos_setup.md) guide. On Debian or Ubuntu:
 
 ```bash
-sudo apt install git make gcc-arm-none-eabi binutils-arm-none-eabi python3
+sudo apt install git make gcc-arm-none-eabi binutils-arm-none-eabi python3-cryptography python3-bleak
 git clone https://github.com/m-kozlowski/airbreak-plus.git
 cd airbreak-plus
 ```
 
-For Windows, see [WSL2 Setup](../wsl_setup.md).
+Run all commands from the repository root.
 
-For the SWD dump (Path B), also install:
+## 1. Check the bootloader
 
-```bash
-sudo apt install openocd telnet-ssl
-```
-
-For a serial SLCAN adapter, also install:
-
-```bash
-sudo apt install python3-serial
-```
-
-## 2. Obtain the Firmware Image
-
-*Path B only. Path A already has `as11.bin`; go to [step 3](#3-patch).*
-
-### SWD
-
-[Open the device](disassembly.md) and
-[connect the SWD programmer](connection.md#swd), then dump the flash in one
-command from the repository root:
+All you need is a computer with Bluetooth. Scan for the device, pair
+with it using the code it shows, and then read its bootloader ID
+(`BID`) and protection status (`SBE`). Replace `ADDRESS` with the
+address from the scan, and on Windows, run the commands in
+[PowerShell](../wsl_setup.md#bluetooth-for-air11) rather than WSL.
 
 ```bash
-./run-ocd.sh as11 -c dump -c shutdown
+python3 python/as11_config.py devices scan
+python3 python/as11_config.py devices pair ADDRESS
+python3 python/as11_config.py -d ble:ADDRESS get BID SBE
 ```
 
-This creates `as11.bin`. Keep an unchanged copy as the device backup.
+`_BID` ends with the bootloader version. If that version is not in the
+table above, this guide does not cover the device. `_SBE` is `On` when
+the bootloader is protected, which happens only with 2.1.0.
 
-To run several commands in one interactive session instead, see
-[OpenOCD and Firmware Dump](openocd.md): the same SWD session can also
-[retrieve the device-specific OTA key](../../as11/ota_protocol.md#retrieving-the-local-ota-key)
-or check and correct the device's hardware clock (RTC).
+> [!WARNING]
+> **A protected bootloader is erased during installation.** With `_SBE`
+> set to `On`, step 4 follows the [factory-secured procedure](factory_secured.md),
+> which erases the factory bootloader to remove the protection and puts
+> OpenFGBL in its place. Your backup cannot include the protected
+> bootloader, so restoring it later needs a separate copy.
 
-### CAN (no SWD)
+With a CAN connection, you can run the last command with your
+[CAN target](connection.md#can-targets) instead of `ble:ADDRESS`. Over
+SWD, `./run-ocd.sh as11 -c identify` shows the same information on its
+`Bootloader` and `SECURITY` lines.
 
-With a separate unmodified Air11 image as a reference, follow
-[CAN firmware dump](service_dump.md). Use the resulting `device-original.bin`
-as `as11.bin`.
+## 2. Back up the firmware
 
-While the device is in service mode, you can
-[back up its NOR chip or save just the OTA key](service_dump.md#optional-back-up-the-nor-chip-and-ota-key).
-The NOR is a small memory chip, separate from the firmware, holding data unique
-to your device (identity, factory calibration, the OTA key) that cannot be
-regenerated. [Later authenticated BLE updates](#later-ble-updates) need the key.
+The Air11's internal flash holds three blocks. The bootloader (`FGBL`)
+starts the device and installs updates. The model definition (`CONF`)
+sets the therapy modes, settings and limits that the device offers. The
+application (`APPL`) runs the device.
 
-## 3. Patch
+Step 3 builds Airbreak from the backup, and the same backup restores
+the factory firmware later. Keep an unchanged copy.
 
-For graphical patch selection and builds, use [AirBreaker](../airbreaker.md)
-and select `air11`. From a terminal:
+### Back up over SWD
+
+[Open the case](disassembly.md), [connect the programmer](connection.md#swd)
+and power the device from its own supply. Then run:
+
+```bash
+./run-ocd.sh as11 -c dump
+```
+
+OpenOCD saves the full 2 MiB image as `as11.bin`. On a protected device,
+it prints `WARNING: FGBL is protected` and saves `as11-apcx.bin`
+instead, which holds only `CONF` and `APPL`.
+
+> [!TIP]
+> **While the programmer is connected, [back up the NOR chip](openocd.md#back-up-the-nor-chip).**
+> It holds the serial number, sensor calibration, settings and Bluetooth
+> update key of this device. None of it is in the firmware backup, and
+> none of it can be taken from another device.
+
+### Back up over CAN
+
+This works only with 1.1.0. The factory bootloader cannot read firmware
+back, so you first replace it with one that can: OpenFGBL or, if you
+have an unmodified image of another Air11, the fgbl-service extension.
+[CAN backup](service_dump.md) covers both and ends with `as11-apcx.bin`.
+The new bootloader stays on the device, and step 4 uses it.
+
+> [!WARNING]
+> **Keep the device and adapter powered while the new bootloader
+> installs.** If the write is interrupted, the device may not start,
+> and recovery needs an opened case and an SWD programmer.
+
+> [!TIP]
+> **Before you leave service mode, [back up the NOR chip and the update key](service_dump.md#back-up-the-nor-chip-and-ota-key)**
+> over the same connection.
+
+### Use an existing image instead
+
+With 1.1.0, you can skip the backup and build from an unmodified 2 MiB
+image of another Air11 with the same bootloader. Check it with
+`python3 python/resmed_image.py info FILE` (the `Boot:` line), then copy
+it to `as11.bin`.
+
+## 3. Build Airbreak
+
+`make` builds from `as11.bin`, or from `as11-apcx.bin` if there is no
+`as11.bin`, and prints which file it used. Move away any older
+`as11.bin` that is not from this backup.
+
+With 1.1.0, build the standard image:
 
 ```bash
 make as11
 ```
 
-The patched image is written to:
-
-```text
-build/as11-patched.bin
-```
-
-Do not continue if the patcher reports an error or unexpectedly skips a
-selected patch.
-
-## 4. Flash
-
-### CAN (Path A, or Path B without SWD)
-
-Connect the USB-CAN adapter using the pass-through cable described in
-[Air11 CAN Connection](../../as11/can_connection.md#connector-and-pinout).
-For a serial SLCAN adapter:
+With 2.1.0, build it together with OpenFGBL, because the factory 2.1.0
+bootloader does not start a modified application. The first build asks
+you to accept the OpenFGBL license.
 
 ```bash
-python3 python/as11_flash.py flash \
-    -d can:/dev/ttyACM0 \
-    -f build/as11-patched.bin
+make as11 OPENFGBL=1
 ```
 
-The upload is verified before the image is applied. The device reboots when the
-update completes.
+The result is `build/as11-patched.bin`. To see which patches the
+default build contains and choose others, see
+[What each patch does](patching.md#what-each-patch-does).
 
-### SWD (Path B)
+To build in [AirBreaker](../airbreaker.md#building-a-firmware-image),
+select your backup as **Input firmware**. Tick **Build with OpenFGBL**
+for 2.1.0 and leave it off for 1.1.0.
 
-With the programmer attached:
+## 4. Install
+
+Install `build/as11-patched.bin` over the connection you used for the
+backup.
+
+### Install over SWD
+
+> [!WARNING]
+> **Do not use `flash_new` on a protected device.** If `_SBE` was `On`
+> or OpenOCD printed `FGBL is protected`, follow
+> [Factory-secured devices](factory_secured.md) instead. `flash_new`
+> would leave the factory 2.1.0 bootloader in place, and it would refuse
+> to start the patched application.
 
 ```bash
-./run-ocd.sh as11 -c "flash_new build/as11-patched.bin" -c shutdown
+./run-ocd.sh as11 -c "flash_new build/as11-patched.bin"
 ```
+
+OpenOCD verifies the write and restarts the device. The bootloader is
+replaced too: 1.1.0 gets the fgbl-service extension, which allows CAN
+backups and installation later, and 2.1.0 is replaced by OpenFGBL.
+
+### Install over CAN
+
+Close the clinical menu and put the device in standby. Replace `TARGET`
+with your [CAN target](connection.md#can-targets):
+
+| Bootloader on the device | Command |
+|---|---|
+| Factory 1.1.0, after using an existing image | `python3 python/as11_flash.py -d TARGET flash -f build/as11-patched.bin` |
+| fgbl-service extension or OpenFGBL, after a CAN backup | `python3 python/as11_flash.py -d TARGET service flash -f build/as11-patched.bin` |
+
+The device restarts to finish. Leave it powered until the home screen
+returns.
 
 ## 5. Verify
 
-Open the clinical menu and confirm that the expected therapy modes and settings
-are available.
+Hold two fingers on the home screen for three seconds to open the
+clinical menu. Under **Settings**, the
+[additional therapy modes](features.md#supported-therapy-modes) should be
+available. If you opened the case,
+[reassemble the device](disassembly.md#reassembly).
 
-## Restoring the Original Image
+> [!TIP]
+> **Later builds can go over [Bluetooth](flashing.md#bluetooth-updates)**,
+> without a cable or an open case.
 
-Over SWD:
+## Restoring the original firmware
 
-```bash
-./run-ocd.sh as11 -c "flash_new /path/to/as11-original.bin" -c shutdown
-```
+Install your backup from step 2 the same way you installed Airbreak, as
+described in [Restoring the original firmware](flashing.md#restoring-the-original-firmware).
+`as11-apcx.bin` restores `CONF` and `APPL` and keeps the installed
+bootloader.
 
-If the application still runs, the backup can also be restored over CAN. See
-[Restoring the Original Image](flashing.md#restoring-the-original-image).
+## Detailed guides
 
-## Later BLE Updates
-
-Installing official ResMed updates over Bluetooth (BLE) requires the
-device-specific OTA key. Retrieve it once, by either method:
-
-- **From an SWD session:** see
-  [Retrieving the local OTA key](../../as11/ota_protocol.md#retrieving-the-local-ota-key).
-- **From the device NOR over CAN:** read it in service mode; see
-  [back up the NOR chip and OTA key](service_dump.md#optional-back-up-the-nor-chip-and-ota-key).
-
-The key is optional: the standard patch also permits plain Bluetooth apply for
-later updates. See [Flashing](flashing.md#ble).
-
-## Detailed Guide
-
-| Guide | Content |
-|-------|---------|
-| [Disassembly](disassembly.md) | Opening the enclosure and reaching the SWD footprint |
-| [Connection](connection.md) | SWD wiring and optional CAN hardware |
-| [OpenOCD](openocd.md) | Firmware dump, optional OTA key, and RTC sync |
-| [CAN firmware dump](service_dump.md) | Closed-case firmware dump, NOR memory-chip backup, and OTA key over the bootloader service |
-| [Features](features.md) | Standard patch behavior and current limits |
-| [Patching](patching.md) | Build targets and patch selection |
-| [Flashing](flashing.md) | SWD, CAN, and BLE installation and restoring the original image |
+| Guide | What it covers |
+|---|---|
+| [Connections](connection.md) | Bluetooth pairing, CAN adapters and SWD wiring |
+| [Disassembly](disassembly.md) | Opening the case for SWD |
+| [SWD with OpenOCD](openocd.md) | Bootloader check, firmware and NOR backup, update key, clock |
+| [CAN backup](service_dump.md) | Backup through the power socket and service mode |
+| [Building](patching.md) and [Features](features.md) | Patch selection and build options |
+| [AirBreaker](../airbreaker.md) | Building and installing from a window |
+| [Installing firmware](flashing.md) | Every installation method, Bluetooth updates and restoring a backup |
+| [OpenFGBL](openfgbl.md) | The replacement bootloader on its own |
+| [Factory-secured devices](factory_secured.md) | Installation over a protected bootloader and recovery |

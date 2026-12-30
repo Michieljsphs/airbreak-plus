@@ -69,8 +69,8 @@ Windows users can prepare the common build environment with the
 |-------|-------|-------|
 | Quickstart | [Air10 Quickstart](docs/guide/quickstart.md) | [Air11 Quickstart](docs/guide/as11/quickstart.md) |
 | Disassembly | [Air10 disassembly](docs/guide/disassembly.md) | [Air11 disassembly](docs/guide/as11/disassembly.md) |
-| Connections | [SWD wiring](docs/guide/wiring.md) or [serial connection](docs/guide/serial_connection.md) | [SWD or CAN connection](docs/guide/as11/connection.md) |
-| Firmware dump | [OpenOCD](docs/guide/openocd.md) | [OpenOCD](docs/guide/as11/openocd.md) |
+| Connections | [SWD wiring](docs/guide/wiring.md) or [serial connection](docs/guide/serial_connection.md) | [Bluetooth, CAN or SWD](docs/guide/as11/connection.md) |
+| Firmware dump | [OpenOCD](docs/guide/openocd.md) | [OpenOCD](docs/guide/as11/openocd.md) or [CAN backup](docs/guide/as11/service_dump.md) |
 | Patching | [Air10 patching](docs/guide/patching.md) | [Air11 patching](docs/guide/as11/patching.md) |
 | Flashing | [Air10 flashing](docs/guide/flashing.md) | [Air11 flashing](docs/guide/as11/flashing.md) |
 
@@ -96,7 +96,7 @@ Windows users can prepare the common build environment with the
 | Document | Content |
 |----------|---------|
 | [as11_config](docs/tools/as11_config.md) | Configuration, RPC, streams, events, spools, and BLE pairing |
-| [as11_flash](docs/tools/as11_flash.md) | CAN/BLE firmware flashing and bootloader service storage access |
+| [as11_flash](docs/tools/as11_flash.md) | Firmware updates over CAN or BLE and storage access over CAN with the [fgbl-service extension](docs/guide/as11/features.md#fgbl-service) |
 | [CONF block format](docs/as11/conf_block_format.md) | Descriptor and schema structures |
 | [Variable reference](docs/as11/var_reference.tsv) | Cross-version variable names and metadata |
 | [as11_descriptors](docs/tools/as11_descriptors.md) | Offline firmware and CONF inspection |

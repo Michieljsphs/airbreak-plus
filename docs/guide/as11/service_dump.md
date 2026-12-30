@@ -1,225 +1,210 @@
-# CAN firmware dump
+# Air11 CAN backup
 
-Airbreak can read the complete 2 MiB internal flash over CAN without opening
-the device. This is an alternative to the standard SWD dump. It requires an
-unmodified Air11 image with a bootloader the service patch supports, referred
-to below as the **reference image**.
+With bootloader 1.1.0, you can back up an Air11 through its power
+socket without opening the case. The factory bootloader can install
+firmware over CAN but cannot read it back, so the backup starts by
+installing a bootloader that has a service mode for reading and writing
+flash. You then enter service mode, save the firmware and, while you
+are there, the NOR chip.
 
-> **Before you start:** This procedure replaces the bootloader, which starts
-> the device and applies firmware updates. If power or CAN communication is
-> lost while it is being written, the device may stop booting and require SWD
-> recovery. Keep the device and adapter powered until the update completes.
+> [!WARNING]
+> **Installing a bootloader must not be interrupted.** If power or the
+> connection drops during the write, the device may no longer start.
+> The only way back is then an [SWD programmer](#recover-from-a-failed-bootloader-write)
+> with the case open.
 
-The repository does not distribute ResMed firmware. The reference image may
-come from any AirSense 11 or AirCurve 11 unit whose bootloader the service
-patch supports; only its 128 KiB bootloader region is written to the device.
+You need a [CAN connection](connection.md#can) and the
+[build tools](patching.md#prerequisites). Replace `TARGET` in the
+commands with your [CAN target](connection.md#can-targets). If the
+device already has the fgbl-service extension or OpenFGBL, go straight
+to [Enter service mode](#enter-service-mode).
 
-## Why this works
+A device with the factory 2.1.0 bootloader cannot be backed up this
+way, because that bootloader accepts a replacement over CAN only if
+ResMed signed it. Back it up [over SWD](openocd.md#back-up-the-firmware)
+instead.
 
-The Air11 internal flash is divided into regions that the update path addresses
-independently:
+## Contents
 
-| Region | Content |
-|--------|---------|
-| FGBL | bootloader and lower update path |
-| CONF | model definition: descriptors, schemas, and product data |
-| APPL | application firmware: therapy control, user interface, drivers |
+- [Install a bootloader with service mode](#install-a-bootloader-with-service-mode)
+  - [OpenFGBL](#openfgbl)
+  - [fgbl-service extension](#fgbl-service-extension)
+- [Enter service mode](#enter-service-mode)
+- [Back up the firmware](#back-up-the-firmware)
+- [Back up the NOR chip and OTA key](#back-up-the-nor-chip-and-ota-key)
+- [Leave service mode](#leave-service-mode)
+- [Rebuild an original image](#rebuild-an-original-image)
+- [Remove the extension](#remove-the-extension)
+- [Recover from a failed bootloader write](#recover-from-a-failed-bootloader-write)
 
-Because the regions are independent, the reference image supplies only a
-service-enabled FGBL while the device keeps its own CONF and APPL. The service
-runs inside the bootloader, so it reads and writes flash even when the
-application cannot start. The factory bootloader cannot read flash back; the
-service patch adds the read path.
+## Install a bootloader with service mode
 
-## Requirements
+Use OpenFGBL unless you want to keep the factory bootloader. It needs
+nothing but the build tools, and its service mode also works over
+Bluetooth. The fgbl-service extension keeps the factory bootloader and
+adds a service mode to it, but you need an unmodified image from
+another Air11 to build it.
 
-- a complete, unmodified 2 MiB Air11 reference image
-- the Airbreak build tools, including `arm-none-eabi-gcc`
-- a [CAN connection](../../as11/can_connection.md)
-- an SWD programmer if bootloader recovery becomes necessary
+| Bootloader | You need | The device gets | Going back to the factory bootloader |
+|---|---|---|---|
+| [OpenFGBL](#openfgbl) (recommended) | Only the build tools | A replacement bootloader with service mode over CAN and Bluetooth | Needs a separate copy of the factory bootloader |
+| [fgbl-service extension](#fgbl-service-extension) | An unmodified image from another Air11 with bootloader 1.1.0, called the reference image below | The factory 1.1.0 bootloader with service mode over CAN | [Reinstall it](#remove-the-extension) from the reference image |
 
-## Prepare the bootloader
+Either way, the device keeps running its current application. Close the
+clinical menu and put the device in standby before you start.
 
-Check the reference image:
+### OpenFGBL
 
+[Build the OpenFGBL bootloader](openfgbl.md#build), then install it.
+`--include-bootloader` confirms that you mean to replace the
+bootloader:
+
+```bash
+python3 python/as11_flash.py -d TARGET flash --fgbl build/openfgbl/openfgbl-image.bin --include-bootloader
 ```
+
+The tool prints `MatchingFileUpgradeTriggered` when the device accepts
+the update. The device then restarts and installs it. **Keep the device
+and adapter powered until the home screen returns.**
+
+### fgbl-service extension
+
+First check the reference image. Its `Boot:` line must read
+`1.1.0.736edbdfd`, and the CRC of its bootloader block (`FGBL`) must
+show `ok`:
+
+```bash
 python3 python/resmed_image.py info reference.bin
 ```
 
-The `Boot:` line reports the image's bootloader; `info` refuses an image whose
-bootloader it does not recognize. The service patch supports specific
-bootloader builds and rejects an unsupported reference by its build ID.
+Build an image that contains only the fgbl-service patch:
 
-Build the compiled payloads:
-
-```
+```bash
 make as11-binaries
+python3 python/patch-airsense-s11.py reference.bin build/service-enabled.bin PATCH --all-patches n --patch-fgbl-service y
 ```
 
-Create an image containing only the bootloader service patch:
+If the patcher reports `patch-fgbl-service [OK]`, install just the
+bootloader from that image:
 
-```
-python3 python/patch-airsense-s11.py \
-    reference.bin build/service-enabled.bin PATCH \
-    --all-patches n \
-    --patch-fgbl-service y
+```bash
+python3 python/as11_flash.py -d TARGET flash --fgbl build/service-enabled.bin --include-bootloader
 ```
 
-Install the bootloader region. `--include-bootloader` is the deliberate
-confirmation required for a bootloader write, and `--block bootloader` keeps
-the write to that region.
-
-```
-python3 python/as11_flash.py flash \
-    -d can:/dev/ttyACM0 \
-    -f build/service-enabled.bin \
-    --block bootloader \
-    --include-bootloader
-```
-
-Before writing, `as11_flash` reads the device's running bootloader and stops if
-its flash layout differs from the reference image's, which would otherwise
-leave the existing CONF and APPL at the wrong offsets. Pass `--force` only when
-you are sure the layouts match.
+The device restarts and installs the extended bootloader. **Keep the
+device and adapter powered until the home screen returns.**
 
 ## Enter service mode
 
-1. Remove power from the device.
-2. Hold the physical Start/Stop button.
-3. Restore power while holding the button.
-4. Release the button when the status LED starts blinking.
+With the application running, this command restarts the device straight
+into service mode:
 
-Alternatively, start the CAN entry burst:
-
-```
-python3 python/as11_flash.py \
-    -d can:/dev/ttyACM0 service enter
+```bash
+python3 python/as11_flash.py -d TARGET service enter
 ```
 
-Restore power while the command is running. It stops the burst as soon as
-service mode responds.
+Once the service answers, the command prints its `Service:` and `FGBL:`
+versions. If the application does not start, run the same command and
+switch the device on while it waits, which it does for up to 30 seconds.
+You can also hold Start/Stop while connecting power and release it when
+the status light starts blinking.
 
-Confirm that the service responds:
+## Back up the firmware
 
-```
-python3 python/as11_flash.py \
-    -d can:/dev/ttyACM0 service info
-```
+To build Airbreak, you need the model definition (`CONF`) and the
+application (`APPL`). Save them and check the result:
 
-## Dump the internal flash
-
-```
-python3 python/as11_flash.py \
-    -d can:/dev/ttyACM0 service read-flash device-dump.bin
-```
-
-Check the dump:
-
-```
-python3 python/resmed_image.py info device-dump.bin
+```bash
+python3 python/as11_flash.py -d TARGET service read-flash as11-apcx.bin APCX
+python3 python/resmed_image.py info as11-apcx.bin
 ```
 
-The output must identify a complete Air11 image and show `ok` for all three
-block CRCs. The bootloader in this dump includes the service patch.
+Every CRC in the output should show `ok`. Keep an unchanged copy of
+`as11-apcx.bin`.
 
-## Rebuild an unmodified image
+You can also save all three blocks in one 2 MiB file. Keep in mind that
+its bootloader is the one you have just installed, not the factory one:
 
-The dump contains the service-enabled bootloader. Replace that region with the
-unmodified bootloader from the reference image before using the dump as patcher
-input:
-
-```
-python3 python/resmed_image.py replace \
-    device-dump.bin device-original.bin \
-    --fgbl reference.bin
+```bash
+python3 python/as11_flash.py -d TARGET service read-flash device-dump.bin
 ```
 
-Use `device-original.bin` as the input for normal patching. It combines the
-stock bootloader from the reference image with the model definition and
-application firmware dumped from the device.
+To build Airbreak from a full backup that contains the fgbl-service
+extension, [rebuild an original image](#rebuild-an-original-image)
+first.
 
-See the [`resmed_image.py` reference](../../tools/resmed_image.md) for other
-file operations.
+## Back up the NOR chip and OTA key
 
-## Optional: back up the NOR chip and OTA key
+The separate NOR chip holds the data that belongs to this particular
+device: its serial number, factory calibration, your settings and
+recordings, and the key for authenticated Bluetooth updates. Save the
+whole chip while you are in service mode:
 
-Beside the main firmware, the device has a second memory chip: a 16 MiB NOR
-flash. It stores data unique to this unit, including its identity, factory
-calibration, settings and recordings, and the device-specific OTA key. None of
-it can be regenerated, so it is worth backing up while the service is reachable.
-
-Read the complete NOR:
-
-```
-python3 python/as11_flash.py \
-    -d can:/dev/ttyACM0 service read-nor device-nor.bin
+```bash
+python3 python/as11_flash.py -d TARGET service read-nor device-nor.bin
 ```
 
-For authenticated Bluetooth updates, you can save just the OTA key instead:
+A complete backup is 16 MiB. If you only need the Bluetooth update key,
+save just that:
 
-```
-python3 python/as11_flash.py -d can:/dev/ttyACM0 service ota-key ota-key.hex
-```
-
-If you already have the NOR backup, use
-`python3 python/as11_nor_tool.py device-nor.bin key-get OTA -o ota-key.hex` offline.
-Store the key against a Bluetooth device alias for later updates:
-
-```
-python3 python/as11_config.py devices ota-key <alias> --key-file ota-key.hex
+```bash
+python3 python/as11_flash.py -d TARGET service ota-key ota-key.hex
 ```
 
-See [Retrieving the local OTA key](../../as11/ota_protocol.md#retrieving-the-local-ota-key)
-for key handling and [`as11_nor_tool.py`](../../tools/as11_nor_tool.md) for other
-NOR contents.
+Keep both files private, because they contain your device's keys.
 
 ## Leave service mode
 
-Stop the CAN burst or release the Start/Stop button, then reset the device
-through the service:
+Restart the device into its application:
 
-```
-python3 python/as11_flash.py \
-    -d can:/dev/ttyACM0 service reset
+```bash
+python3 python/as11_flash.py -d TARGET service reset
 ```
 
-The normal application starts after the reset.
+Leave the new bootloader on the device. You will install Airbreak
+through the same service mode, as described in
+[Installing firmware](flashing.md#can-in-service-mode). Next,
+[build Airbreak](patching.md) from `as11-apcx.bin`.
 
-## Restore the stock bootloader
+## Rebuild an original image
 
-To remove the service extension, install only the unmodified bootloader from
+A full backup made after installing the fgbl-service extension contains
+your `CONF` and `APPL` together with the extended bootloader. To get a
+full image with the factory bootloader again, take the bootloader from
 the reference image:
 
-```
-python3 python/as11_flash.py flash \
-    -d can:/dev/ttyACM0 \
-    -f reference.bin \
-    --block bootloader \
-    --include-bootloader
+```bash
+python3 python/resmed_image.py replace device-dump.bin device-original.bin --fgbl reference.bin
 ```
 
-The model definition and application firmware remain unchanged.
-Button-selected service mode is no longer available after the stock bootloader
-starts.
+`device-original.bin` combines your `CONF` and `APPL` with the factory
+1.1.0 bootloader. Save it as `as11.bin` to build from it. The device
+itself keeps the extension.
 
-## Recover a failed bootloader update
+## Remove the extension
 
-If the device no longer boots, connect an SWD programmer as described in the
-[connection guide](connection.md#swd) and start OpenOCD:
+To return the device to the plain factory 1.1.0 bootloader, reinstall it
+from the reference image. Service mode, and with it CAN backups, will no
+longer be available. Put the device in standby first.
 
-```
-./run-ocd.sh as11
-```
-
-In the OpenOCD console, write only the bootloader from the reference image:
-
-```
-flash_fgbl reference.bin
+```bash
+python3 python/as11_flash.py -d TARGET flash --fgbl reference.bin --include-bootloader
 ```
 
-`flash_fgbl` accepts a complete 2 MiB image or a separate 128 KiB bootloader
-block. It writes and verifies only the bootloader region.
+**Keep the device and adapter powered until the home screen returns.**
 
-## Next
+## Recover from a failed bootloader write
 
-- [Patching](patching.md)
+If the device no longer starts after an interrupted bootloader write,
+[open the case](disassembly.md), [connect an SWD programmer](connection.md#swd)
+and [install OpenOCD](openocd.md#before-you-start). Then write only the
+bootloader again, from `reference.bin` for the factory 1.1.0 bootloader
+or from `build/openfgbl/openfgbl-image.bin` for OpenFGBL:
+
+```bash
+./run-ocd.sh as11 -c "flash_fgbl reference.bin"
+```
+
+OpenOCD verifies the write and restarts the device. Check that the home
+screen appears before you
+[reassemble the device](disassembly.md#reassembly).
