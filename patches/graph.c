@@ -130,6 +130,11 @@ typedef struct {
 	 * and whether the first sweep has been completed.
 	 */
 	uint8 p0, swept;
+	/* Waiting for the start pressure: the value seen, and for how many
+	 * ticks it has stayed within 0.1 cmH2O of it.
+	 */
+	uint8 anchor;
+	uint8 settled;
 	/* Therapy timer at the start, so the first sweep begins at the left. */
 	int start;
 	short top, bottom;
@@ -201,6 +206,15 @@ STATIC void trace_rescale(trace_state_t *s) {
 	s->pressure_span = pressure_spans[j];
 }
 
+/* First-sweep scale for a start pressure of v (0.1 cmH2O): bottom edge 0. */
+STATIC void trace_first_scale(trace_state_t *s, int v) {
+	const int span = max(v / 10, 1);
+	if (s->pressure_span != span || s->pressure_low != span * 10)
+		s->rescaled = 1;
+	s->pressure_span = span;
+	s->pressure_low = span * 10;
+}
+
 STATIC void trace_tick(therapy_worker *node) {
 	trace_state_t *s = (trace_state_t *)node;
 	if (*therapy_mode == MODE_OFF) {
@@ -217,31 +231,36 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->rescaled = 1;
 		s->p0 = 0;
 		s->swept = 0;
+		s->anchor = 0;
+		s->settled = 0;
 		s->start = *pap_timer;
 		s->head = 0;
 		s->flow_scale = 40;
 		s->pressure_low = 0;
 		s->pressure_span = 15;
 	}
-	/* First sweep: the middle line is the ramp's start pressure (EPAP
-	 * without ramp), read once the therapy task has set it. Nothing is
-	 * drawn, and the sweep does not begin, until the blower has reached
-	 * that pressure: the spin-up from zero would only draw a steep line
-	 * from the bottom corner. The sweep then starts at the left edge with
-	 * the middle line on the start pressure and room for the ramp above.
-	 * No rescale before the first wrap.
+	/* First sweep: the bottom edge is 0 cmH2O and the middle line the start
+	 * pressure (the ramp's start, EPAP without ramp), so the blower spinning
+	 * up shows in the bottom half. The reference before the ramp gives the
+	 * scale at once; once the ramped reference has stood still for a second
+	 * the scale is made exact. No rescale before the first wrap.
 	 */
 	if (!s->swept && !s->p0) {
-		const int v = (int)(*cmd_epap_ramp * 10.0f);
-		if (v < 10 || (int)(p_command * 10.0f) + 5 < v)
-			return;
-		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
-		s->p0 = min(v, 255);
-		s->pressure_low = s->p0;
-		s->pressure_span = 10;
-		s->rescaled = 1;
-		s->start = *pap_timer;
-		s->head = 0;
+		int v = (int)(*cmd_epap * 10.0f);
+		if (v >= 10) {
+			v = min(v, 255);
+			trace_first_scale(s, v);
+		}
+		v = min((int)(*cmd_epap_ramp * 10.0f), 255);
+		if (v < 10 || v > s->anchor + 1 || v + 1 < s->anchor) {
+			s->anchor = min(max(v, 0), 255);
+			s->settled = 0;
+		} else if (s->settled < 100) {
+			s->settled++;
+		} else if (p_actual + 1.0f >= p_command) {
+			s->p0 = v;
+			trace_first_scale(s, v);
+		}
 	}
 	const unsigned column = (unsigned)(*pap_timer - s->start) /
 				TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
