@@ -34,6 +34,8 @@ extern const unsigned short wrapper_limit_max_pdiff_asv_sens_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_eps_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_exhale_shape_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_var_id;
+extern const unsigned short wrapper_limit_max_pdiff_fl_boost_var_id;
+extern const unsigned short wrapper_limit_max_pdiff_ffl_var_id;
 
 STATIC bool custom_g8_toggle(unsigned short var_id, bool fallback) {
   return (var_id == 0xFFFFu) ? fallback : (variable_get_by_id((int)var_id) != 0);
@@ -69,6 +71,9 @@ typedef struct {
   int mode;
   vauto_state_t vauto_state;
   float asv_max, asv_sens, eps, exhale_shape, exhale_lag, exhale_ps;
+  float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
+  float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
+  float fl_ps; // FL Boost support for the current breath (cmH2O)
   float inhale_power; // Inh. Shape exponent; 1 keeps the stock inspiratory phase
   bool custom_enabled, custom_tc;
   volatile bool settings_dirty;
@@ -108,6 +113,8 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   static const float inhale_powers[8] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f, 6.0f};
   const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_inhale_shape_var_id, 0);
   s->inhale_power = rise > 7u ? 1.0f : inhale_powers[rise];
+  s->fl_boost_max = wrapper_limit_max_pdiff_ffl_var_id == 0xFFFFu ? 0.0f :
+                    custom_var_raw(wrapper_limit_max_pdiff_fl_boost_var_id, 0) / 50.0f;
 }
 
 STATIC void init_breath_controller(breath_controller_t *s) {
@@ -144,6 +151,30 @@ STATIC void breath_mode(therapy_worker *node) {
 STATIC void reset_vauto_state(breath_controller_t *s) {
   init_asv_data(&s->asv);
   init_features(&s->features);
+  s->fl_level = 0.0f;
+  s->fl_ps = 0.0f;
+}
+
+// FL Boost: the firmware's fuzzy flow-limitation index (FFL, 0.00-1.00) is
+// sampled once per breath. A fast-attack, slow-release average ignores single
+// flattened breaths, follows sustained flow limitation within a few breaths, and
+// keeps support for a while after the airway opens so the boost does not
+// oscillate on and off with its own effect.
+#define FL_ATTACK 0.15f // per breath while FFL is above the average
+#define FL_RELEASE 0.03f // per breath while FFL is below the average
+#define FL_START 0.05f // average where FL Boost starts
+#define FL_FULL 0.25f // average where FL Boost reaches the setting
+
+STATIC void update_fl_boost(breath_controller_t *s) {
+  if (!(s->fl_boost_max > 0.0f)) {
+    s->fl_level = 0.0f;
+    s->fl_ps = 0.0f;
+    return;
+  }
+  float ffl = clamp01(variable_get_by_id((int)wrapper_limit_max_pdiff_ffl_var_id) / 100.0f);
+  float rate = ffl > s->fl_level ? FL_ATTACK : FL_RELEASE;
+  s->fl_level += (ffl - s->fl_level) * rate;
+  s->fl_ps = s->fl_boost_max * remap01c(s->fl_level, FL_START, FL_FULL);
 }
 
 STATIC void breath_prepare(therapy_worker *node) {
@@ -278,17 +309,22 @@ void MAIN start() {
     if (tr->st_just_started) {
       feat->final_ips = 0.0f;
       feat->peak_ps = vauto_ps;
+      update_fl_boost(s);
     }
     // Inh. Shape bends the stock phase forward: 1 - (1 - phase)^n keeps its
     // start and end, and so its breath-by-breath timing, but reaches full
     // support sooner. Level 0 (n = 1) leaves the phase untouched.
     const float inhale1 = inhale_phase(ps1, s->inhale_power);
-    float base_ps = remap(inhale1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
+    // FL Boost rises along the same phase as the base shape and adds to it, so
+    // it arrives exactly as fast as the rest of the inspiratory pressure.
+    const float shape_ps = remap(inhale1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
+    float base_ps = shape_ps + s->fl_ps * clamp01(inhale1);
     new_ps = base_ps;
     if (asv_max > 0.0f) {
       float new_ps1 = reshape_vauto_ps(inhale1, asv->asv_factor);
       float boosted_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, vauto_ps - INSTANT_PS) + INSTANT_PS*asv->asv_factor;
-      new_ps = clamp(boosted_ps, base_ps, base_ps + asv_max);
+      // ASV Max stays relative to the unboosted shape: the larger of the two boosts wins.
+      new_ps = max(base_ps, min(boosted_ps, shape_ps + asv_max));
     }
 
     feat->ips_fa = 0.0f;
