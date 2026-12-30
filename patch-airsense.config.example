@@ -59,6 +59,18 @@
 # With custom settings, a menu row is added when a reclaimed variable is free.
 # --vauto-inhale-shape 0
 
+# Start PS: pressure support at the start of the ramp, rising to the set PS by
+# the end of the ramp, in VAuto, S, ST, T and PAC. --start-ps: off, or 0..10
+# cmH2O in steps of 0.2 (0 ramps from no support). With custom settings, a
+# menu row is added when a reclaimed variable is free.
+# --patch-start-ps n
+# --start-ps off
+
+# Ramp Hold: with a fixed Ramp Time, hold the ramp start pressure (and Start PS)
+# for the first half of the ramp time, then raise both to normal over the second
+# half, in VAuto, S, ST, T and PAC. Ramp Auto is unchanged. No menu row.
+# --patch-ramp-hold n
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 

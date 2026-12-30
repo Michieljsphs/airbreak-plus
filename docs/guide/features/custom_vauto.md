@@ -381,7 +381,7 @@ not the value selected in the menu.
 Start PS (the pressure support rising over the ramp) and Ramp Hold (holding a
 fixed ramp at its start for the first half) are no longer part of Custom VAuto.
 They are a separate patch, [Start PS](start_ps.md) (`--patch-start-ps`,
-`--start-ps`, `--ramp-hold`), which also works in S, ST, T and PAC and with
+`--start-ps`, `--patch-ramp-hold`), which also works in S, ST, T and PAC and with
 Custom VAuto off. With Custom VAuto on, Start PS scales the support Custom
 VAuto shaped, boosts included.
 

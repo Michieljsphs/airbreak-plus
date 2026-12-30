@@ -48,6 +48,17 @@ Settings are assigned when their corresponding patch or payload is active.
 | [Warm-up temperature](guide/features/general.md#warm-up-timer) | Warm-up Timer | first free of RDM, RCW, RDF, RDT, RTI | g[4] | CSG |
 | [Warm-up temperature](guide/features/general.md#warm-up-timer) | (no row) time kept by the Home hold | first free of RPW, RSA, RXW, RPF | g[8] | CSG |
 | [Warm-up temperature](guide/features/general.md#warm-up-timer) | (no row) Home hold hand-over | first free of RSA, RPW, RXW, RPF | g[8] | CSG |
+| [Start PS](guide/features/start_ps.md) | Start PS | first free of RDF, RDM, RCF, RCW, RCH | g[4] | CSG |
+
+### Start PS slot
+
+Start PS has no fixed variable. After every other active feature has claimed
+its variables, it takes the first free one of `RDF`, `RDM`, `RCF`, `RCW` and
+`RCH` (the iVAPS AutoEPAP, Backlight, Fall Time and Target RH slots). With
+all of those features in the build there is no free slot: Start PS then has
+no menu row and uses the `--start-ps` value from patching. The chosen slot is
+shown in the verbose patch log (`Start PS: ...`). When a later build gives the
+slot back to its own feature, the stored Start PS value is not carried over.
 
 
 ### Dynamic slot choice

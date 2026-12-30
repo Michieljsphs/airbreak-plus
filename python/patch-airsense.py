@@ -187,9 +187,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
                  palette_colors=None,
                  vauto_inhale_shape=0,
-                 warmup_plate_temp='auto', warmup_time=30):
+                 warmup_plate_temp='auto', warmup_time=30, start_ps=-1.0):
         self.asf = asf
         self.target_rh_percent = target_rh
+        self.start_ps = start_ps  # --start-ps in cmH2O, negative for off
+        self.start_ps_enabled = False  # --patch-start-ps (Ramp Hold alone has no menu row)
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
         self.palette_colors = palette_colors or {}
@@ -1413,6 +1415,57 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._encode_thumb_bl(site, sym('custom_menu_editor_update')),
             'enum editor cleanup', accept_existing=True)
 
+    # Reclaimed g[4] variables Start PS may use, in order of preference. A slot
+    # is free when its owning feature is not part of the build.
+    START_PS_G4_CANDIDATES = ('RDF', 'RDM', 'RCF', 'RCW', 'RCH')
+
+    def _start_ps_raw(self):
+        """Start PS as stored by the menu variable, validated.
+
+        0 is off. n > 0 is a start PS of (n - 10) / 50 cmH2O, one step above
+        zero, so a Start PS of 0.0 is distinct from off. --start-ps is
+        negative for off.
+        """
+        if self.start_ps < 0:
+            return 0
+        raw = int(round(self.start_ps * 50))
+        if not 0 <= raw <= 500 or raw % 10:
+            raise ValueError('--start-ps must be off or 0..10 cmH2O in steps of 0.2')
+        return raw + 10
+
+    def custom_patch_settings_start_ps(self):
+        """Expose Start PS in a free reclaimed g[4] slot, if there is one.
+
+        Runs after every other feature has claimed its variables, so the free
+        slot is decided by the actual build. Without a free slot the patched
+        --start-ps default is used and there is no menu row.
+        """
+        payload = 'start_ps'
+        if not self.start_ps_enabled:
+            return  # only Ramp Hold installed the payload
+        raw = self._start_ps_raw()
+        slot = self.custom_first_free_g4_var(self.START_PS_G4_CANDIDATES)
+        if slot is None:
+            self._custom_detail('Start PS: no free reclaimed g[4] slot, no menu row; '
+                                'using the patched default')
+            return
+        var = self.custom_claim_g4_var(slot, 'start_ps')
+        label = self.redefine_fw_string(-1, {0: 'Start PS'}, 'start_ps_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        cmh2o_units = self.asf.read_u16(self.asf.find_var('IPC') + self.asf.G4_UNITS_STR)
+        # Stored 0 = Off, n > 0 = (n - 10) / 50 cmH2O; the menu formatter shows
+        # the Off, 0.0, 0.2, ... steps (max 510 = 10.0 cmH2O).
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, raw,
+                             510, 0, 1, 50, 10, cmh2o_units)
+        # Below the stock ramp "Start EPAP" row, in every mode the payload ramps.
+        self.custom_menu_add('comfort', var,
+                             self.mop_bitmask('S', 'ST', 'T', 'PAC', 'VAuto'),
+                             off_below_zero=True, after=stock('STV'))
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16(payload, 'start_ps_var_id', vid)
+        self._custom_detail('Start PS: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
+
     def custom_patch_settings_vauto(self):
         """Expose reclaimed custom VAuto settings and pass their var_ids to the wrapper."""
         # Claim stable storage-backed variables and allocate localized
@@ -2114,6 +2167,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
             # Last: picks a free g[4] slot after all other claims.
             ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_inhale),
+
+            # After Inh. Shape, before the Warm-up Timer: next free g[4] slot.
+            ('start_ps', self.custom_patch_settings_start_ps),
 
             # Last: it takes whichever candidate slot the features above left free.
             ('warmup_temp', self.custom_patch_settings_warmup_temp),
@@ -3472,6 +3528,57 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         details.append('Inh. Shape default: level %d at 0x%08X' % (self._vauto_inhale_shape_raw(), addr))
         return PatchOutcome.ok(None, *details)
 
+    def _install_start_ps(self):
+        """Install the Start PS payload (also used by Ramp Hold) in the limiter slot."""
+        ver = self._payload_version_key()
+        # Final pressure limiter slot, the same one the Custom VAuto wrapper
+        # takes. Start PS runs around the wrapper when both are applied.
+        sites = {
+            '0302': 0xf8a24,
+            '0305': 0xf916c,
+            '0306': 0xf9170,
+            '0401': 0xf93d0,
+            '0402': 0xf9648,
+        }
+        fptr = sites.get(ver)
+        if fptr is None:
+            return None
+        elf_path = self._require_versioned_artifact('start_ps', 'elf')
+        allowed = {self._elf_symbol_addr(elf_path, 'pressure_limit_max_difference') | 1}
+        if 'wrapper_limit_max_pdiff' in self.applied_payloads:
+            wrapper = self._require_versioned_artifact('wrapper_limit_max_pdiff', 'elf')
+            allowed.add(self._elf_symbol_addr(wrapper, 'start') | 1)
+        current = self.asf.read_u32(fptr)
+        if current not in allowed:
+            raise ValueError('Start PS: unexpected pressure limiter pointer 0x%08X at 0x%08X' %
+                             (current, self.asf.FLASH_BASE + fptr))
+        details = list(self._inject_function_pointer_payload(
+            'start_ps', fptr, 'pressure limiter pointer', 'start_ps_original_handler'))
+        raw = self._start_ps_raw() if self.start_ps_enabled else 0
+        addr = self._write_payload_u16('start_ps', 'start_ps_default', raw)
+        details.append('Start PS default: %s at 0x%08X' %
+                       ('off' if not raw else '%.1f cmH2O' % self.start_ps, addr))
+        return details
+
+    def patch_start_ps(self):
+        """Ramp the pressure support from Start PS to the set PS during the ramp."""
+        self.start_ps_enabled = True
+        details = self._install_start_ps()
+        if details is None:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        return PatchOutcome.ok(None, *details)
+
+    def patch_ramp_hold(self):
+        """Hold a fixed ramp at its start for the first half of the ramp time."""
+        details = []
+        if 'start_ps' not in self.applied_payloads:
+            details = self._install_start_ps()
+            if details is None:
+                return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        addr = self._write_payload_u16('start_ps', 'start_ps_ramp_hold', 1)
+        details.append('Ramp Hold: on at 0x%08X' % addr)
+        return PatchOutcome.ok(None, *details)
+
     def patch_lcd_ili9325(self):
         """Universal ILI9325/ILI9328 + ILI9341 LCD driver"""
         sites = {
@@ -4473,7 +4580,8 @@ def run_patcher(args, detail_log=None):
                                 vauto_inhale_shape=args.vauto_inhale_shape,
                                 palette_colors=args.palette_colors,
                                 warmup_plate_temp=args.warmup_plate_temp,
-                                warmup_time=args.warmup_time)
+                                warmup_time=args.warmup_time,
+                                start_ps=args.start_ps)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 
