@@ -41,7 +41,8 @@ pre-trigger assist, and Custom T/C are disabled.
 | ASV Max | `RCM` | 0.0 to 10.0 cmH2O, step 0.2 | 3.0 cmH2O | Therapy | VAuto | Limits adaptive boost above the custom base pressure shape; zero disables adaptive boost | `2 * VAuto PS` |
 | ASV Sens | `RXM` | Very Low, Low, Med, High, Very High | Med | Therapy | VAuto | Scales the adaptive controller response | Med |
 | EPS | `RDH` | 0.0 to 3.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Maximum exhale relief below EPAP; zero disables relief | 1.0 cmH2O |
-| Exh. Shape | `RDW` | 0 to 7, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
+| Inh. Shape | `RDT` | 0 to 7, step 1 | 0 | Therapy | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | 0 |
+| Exh. Shape | `RDW` | 0 to 14, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
 | Custom T/C | `RPH` | Off, On | Off | Therapy | S, ST, VAuto, PAC | Uses custom multi-signal trigger and flow-shape cycle decisions | On where supported by the runtime path |
 
 Firmware variable assignments and persistence are listed in the
@@ -59,6 +60,35 @@ ASV Sens uses these controller multipliers:
 
 Ti Min remains a normal VAuto timing setting. It is not used as the Custom VAuto
 enable switch.
+
+## Breath shape: Inh. Shape, Exh. Shape and EPS
+
+Three settings shape each breath. Each one owns its own part of the breath,
+and all three keep following your breathing: a short breath stays short, a
+long breath stays long.
+
+<p align="center">
+  <img src="../../images/custom-vauto-breath-shape.png" alt="Effect of Inh. Shape, Exh. Shape and EPS on one breath" width="560">
+</p>
+
+| Part of the breath | Setting | Higher value |
+|--------------------|---------|--------------|
+| Breathing in | Inh. Shape (0 to 7) | Full support is reached sooner |
+| Start of breathing out | Exh. Shape (0 to 14) | Support lets go more slowly |
+| Middle of breathing out | EPS (cmH2O) | Pressure may dip further below EPAP |
+
+- **Inh. Shape** 0 is the normal VAuto rise. Higher levels feel closer to the
+  quick rise of S mode with a short Rise Time.
+- **Exh. Shape** 0 drops the support fastest, 3 follows the normal VAuto fall,
+  7 holds the support longer. Levels 8 to 14 start to fall at the same moment as
+  level 7 but more gently, so the pressure eases down to EPAP.
+- **EPS** dips at most the set value below EPAP. The dip fades as the lungs
+  empty, so the pressure is back at EPAP before the next breath. After a
+  boosted breath the dip is smaller.
+
+Inh. Shape 0, Exh. Shape 3 and EPS 0 come closest to the normal VAuto shape. Change
+one setting at a time. A high Inh. Shape with a low Exh. Shape gives a short,
+sharp pulse; if that feels like a push, raise Exh. Shape or lower Inh. Shape.
 
 ## Therapy behavior
 
@@ -97,6 +127,37 @@ base(x) = 0.45 + lerp(e, PS - 0.45, x)
 At full inspiration, `base(1) = PS`. During the transition, the custom curve
 connects the expiratory offset to the configured support. This base shape
 remains active when ASV Max is zero.
+
+### Inh. Shape
+
+Stock VAuto raises the support gradually over the whole inhale. The rise
+follows each breath: a short inhale gets a quick rise, a long inhale a slow
+one. Inh. Shape keeps that, but brings the support in sooner. It bends the
+stock pressure phase `x` (0 at the start of the inhale, 1 at full support)
+before the shapes above use it:
+
+```text
+x_inhale = 1 - (1 - x)^n
+```
+
+| Level | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|-------|---|---|---|---|---|---|---|---|
+| n | 1 | 1.25 | 1.5 | 1.75 | 2 | 3 | 4 | 6 |
+
+Level 0 is the stock rise. Each level still starts at the start of the inhale
+and ends at full support when the stock phase does, so the timing of each
+breath is kept; only the part in between moves forward. A fractional n is the
+mix of the two whole-number curves around it, for example n = 1.5 is half of
+n = 1 and half of n = 2. The low levels are close together on purpose, so the
+first steps are small. The adaptive boost uses `x_inhale` too. The exhale
+part is not changed.
+
+Because the rise follows each breath, the effect in seconds depends on how
+long you breathe in. As a rough guide, level 7 reaches 90% of the support in
+about a third of the time level 0 needs. Inh. Shape cannot be faster than about
+0.25 s, because the stock phase only starts once VAuto has detected the inhale.
+
+A stored value outside 0 to 7 counts as level 0.
 
 ### Adaptive boost
 
@@ -166,7 +227,7 @@ relief = max(0, EPS - 0.25 * max(0, peak_support - PS))
 ```
 
 The relief fades with remaining integrated breath volume and with current and
-recent expiratory timing. Exh. Shape controls the descent between peak support
+recent expiratory timing. Exh. Shape (0 to 14) controls the descent between peak support
 and the expiratory offset. Higher levels hold more support during this descent:
 
 ```text
@@ -183,9 +244,25 @@ Level 0 gives the original custom curve `0.25*xc + 0.75*xc^2`;
 level 3 follows the stock curve between the custom pressure endpoints; level 7
 gives `2*xc - xc^2`.
 
+Levels 8 to 14 use the stock fall (level 3) as the target, and the pressure
+follows it through a time lag. It starts to drop as early as at level 7, but
+falls more gently at each level:
+
+```text
+tau = (0.16 s + 0.07 s * (level - 8)) * clamp(recent exhale time / 2 s, 0.5, 1.5)
+p   = p + (target - p) * min(1, 0.01 s / tau)      each 10 ms tick, never rising
+```
+
+Level 8 lags 0.16 s and level 14 about 0.58 s for a 2 s exhale; with shorter
+exhales the lag shrinks, so the pressure still settles near EPAP before the
+next breath (on recorded breaths level 14 is about 0.3 cmH2O above EPAP when the
+next inhale starts). A stored value above 14 counts as level 0.
+
 During expiration, the wrapper also projects flow approximately 80 ms ahead.
 When the projected flow crosses the trigger threshold and current flow is
-positive, it can add 0.2 or 0.4 cmH2O of support before the detected inspiration.
+positive, it can add 0.2 or 0.4 cmH2O of support before the detected inspiration. This
+assist only starts once the flow of the current exhale has gone below
+-3 L/min, so it cannot lift the pressure right after the inhale ends.
 
 ### Trigger and cycle
 

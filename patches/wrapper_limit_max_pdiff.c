@@ -33,6 +33,7 @@ extern const unsigned short wrapper_limit_max_pdiff_asv_max_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_asv_sens_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_eps_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_exhale_shape_var_id;
+extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_var_id;
 
 STATIC bool custom_g8_toggle(unsigned short var_id, bool fallback) {
   return (var_id == 0xFFFFu) ? fallback : (variable_get_by_id((int)var_id) != 0);
@@ -67,7 +68,8 @@ typedef struct {
   features_t features;
   int mode;
   vauto_state_t vauto_state;
-  float asv_max, asv_sens, eps, exhale_shape;
+  float asv_max, asv_sens, eps, exhale_shape, exhale_lag, exhale_ps;
+  float inhale_power; // Inh. Shape exponent; 1 keeps the stock inspiratory phase
   bool custom_enabled, custom_tc;
   volatile bool settings_dirty;
   bool reset;
@@ -93,7 +95,19 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   s->asv_max = custom_var_raw(wrapper_limit_max_pdiff_asv_max_var_id, 0) / 50.0f;
   s->asv_sens = custom_asv_sens_multiplier();
   s->eps = custom_var_raw(wrapper_limit_max_pdiff_eps_var_id, 50) / 50.0f;
-  s->exhale_shape = -0.75f + 0.25f * custom_var_raw(wrapper_limit_max_pdiff_exhale_shape_var_id, 0);
+  // Exh. Shape levels 0-7 slide the quadratic term from -0.75 to 1.0. Levels
+  // 8-14 follow the stock fall (level 3) through a time lag of 0.16-0.58 s, so
+  // the pressure starts to drop as early as level 7 but falls more gently. A
+  // value above 14 counts as level 0.
+  unsigned exh = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_exhale_shape_var_id, 0);
+  if (exh > 14u) { exh = 0; }
+  s->exhale_shape = exh > 7u ? 0.0f : -0.75f + 0.25f * (float)exh;
+  s->exhale_lag = exh > 7u ? 0.16f + 0.07f * (float)(exh - 8u) : 0.0f; // s at a 2 s exhale
+  // Inh. Shape level 0-7 selects the exponent of 1 - (1 - phase)^n. A value
+  // outside 0-7 counts as level 0. Exponents per level: 1 1.25 1.5 1.75 2 3 4 6.
+  static const float inhale_powers[8] = {1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f, 4.0f, 6.0f};
+  const unsigned rise = (unsigned)custom_var_raw(wrapper_limit_max_pdiff_inhale_shape_var_id, 0);
+  s->inhale_power = rise > 7u ? 1.0f : inhale_powers[rise];
 }
 
 STATIC void init_breath_controller(breath_controller_t *s) {
@@ -223,6 +237,19 @@ STATIC float reshape_vauto_ps(float ps1, float mult) {
 }
 
 
+// 1 - (1 - x)^n on the clamped phase; n = 1 returns x unchanged. A fractional
+// n blends the curves of the two whole exponents around it.
+STATIC float inhale_phase(float x, float n) {
+  if (!(n > 1.0f)) { return x; }
+  const float rest = 1.0f - clamp01(x);
+  int whole = (int)n;
+  const float frac = n - (float)whole;
+  float rest_n = rest;
+  while (--whole > 0) { rest_n *= rest; }
+  // rest_n is rest^floor(n); one more factor gives the next whole exponent.
+  return 1.0f - rest_n * (1.0f - frac * (1.0f - rest));
+}
+
 void MAIN start() {
   breath_controller_t *s = find_breath_controller();
   if (!s || s->vauto_state != VAUTO_ACTIVE || !(vauto_ps > 0.0f)) {
@@ -252,10 +279,14 @@ void MAIN start() {
       feat->final_ips = 0.0f;
       feat->peak_ps = vauto_ps;
     }
-    float base_ps = remap(ps1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
+    // Inh. Shape bends the stock phase forward: 1 - (1 - phase)^n keeps its
+    // start and end, and so its breath-by-breath timing, but reaches full
+    // support sooner. Level 0 (n = 1) leaves the phase untouched.
+    const float inhale1 = inhale_phase(ps1, s->inhale_power);
+    float base_ps = remap(inhale1, 0.0f, 1.0f, feat->eps, vauto_ps-INSTANT_PS) + INSTANT_PS;
     new_ps = base_ps;
     if (asv_max > 0.0f) {
-      float new_ps1 = reshape_vauto_ps(ps1, asv->asv_factor);
+      float new_ps1 = reshape_vauto_ps(inhale1, asv->asv_factor);
       float boosted_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, vauto_ps - INSTANT_PS) + INSTANT_PS*asv->asv_factor;
       new_ps = clamp(boosted_ps, base_ps, base_ps + asv_max);
     }
@@ -288,10 +319,24 @@ void MAIN start() {
     float xc = clamp01(ps / exp_scale);
     float new_ps1 = xc + s->exhale_shape * xc * (1.0f - xc);
     new_ps = remap(new_ps1, 0.0f, 1.0f, feat->eps, feat->final_ips);
+    // Levels 8-14: the pressure follows the stock fall through a time lag,
+    // scaled with the recent exhale time, and never rises in it. It starts
+    // dropping straight away but more gently at each level.
+    if (tr->st_just_started) { s->exhale_ps = feat->last_ips; }
+    if (s->exhale_lag > 0.0f) {
+      const float tau = s->exhale_lag * clamp(tr->recent.te * 0.5f, 0.5f, 1.5f);
+      new_ps = min(s->exhale_ps, s->exhale_ps + (new_ps - s->exhale_ps) * min(1.0f, 0.01f / tau));
+    }
+    s->exhale_ps = new_ps;
     // min() would hide NaN/Inf from the final output check.
     if (__builtin_isfinite(new_ps)) { new_ps = min(new_ps, feat->last_ips); }
 
-    if (tr->st_pre_trigger > 0) { feat->ips_fa = min(tr->st_pre_trigger, 2) * 0.2f; };
+    // Pre-trigger assist only once this exhale has really breathed out: right
+    // after cycling the flow is still above the trigger threshold, which would
+    // otherwise add 0.2-0.4 cmH2O on top of the held peak.
+    if (tr->st_pre_trigger > 0 && tr->current.exh_maxflow < -3.0f) {
+      feat->ips_fa = min(tr->st_pre_trigger, 2) * 0.2f;
+    }
     if (*flow_compensated <= 0.0f) { feat->ips_fa = 0.0f; }
     new_ps += feat->ips_fa;
   }
