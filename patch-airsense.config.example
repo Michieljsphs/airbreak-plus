@@ -42,6 +42,11 @@
 # Keep the screen awake for +Graph choices; requires --patch-therapy-screen.
 # --patch-graph-keep-screen-on n
 
+# Flow graph: dots on the pen and a fading trace; requires --patch-therapy-screen.
+# --patch-graph-cursor y
+# Flow graph: breaths across the strip, 1-8.
+# --graph-breaths 2
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 

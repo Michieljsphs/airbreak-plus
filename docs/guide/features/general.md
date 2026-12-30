@@ -148,6 +148,11 @@ is warming.
   strip at the right edge is normal: it leaves room for a slower breath. The
   first 12 seconds of therapy have a fixed width. During a pause in breathing
   the graph keeps its last width.
+  The number of breaths (2 by default) can be set from 1 to 8 when patching,
+  with `--graph-breaths`.
+- **Cursor:** blue and green dots show where the graph is drawing now, and the
+  older half of the graph fades out. It can be switched off when patching, with
+  `--patch-graph-cursor n`.
 - **Automatic zoom:** each time the graph starts again at the left, it zooms so
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.

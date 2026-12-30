@@ -84,6 +84,8 @@ All patches below are **enabled by default** unless noted.
 | Language fonts | Selects the correct font for each language, including the language selection list | `--patch-language-fonts` |
 | Ukrainian font (opt-in) | Adds missing Ukrainian letters to the standard font; does not add translations or change the language list | `--patch-font-ua Y` |
 | [Therapy screen](features/general.md#therapy-screen) | Adds selectable therapy screen styles and live graphs | `--patch-therapy-screen` |
+| Graph cursor | On the flow graph, a blue dot and a green dot mark where the line is being drawn, and the older half of the trace fades out. Requires the therapy-screen patch. On by default. | `--patch-graph-cursor` |
+| Graph breaths | How many breaths the flow graph shows across the screen, 1 to 8. Default 2. | `--graph-breaths BREATHS` |
 | Keep graph screen on | Keeps the screen awake during therapy while the graph is enabled. Requires the therapy-screen patch. Off by default. | `--patch-graph-keep-screen-on` |
 | Defaults | Sets firmware defaults (English, cmH2O, pillows mask, slim tube) | `--patch-defaults` |
 | Color palette | Applies custom color scheme | `--patch-custom-palette` |
