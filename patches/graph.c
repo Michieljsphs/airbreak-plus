@@ -111,7 +111,12 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 /* 50 ms a column, 12 s across: 2 to 3 breaths at 10 to 15 a minute. */
 #define TRACE_TICKS_PER_COLUMN 5
 /* Blank columns ahead of the pen. */
-#define TRACE_GAP 8
+#define TRACE_GAP 5
+/* The newest half of the sweep is drawn in full; older columns then dim in
+ * steps of 14 columns to 1/9 of the brightness just before the blank gap.
+ */
+#define TRACE_FADE_START 120
+#define TRACE_FADE_STEP 14
 
 typedef struct {
 	therapy_worker node;
@@ -327,6 +332,23 @@ STATIC trace_state_t *trace_state(void) {
 #define COLOR_ZERO 0x404040
 #define COLOR_GRID 0x303030
 
+/* Dimming step of column x with the pen at head: 0 for full brightness. */
+STATIC int trace_level(int head, int x) {
+	const int age = (head - x + TRACE_COLUMNS) % TRACE_COLUMNS;
+	return age < TRACE_FADE_START + TRACE_FADE_STEP ? 0 :
+	       (age - TRACE_FADE_START) / TRACE_FADE_STEP;
+}
+
+/* A color (0xBBGGRR) at (9 - level) / 9 of its brightness. */
+STATIC unsigned trace_shade(unsigned color, int level) {
+	if (!level)
+		return color;
+	const unsigned n = 9 - level;
+	return (((color >> 16) * n / 9) << 16) |
+	       ((((color >> 8) & 255) * n / 9) << 8) |
+	       ((color & 255) * n / 9);
+}
+
 STATIC int trace_flow_y(const trace_state_t *s, int x) {
 	const int half = (s->bottom - s->top) / 2;
 	return clamp(s->top + half - s->flow[x] * half / (s->flow_scale * 2),
@@ -364,23 +386,36 @@ STATIC void trace_line(int x, int (*curve_y)(const trace_state_t *, int),
 	trace_run(x, max(low, (int)s->top), min(high, (int)s->bottom), color);
 }
 
-STATIC void trace_draw_column(const trace_state_t *s, int x) {
+STATIC void trace_draw_column(const trace_state_t *s, int x, int level) {
 	const int mid = (s->top + s->bottom) / 2;
 	const int quarter = (s->bottom - s->top) / 4;
 	trace_run(x, s->top, s->bottom, 0x000000);
 	// dotted lines at half the flow scale either way
 	if ((x & 3) == 0) {
-		trace_run(x, mid - quarter, mid - quarter, COLOR_GRID);
-		trace_run(x, mid + quarter, mid + quarter, COLOR_GRID);
+		trace_run(x, mid - quarter, mid - quarter,
+			  trace_shade(COLOR_GRID, level));
+		trace_run(x, mid + quarter, mid + quarter,
+			  trace_shade(COLOR_GRID, level));
 	}
 	if (s->pressure[x])
-		trace_run(x, trace_flow_y(s, x), mid, COLOR_FLOW_FILL);
-	trace_run(x, mid, mid, COLOR_ZERO);
+		trace_run(x, trace_flow_y(s, x), mid,
+			  trace_shade(COLOR_FLOW_FILL, level));
+	trace_run(x, mid, mid, trace_shade(COLOR_ZERO, level));
 	/* Not drawn yet since the start. */
 	if (!s->pressure[x])
 		return;
-	trace_line(x, trace_flow_y, s, 4, COLOR_FLOW);
-	trace_line(x, trace_pressure_y, s, 2, COLOR_PRESSURE);
+	trace_line(x, trace_flow_y, s, 4, trace_shade(COLOR_FLOW, level));
+	trace_line(x, trace_pressure_y, s, 2,
+		   trace_shade(COLOR_PRESSURE, level));
+}
+
+/* The pen: a round dot, light core in a brighter ring, on each curve. */
+STATIC void trace_dot(int x, int y, unsigned core, unsigned ring) {
+	GUI_SetColor(ring);
+	LCD_FillRect(x - 1, y - 2, x + 1, y + 2);
+	LCD_FillRect(x - 2, y - 1, x + 2, y + 1);
+	GUI_SetColor(core);
+	LCD_FillRect(x - 1, y - 1, x + 1, y + 1);
 }
 
 STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bottom) {
@@ -424,12 +459,32 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	int count = all ? TRACE_COLUMNS :
 		(head - s->drawn + TRACE_COLUMNS) % TRACE_COLUMNS;
 	while (count-- > 0) {
-		trace_draw_column(s, x);
+		if (all) {
+			trace_draw_column(s, x, trace_level(head, x));
+		} else {
+			/* The pen is at x now: the columns that just reached a
+			 * dimmer step, and those the dots covered.
+			 */
+			for (int d = TRACE_FADE_START + TRACE_FADE_STEP;
+			     d < TRACE_COLUMNS - TRACE_GAP; d += TRACE_FADE_STEP) {
+				const int c = (x - d + TRACE_COLUMNS) %
+					      TRACE_COLUMNS;
+				trace_draw_column(s, c, trace_level(x, c));
+			}
+			for (int d = 2; d > 0; d--)
+				trace_draw_column(s, (x - d + TRACE_COLUMNS) %
+						  TRACE_COLUMNS, 0);
+			trace_draw_column(s, x, 0);
+		}
 		x = (x + 1) % TRACE_COLUMNS;
 	}
 	s->drawn = head;
 	GUI_SetColor(0x000000);
 	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
+	if (s->pressure[head]) {
+		trace_dot(head, trace_flow_y(s, head), 0xFFC878, 0xFF6400);
+		trace_dot(head, trace_pressure_y(s, head), 0x8CFFD2, 0x00C850);
+	}
 
 	clip[0] = old_clip[0];
 	clip[1] = old_clip[1];
