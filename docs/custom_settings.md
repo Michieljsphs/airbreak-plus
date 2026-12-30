@@ -295,6 +295,7 @@ typedef struct {
 | mode_mask bit 31 | preserve visibility managed by stock firmware callbacks |
 
 An entry with container `0xFF` or item ID `0xFFFF` terminates the registry.
+The terminator is only those first four bytes, all `0xFF`.
 Duplicate setting registrations are rejected; explicit views may share a variable ID.
 The registry holds at most 64 entries, followed by the terminator.
 Action records are defined in [custom_menu_registry.h](../patches/custom_menu_registry.h).
