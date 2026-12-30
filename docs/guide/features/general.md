@@ -141,7 +141,8 @@ optional patch with no menu setting. See [Humid Start](humid_start.md).
 
 The stock **Warm-up** (run from standby) heats the humidifier water before
 therapy. It heats at full power until the heater plate reaches 40 °C and then
-keeps it there, with the heated tube off. This optional patch (SX567 only)
+keeps it there, with the heated tube off. This optional patch (SX567-0401
+only; other versions are skipped until checked)
 changes three things:
 
 - The plate temperature is worked out from your settings by default (Auto, see
@@ -227,9 +228,11 @@ range, so from Off you can turn back to 23:45, 23:30 ... 12:00, or forward to
 00:00, 00:15 ... 11:45. The time is the device clock.
 
 The timer starts Warm-up only in standby, only with the humidifier in place,
-and not when Warm-up is already running. If therapy is running at that
-moment, it skips that day. The device cannot tell whether there is water in
-the tub, so fill it before the timer goes off. Set the timer about your
+and not when Warm-up is already running. It looks only at the minute it is
+set to: if therapy or the drying blow after an earlier Warm-up is running then,
+or the end cap is fitted instead of the humidifier, it skips that day without
+any sign. A missing or empty tub stops Warm-up again after about a minute (see
+above), so fill it before the timer goes off. Set the timer about your
 Warm-up time before you go to bed.
 
 The timer also needs a spare setting slot; without one there is no timer.
