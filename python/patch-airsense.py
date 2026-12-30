@@ -158,6 +158,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     CUSTOM_MENU_FLAG_SHOW_UNITS = 8
     CUSTOM_MENU_MODE_BITS = 0x00000fff
     CUSTOM_MENU_MODE_KEEP_VISIBILITY = 0x80000000
+    CUSTOM_MENU_MODE_OFF_BELOW_ZERO = 0x40000000
     CUSTOM_MENU_PAGE_CONTAINER_BASE = 0x80
     CUSTOM_MENU_SECTIONS = {
         'therapy': 0,
@@ -181,9 +182,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16):
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16, start_ps=-1.0):
         self.asf = asf
         self.target_rh_percent = target_rh
+        self.start_ps = start_ps  # --start-ps in cmH2O, negative for off
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
@@ -514,6 +516,15 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             request, owner, self.custom_g8_reclaimed,
             self.custom_g8_claims, 8)
 
+    def custom_first_free_g4_var(self, candidates):
+        """Return the first reclaimed, still unclaimed g[4] name of an ordered
+        candidate list, or None. Does not claim or raise."""
+        for name in candidates:
+            vid = self.asf.resolve_var_id(name)
+            if vid in self.custom_g4_reclaimed and vid not in self.custom_g4_claims:
+                return name
+        return None
+
     def custom_claim_g4_var(self, request, owner=None):
         """Claim one exact reclaimed g[4] variable and return its UART name."""
         return self._custom_claim_var(
@@ -602,8 +613,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             before=before, after=after)
 
     def custom_menu_add(self, container_name, var, mode_mask=None, flags=0, *,
-                        view=False, packed_time=False, before=None, after=None):
-        """Register one variable in a clinical section or custom page."""
+                        view=False, packed_time=False, off_below_zero=False,
+                        before=None, after=None):
+        """Register one variable in a clinical section or custom page.
+
+        off_below_zero: numeric rows show stored 0 as Off and stored n > 0 as
+        (n - 10) / 50, so the editor steps Off, 0.0, 0.2, ...
+        """
         container = self._custom_menu_container_id(container_name)
 
         if mode_mask is None:
@@ -625,6 +641,10 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             if table_num != 4:
                 raise ValueError('custom menu packed time requires a numeric variable')
             flags |= MenuBuilder.PACKED_TIME
+        if off_below_zero:
+            if table_num != 4 or packed_time:
+                raise ValueError('custom menu Off-below-zero format requires a plain numeric variable')
+            mode_mask |= self.CUSTOM_MENU_MODE_OFF_BELOW_ZERO
         if view:
             flags |= MenuBuilder.VIEW
             mode_mask |= self.CUSTOM_MENU_MODE_KEEP_VISIBILITY
@@ -1334,6 +1354,55 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self._encode_thumb_bl(site, sym('custom_menu_editor_update')),
             'enum editor cleanup', accept_existing=True)
 
+    # Reclaimed g[4] variables Start PS may use, in order of preference. A slot
+    # is free when its owning feature is not part of the build.
+    START_PS_G4_CANDIDATES = ('RDF', 'RDM', 'RCF', 'RCW', 'RCH')
+
+    def _start_ps_raw(self):
+        """Start PS as stored by the menu variable, validated.
+
+        0 is off. n > 0 is a start PS of (n - 10) / 50 cmH2O, one step above
+        zero, so a Start PS of 0.0 is distinct from off. --start-ps is
+        negative for off.
+        """
+        if self.start_ps < 0:
+            return 0
+        raw = int(round(self.start_ps * 50))
+        if not 0 <= raw <= 500 or raw % 10:
+            raise ValueError('--start-ps must be off or 0..10 cmH2O in steps of 0.2')
+        return raw + 10
+
+    def custom_patch_settings_start_ps(self):
+        """Expose Start PS in a free reclaimed g[4] slot, if there is one.
+
+        Runs after every other feature has claimed its variables, so the free
+        slot is decided by the actual build. Without a free slot the patched
+        --start-ps default is used and there is no menu row.
+        """
+        payload = 'start_ps'
+        raw = self._start_ps_raw()
+        slot = self.custom_first_free_g4_var(self.START_PS_G4_CANDIDATES)
+        if slot is None:
+            self._custom_detail('Start PS: no free reclaimed g[4] slot, no menu row; '
+                                'using the patched default')
+            return
+        var = self.custom_claim_g4_var(slot, 'start_ps')
+        label = self.redefine_fw_string(-1, {0: 'Start PS'}, 'start_ps_label')
+        dep = self.asf.find_var_table_index(4, 'RGT')
+        cmh2o_units = self.asf.read_u16(self.asf.find_var('IPC') + self.asf.G4_UNITS_STR)
+        # Stored 0 = Off, n > 0 = (n - 10) / 50 cmH2O; the menu formatter shows
+        # the Off, 0.0, 0.2, ... steps (max 510 = 10.0 cmH2O).
+        self.redefine_g4_var(var, 0x0007, 0, dep, label, raw,
+                             510, 0, 1, 50, 10, cmh2o_units)
+        # Below the stock ramp "Start EPAP" row, in every mode the payload ramps.
+        self.custom_menu_add('comfort', var,
+                             self.mop_bitmask('S', 'ST', 'T', 'PAC', 'VAuto'),
+                             off_below_zero=True, after=stock('STV'))
+        vid = self.asf.resolve_var_id(var)
+        addr = self._write_payload_u16(payload, 'start_ps_var_id', vid)
+        self._custom_detail('Start PS: %s var_id=0x%04X label_str=0x%04X at 0x%08X' %
+                            (var, vid, label, addr))
+
     def custom_patch_settings_vauto(self):
         """Expose reclaimed custom VAuto settings and pass their var_ids to the wrapper."""
         # Claim stable storage-backed variables and allocate localized
@@ -1836,6 +1905,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             ('target_rh', self.custom_patch_settings_target_rh),
             ('header_clock', self.custom_patch_settings_header_clock),
             ('learn_targets', self.custom_patch_settings_learn_targets),
+            # Last: picks a free g[4] slot after all other claims.
+            ('start_ps', self.custom_patch_settings_start_ps),
         )
         active = self.applied_payloads | self.enabled_custom_settings_features
         return [feature for source, feature in feature_patches if source in active]
@@ -3023,6 +3094,37 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             details.append(self._hook_detail(hook, self.asf.FLASH_BASE + site, target))
         return PatchOutcome.ok(None, *details)
 
+    def patch_start_ps(self):
+        """Ramp the pressure support from Start PS to the set PS during the ramp."""
+        ver = self._payload_version_key()
+        # Final pressure limiter slot, the same one the Custom VAuto wrapper
+        # takes. Start PS runs after the wrapper when both are applied.
+        sites = {
+            '0302': 0xf8a24,
+            '0305': 0xf916c,
+            '0306': 0xf9170,
+            '0401': 0xf93d0,
+            '0402': 0xf9648,
+        }
+        fptr = sites.get(ver)
+        if fptr is None:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        elf_path = self._require_versioned_artifact('start_ps', 'elf')
+        allowed = {self._elf_symbol_addr(elf_path, 'pressure_limit_max_difference') | 1}
+        if 'wrapper_limit_max_pdiff' in self.applied_payloads:
+            wrapper = self._require_versioned_artifact('wrapper_limit_max_pdiff', 'elf')
+            allowed.add(self._elf_symbol_addr(wrapper, 'start') | 1)
+        current = self.asf.read_u32(fptr)
+        if current not in allowed:
+            raise ValueError('Start PS: unexpected pressure limiter pointer 0x%08X at 0x%08X' %
+                             (current, self.asf.FLASH_BASE + fptr))
+        details = list(self._inject_function_pointer_payload(
+            'start_ps', fptr, 'pressure limiter pointer', 'start_ps_original_handler'))
+        addr = self._write_payload_u16('start_ps', 'start_ps_default', self._start_ps_raw())
+        details.append('Start PS default: %s at 0x%08X' %
+                       ('off' if self.start_ps < 0 else '%.1f cmH2O' % self.start_ps, addr))
+        return PatchOutcome.ok(None, *details)
+
     def patch_lcd_ili9325(self):
         """Universal ILI9325/ILI9328 + ILI9341 LCD driver"""
         sites = {
@@ -3813,7 +3915,8 @@ def run_patcher(args, detail_log=None):
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_identity = firmware_build_identity(repo_dir)
     patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
-                                humid_start_min_tube=args.humid_start_min_tube)
+                                humid_start_min_tube=args.humid_start_min_tube,
+                                start_ps=args.start_ps)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 

@@ -43,6 +43,17 @@ Settings are assigned when their corresponding patch or payload is active.
 | [Backlight adaptation](guide/features/backlight.md) | Buttons / Low | LBL | g[4] | CSG |
 | [Backlight adaptation](guide/features/backlight.md) | Buttons / High | LBH | g[4] | CSG |
 | [Target humidity](guide/features/general.md#target-humidity) | Target RH (%) | RCH | g[4] | CSG |
+| [Start PS](guide/features/start_ps.md) | Start PS | first free of RDF, RDM, RCF, RCW, RCH | g[4] | CSG |
+
+### Start PS slot
+
+Start PS has no fixed variable. After every other active feature has claimed
+its variables, it takes the first free one of `RDF`, `RDM`, `RCF`, `RCW` and
+`RCH` (the iVAPS AutoEPAP, Backlight, Fall Time and Target RH slots). With
+all of those features in the build there is no free slot: Start PS then has
+no menu row and uses the `--start-ps` value from patching. The chosen slot is
+shown in the verbose patch log (`Start PS: ...`). When a later build gives the
+slot back to its own feature, the stored Start PS value is not carried over.
 
 
 ## Application sequence
