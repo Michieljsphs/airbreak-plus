@@ -22,6 +22,13 @@ start_ps_default:
 /* Handler replaced in the final pressure limiter's slot: the stock limiter,
  * or the Custom VAuto wrapper when that patch is applied first.
  */
+/* Patch-time Ramp Hold: nonzero holds a fixed ramp for its first half. */
+.global start_ps_ramp_hold
+.type start_ps_ramp_hold, %object
+start_ps_ramp_hold:
+	.short 0
+
+	.balign 4
 .global start_ps_original_handler
 .type start_ps_original_handler, %object
 start_ps_original_handler:

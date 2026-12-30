@@ -156,6 +156,10 @@ PLATFORM = Platform('air10', categories=(
                             'a free reclaimed variable. Default: off.',
                             Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0),
               )),
+        # Shares the Start PS payload; installs it on its own when needed.
+        Patch('patch-ramp-hold',
+              'Add Ramp Hold: a fixed ramp stays at its start for the first half of the ramp time',
+              False, 'patch_ramp_hold', category='Therapy modifications'),
     )),
 
     Phase('Custom settings integration', (

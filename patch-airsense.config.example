@@ -49,6 +49,11 @@
 # --patch-start-ps n
 # --start-ps off
 
+# Ramp Hold: with a fixed Ramp Time, hold the ramp start pressure (and Start PS)
+# for the first half of the ramp time, then raise both to normal over the second
+# half, in VAuto, S, ST, T and PAC. Ramp Auto is unchanged. No menu row.
+# --patch-ramp-hold n
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 

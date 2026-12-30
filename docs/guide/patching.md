@@ -108,6 +108,7 @@ These payloads require `arm-none-eabi-gcc` and are off by default unless noted.
 | `--patch-learn-targets` | Add [Learn Targets](features/general.md#learn-targets), which calculates iVAPS therapy targets from breathing; requires custom settings. Enabled by default. |
 | `--patch-autoepap y` | Add [iVAPS AutoEPAP](features/general.md#ivaps-autoepap); requires font repacking and expanded heap |
 | `--patch-start-ps y` | Add [Start PS](features/start_ps.md): the pressure support rises over the ramp in VAuto, S, ST, T and PAC; `--start-ps off` or 0-10 cmH2O sets the starting support (default off) |
+| `--patch-ramp-hold y` | Add [Ramp Hold](features/start_ps.md#ramp-hold): a fixed ramp stays at its start pressure (and Start PS) for the first half of the ramp time, then rises to normal; no menu row |
 | `--patch-humid-start y` | Add [Humid Start](features/humid_start.md), which holds the heated tube back while the humidifier warms up; no menu setting, SX567 only, requires font repacking; `--humid-start-min-tube DEGC` sets the [Min Tube](features/humid_start.md#min-tube) temperature (16-30, default 16) |
 
 Example with custom VAuto:

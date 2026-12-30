@@ -44,6 +44,31 @@ Example: Ramp Time 20 minutes, Start EPAP 5, EPAP 8 and PS 4 cmH2O, Start PS
 1 cmH2O. The first breaths get EPAP 5 and IPAP 6. After 10 minutes EPAP is
 6.5 and IPAP 9. After 20 minutes the ramp ends at EPAP 8 and IPAP 12.
 
+## Ramp Hold
+
+Normally the ramp starts climbing right away. Ramp Hold is for a longer,
+calmer start: with a fixed Ramp Time, the pressure and the pressure support
+stay at their start values for the first half of the ramp time, and only then
+rise to normal over the second half. Build with `--patch-ramp-hold y`, or tick
+Ramp Hold in AirBreaker (default off). It works with or without the Start PS
+patch; with both, Start PS is held too.
+
+Example: with Ramp Time 20 minutes, the Start EPAP and Start PS stay put for
+10 minutes, then both climb together over the next 10 minutes and arrive at the
+normal pressure and PS exactly when the ramp ends.
+
+- It works with a fixed Ramp Time only. Ramp Auto is not changed.
+- It holds the Start EPAP even when Start PS is Off.
+- It needs the ramp to rise. If the Start EPAP is at or above the normal
+  pressure, the normal ramp is used.
+- At the very start, the machine still brings the pressure up to the Start EPAP
+  the usual way before the hold begins.
+- The ramp time on the screen and the end of the ramp are unchanged. Only the
+  pressure and PS actually delivered are held back.
+- Ramp Hold has no menu row. It stays on or off for as long as the patched
+  firmware is installed.
+- It works in the same modes as Start PS.
+
 ## Not supported
 
 - CPAP, AutoSet and APAP have no pressure support.

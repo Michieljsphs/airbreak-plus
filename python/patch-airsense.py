@@ -186,6 +186,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.start_ps = start_ps  # --start-ps in cmH2O, negative for off
+        self.start_ps_enabled = False  # --patch-start-ps (Ramp Hold alone has no menu row)
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
@@ -1380,6 +1381,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         --start-ps default is used and there is no menu row.
         """
         payload = 'start_ps'
+        if not self.start_ps_enabled:
+            return  # only Ramp Hold installed the payload
         raw = self._start_ps_raw()
         slot = self.custom_first_free_g4_var(self.START_PS_G4_CANDIDATES)
         if slot is None:
@@ -3094,11 +3097,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             details.append(self._hook_detail(hook, self.asf.FLASH_BASE + site, target))
         return PatchOutcome.ok(None, *details)
 
-    def patch_start_ps(self):
-        """Ramp the pressure support from Start PS to the set PS during the ramp."""
+    def _install_start_ps(self):
+        """Install the Start PS payload (also used by Ramp Hold) in the limiter slot."""
         ver = self._payload_version_key()
         # Final pressure limiter slot, the same one the Custom VAuto wrapper
-        # takes. Start PS runs after the wrapper when both are applied.
+        # takes. Start PS runs around the wrapper when both are applied.
         sites = {
             '0302': 0xf8a24,
             '0305': 0xf916c,
@@ -3108,7 +3111,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         }
         fptr = sites.get(ver)
         if fptr is None:
-            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+            return None
         elf_path = self._require_versioned_artifact('start_ps', 'elf')
         allowed = {self._elf_symbol_addr(elf_path, 'pressure_limit_max_difference') | 1}
         if 'wrapper_limit_max_pdiff' in self.applied_payloads:
@@ -3120,9 +3123,29 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                              (current, self.asf.FLASH_BASE + fptr))
         details = list(self._inject_function_pointer_payload(
             'start_ps', fptr, 'pressure limiter pointer', 'start_ps_original_handler'))
-        addr = self._write_payload_u16('start_ps', 'start_ps_default', self._start_ps_raw())
+        raw = self._start_ps_raw() if self.start_ps_enabled else 0
+        addr = self._write_payload_u16('start_ps', 'start_ps_default', raw)
         details.append('Start PS default: %s at 0x%08X' %
-                       ('off' if self.start_ps < 0 else '%.1f cmH2O' % self.start_ps, addr))
+                       ('off' if not raw else '%.1f cmH2O' % self.start_ps, addr))
+        return details
+
+    def patch_start_ps(self):
+        """Ramp the pressure support from Start PS to the set PS during the ramp."""
+        self.start_ps_enabled = True
+        details = self._install_start_ps()
+        if details is None:
+            return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        return PatchOutcome.ok(None, *details)
+
+    def patch_ramp_hold(self):
+        """Hold a fixed ramp at its start for the first half of the ramp time."""
+        details = []
+        if 'start_ps' not in self.applied_payloads:
+            details = self._install_start_ps()
+            if details is None:
+                return PatchOutcome.skip("unsupported CDX version %s" % self.asf.cdx_ver)
+        addr = self._write_payload_u16('start_ps', 'start_ps_ramp_hold', 1)
+        details.append('Ramp Hold: on at 0x%08X' % addr)
         return PatchOutcome.ok(None, *details)
 
     def patch_lcd_ili9325(self):
