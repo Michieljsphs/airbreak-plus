@@ -223,6 +223,26 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->pressure_low = 0;
 		s->pressure_span = 15;
 	}
+	/* First sweep: the middle line is the ramp's start pressure (EPAP
+	 * without ramp), read once the therapy task has set it. Nothing is
+	 * drawn, and the sweep does not begin, until the blower has reached
+	 * that pressure: the spin-up from zero would only draw a steep line
+	 * from the bottom corner. The sweep then starts at the left edge with
+	 * the middle line on the start pressure and room for the ramp above.
+	 * No rescale before the first wrap.
+	 */
+	if (!s->swept && !s->p0) {
+		const int v = (int)(*cmd_epap_ramp * 10.0f);
+		if (v < 10 || (int)(p_command * 10.0f) + 5 < v)
+			return;
+		trace_zero(s->flow, sizeof(s->flow) + sizeof(s->pressure));
+		s->p0 = min(v, 255);
+		s->pressure_low = s->p0;
+		s->pressure_span = 10;
+		s->rescaled = 1;
+		s->start = *pap_timer;
+		s->head = 0;
+	}
 	const unsigned column = (unsigned)(*pap_timer - s->start) /
 				TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
 	const bool wrapped = column < s->head;
@@ -232,20 +252,6 @@ STATIC void trace_tick(therapy_worker *node) {
 	/* 1 at least: 0 marks a column not drawn yet. */
 	const int p = clamp((int)(p_command * 10.0f), 1, 255);
 	s->pressure[column] = p;
-	/* First sweep: the bottom edge is 0 cmH2O and the middle line the
-	 * ramp's start pressure (EPAP without ramp), read once the therapy
-	 * task has set it. The line then rises from the spin-up to the middle
-	 * and the ramp carries it upwards. No rescale before the first wrap.
-	 */
-	if (!s->swept && !s->p0) {
-		const int v = (int)(*cmd_epap_ramp * 10.0f);
-		if (v >= 10) {
-			s->p0 = min(v, 255);
-			s->pressure_span = v / 10;
-			s->pressure_low = s->pressure_span * 10;
-			s->rescaled = 1;
-		}
-	}
 	if (!fresh)
 		return;
 	if (wrapped)
