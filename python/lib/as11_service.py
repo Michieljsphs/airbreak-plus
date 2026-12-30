@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Binary CAN protocol for the AS11 bootloader service."""
+"""Binary packet protocol for the AS11 bootloader service."""
 
 from __future__ import annotations
 
@@ -32,6 +32,7 @@ COMMAND_RESET = 0x06
 COMMAND_READ_LZ4 = 0x07
 COMMAND_WRITE_LZ4 = 0x08
 COMMAND_SECURITY_INFO = 0x09
+COMMAND_DIAGNOSTICS = 0x0A
 COMMAND_ENABLE_SECURITY = 0x0D
 COMMAND_DISABLE_SECURITY = 0x0E
 
@@ -86,7 +87,15 @@ ISOTP_MAX_PACKET_SIZE = 0xFFF
 _HEADER = struct.Struct("<BBBBHH")
 _CRC = struct.Struct("<H")
 _INFO = struct.Struct("<BBB16s")
+_DIAGNOSTICS_VERSION = (0, 17, 0)
+_DIAGNOSTICS_ENTRY = struct.Struct("<4B8s8sHH")
+_DIAGNOSTICS_EVENT = struct.Struct("<3BxI")
+_DIAGNOSTICS_CHECKS = struct.Struct("<IIHH6B3s3s3s5BHHB3x")
 _SECURITY_FLAGS = struct.Struct("<BBBB")
+_UNIFIED_SECURITY_VERSION = (0, 16, 0)
+_UNIFIED_SECURITY_SELECTOR = b"\x01"
+_UNIFIED_SECURITY_FLAGS = struct.Struct("<7B")
+_REPLACEMENT_POLICIES = {0: "disallowed", 1: "allowed", 2: "unsupported", 0xFF: "unknown"}
 _SECURITY_VALUES = {0: False, 1: True, 0xFF: None}
 _OTA0006_SIGNATURE_POLICIES = {0: "not_required", 1: "required", 2: "unsupported", 0xFF: "unknown"}
 _READ = struct.Struct("<BIH")
@@ -94,6 +103,7 @@ _ERASE = struct.Struct("<BII")
 _WRITE = struct.Struct("<BI")
 _READ_LZ4_RESPONSE = struct.Struct("<BH")
 _WRITE_LZ4 = struct.Struct("<BIH")
+SERVICE_HEADER_SIZE = _HEADER.size
 MAX_REQUEST_PAYLOAD = ISOTP_MAX_PACKET_SIZE - _HEADER.size - _CRC.size
 MAX_RESPONSE_PACKET_SIZE = ISOTP_MAX_PACKET_SIZE
 MAX_RESPONSE_PAYLOAD = MAX_RESPONSE_PACKET_SIZE - _HEADER.size - _CRC.size
@@ -129,6 +139,56 @@ class ServiceInfo:
     service_version: tuple[int, int, int]
     fgbl_build_id: str
 
+    @property
+    def supports_diagnostics(self) -> bool:
+        return self.service_version >= _DIAGNOSTICS_VERSION
+
+
+@dataclass(frozen=True)
+class DiagnosticEvent:
+    operation: int
+    error: int
+    region: int
+    address: int
+
+
+@dataclass(frozen=True)
+class DiagnosticChecks:
+    reset_flags: int
+    boot_count: int
+    failed_sectors: int
+    supply_adc: int
+    cpu: int
+    fdcan: int
+    init_failures: int
+    first_timeout: int
+    write_gate: int
+    pending: int
+    crc: dict[str, int]
+    rsa: dict[str, int]
+    jedec: tuple[int, int, int]
+    volume: int
+    file: int
+    container: int
+    staged_target: int
+    integrity: int
+    scan_retries: int
+    scan_recovered: int
+    remaining: int
+
+
+@dataclass(frozen=True)
+class ServiceDiagnostics:
+    format: int
+    reason: int
+    target: int
+    retry_result: int
+    failure: DiagnosticEvent
+    retry: DiagnosticEvent
+    nor_retries: int
+    nor_recovered: int
+    checks: DiagnosticChecks | None
+
 
 @dataclass(frozen=True)
 class ServiceSecurityInfo:
@@ -138,22 +198,20 @@ class ServiceSecurityInfo:
     ota0006_signature_policy: str = "unknown"
     public_key_digests: tuple[bytes, ...] = ()
     policy: OpenFgblPolicy | None = None
+    fgbl_signature_required: bool | None = None
+    apcx_signatures_required: bool | None = None
+    fgbl_replacement: tuple[str, str] | None = None
 
     @property
     def public_key_sha256(self) -> bytes | None:
         return self.public_key_digests[0] if self.public_key_digests else None
-
-    @property
-    def apcx_signatures_required(self) -> bool | None:
-        if self.policy is None:
-            return self.boot_signatures_enforced
-        return bool(self.policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES)
 
 
 class _ServiceClient:
     """Common request and response handling for service transports."""
 
     def __init__(self) -> None:
+        self._identity: ServiceInfo | None = None
         self._sequence = time.monotonic_ns() & 0xFFFF
         self._read_lz4_supported = _lz4_block is not None
         self._write_lz4_supported = _lz4_block is not None
@@ -193,8 +251,7 @@ class _ServiceClient:
         payload = self.request(COMMAND_INFO, timeout=timeout)
         return self._decode_info(payload)
 
-    @staticmethod
-    def _decode_info(payload: bytes) -> ServiceInfo:
+    def _decode_info(self, payload: bytes) -> ServiceInfo:
         if len(payload) != _INFO.size:
             raise FramingError(
                 f"service INFO payload has {len(payload)} bytes; expected "
@@ -204,19 +261,108 @@ class _ServiceClient:
         build_id = build_id_raw.split(b"\0", 1)[0].decode(
             "ascii", errors="replace"
         )
-        return ServiceInfo(
+        self._identity = ServiceInfo(
             service_version=(major, minor, patch),
             fgbl_build_id=build_id,
         )
+        return self._identity
+
+    def entry_summary(self, *, timeout: float = 5.0) -> ServiceDiagnostics:
+        """Read the recorded service entry details without scanning storage."""
+        return self._diagnostic_request(0, timeout=timeout)
+
+    def diagnostics(self, *, full: bool = False, timeout: float = 30.0) -> ServiceDiagnostics:
+        """Run service checks. A full scan also reads the staged OTA payload."""
+        deadline = time.monotonic() + timeout
+        for step in range(128):
+            time_left = deadline - time.monotonic()
+            if time_left <= 0:
+                raise TimeoutError("service diagnostics timed out")
+            report = self._diagnostic_request(1 if step == 0 else 2, timeout=time_left)
+            assert report.checks is not None
+            remaining = report.checks.remaining
+            if remaining == 0 or (remaining == 2 and not full):
+                return report
+            if remaining not in (1, 2):
+                raise FramingError(f"invalid DIAGNOSTICS remaining work code {remaining}")
+        raise FramingError("service diagnostics exceeded 128 requests")
+
+    def _diagnostic_request(self, selector: int, *, timeout: float) -> ServiceDiagnostics:
+        identity = self._identity or self.info(timeout=timeout)
+        if not identity.supports_diagnostics:
+            raise TransportError("diagnostics requires service 0.17.0 or later")
+        payload = self.request(COMMAND_DIAGNOSTICS, bytes([selector]), timeout=timeout)
+        size = _DIAGNOSTICS_ENTRY.size + (_DIAGNOSTICS_CHECKS.size if selector else 0)
+        if len(payload) != size:
+            raise FramingError(f"DIAGNOSTICS payload has {len(payload)} bytes, expected {size}")
+        if payload[0] != 2:
+            raise FramingError(f"unsupported DIAGNOSTICS format {payload[0]}")
+
+        version, reason, target, result, failure, retry, count, recovered = _DIAGNOSTICS_ENTRY.unpack_from(payload)
+        checks = None
+        if selector:
+            (flags, boots, sectors, adc, cpu, fdcan, failures, first_timeout, write_gate, pending,
+             crc, rsa, jedec, volume, file, container, staged_target, integrity, scan_retries,
+             scan_recovered, remaining) = _DIAGNOSTICS_CHECKS.unpack_from(payload, _DIAGNOSTICS_ENTRY.size)
+            regions = ("FGBL", "CONF", "APPL")
+            checks = DiagnosticChecks(
+                flags, boots, sectors, adc, cpu, fdcan, failures, first_timeout, write_gate, pending,
+                dict(zip(regions, crc)), dict(zip(regions, rsa)), tuple(jedec),
+                volume, file, container, staged_target, integrity, scan_retries, scan_recovered, remaining,
+            )
+        return ServiceDiagnostics(
+            version, reason, target, result,
+            DiagnosticEvent(*_DIAGNOSTICS_EVENT.unpack(failure)),
+            DiagnosticEvent(*_DIAGNOSTICS_EVENT.unpack(retry)),
+            count, recovered, checks,
+        )
 
     def security_info(self, *, timeout: float = 5.0) -> ServiceSecurityInfo:
+        identity = self._identity or self.info(timeout=timeout)
+        unified = identity.service_version >= _UNIFIED_SECURITY_VERSION
+        selector = _UNIFIED_SECURITY_SELECTOR if unified else b""
         try:
-            payload = self.request(COMMAND_SECURITY_INFO, timeout=timeout)
+            payload = self.request(COMMAND_SECURITY_INFO, selector, timeout=timeout)
         except ServiceResponseError as exc:
-            if exc.command == COMMAND_SECURITY_INFO and exc.status == STATUS_BAD_COMMAND:
+            if not unified and exc.command == COMMAND_SECURITY_INFO and exc.status == STATUS_BAD_COMMAND:
                 return ServiceSecurityInfo()
             raise
+        if unified:
+            return self._decode_unified_security(payload)
+        return self._decode_legacy_security(payload)
 
+    @staticmethod
+    def _key_digests(payload: bytes, start: int, required: bool) -> tuple[bytes, ...]:
+        digests = tuple(payload[i:i + 32] for i in range(start, len(payload), 32))
+        if len(set(digests)) != len(digests):
+            raise FramingError("duplicate SECURITY_INFO key digests")
+        if required and not digests:
+            raise FramingError("SECURITY_INFO requires signatures but lists no keys")
+        return digests
+
+    @classmethod
+    def _decode_unified_security(cls, payload: bytes) -> ServiceSecurityInfo:
+        if len(payload) not in (7, 39, 71):
+            raise FramingError(f"unified SECURITY_INFO payload has {len(payload)} bytes, expected 7, 39 or 71")
+        flags = _UNIFIED_SECURITY_FLAGS.unpack_from(payload)
+        if (any(value not in _SECURITY_VALUES for value in flags[:4])
+                or flags[4] not in _OTA0006_SIGNATURE_POLICIES
+                or any(value not in _REPLACEMENT_POLICIES for value in flags[5:])):
+            raise FramingError(f"invalid unified SECURITY_INFO flags: {flags}")
+        fgbl, apcx = (_SECURITY_VALUES[value] for value in flags[2:4])
+        return ServiceSecurityInfo(
+            security_enabled=_SECURITY_VALUES[flags[0]],
+            fgbl_secure=_SECURITY_VALUES[flags[1]],
+            boot_signatures_enforced=fgbl if fgbl == apcx else None,
+            ota0006_signature_policy=_OTA0006_SIGNATURE_POLICIES[flags[4]],
+            public_key_digests=cls._key_digests(payload, _UNIFIED_SECURITY_FLAGS.size, 1 in flags[2:5]),
+            fgbl_signature_required=fgbl,
+            apcx_signatures_required=apcx,
+            fgbl_replacement=(_REPLACEMENT_POLICIES[flags[5]], _REPLACEMENT_POLICIES[flags[6]]),
+        )
+
+    @classmethod
+    def _decode_legacy_security(cls, payload: bytes) -> ServiceSecurityInfo:
         if len(payload) not in (3, 35, 67, 4, 36):
             raise FramingError(f"service SECURITY_INFO payload has {len(payload)} bytes; expected 3, 35, 67, 4 or 36")
         if any(value not in _SECURITY_VALUES for value in payload[:2]):
@@ -226,13 +372,9 @@ class _ServiceClient:
                 policy = OpenFgblPolicy.decode(payload[2])
             except ValueError as exc:
                 raise FramingError(str(exc)) from exc
-            digests = tuple(payload[i:i + 32] for i in range(3, len(payload), 32))
-            if len(set(digests)) != len(digests):
-                raise FramingError("duplicate SECURITY_INFO key digests")
             ota = bool(policy & OpenFgblPolicy.REQUIRE_OTA0006_SIGNATURE)
             apcx = bool(policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES)
-            if (ota or apcx) and not digests:
-                raise FramingError("SECURITY_INFO requires signatures but lists no keys")
+            digests = cls._key_digests(payload, 3, ota or apcx)
             return ServiceSecurityInfo(
                 security_enabled=_SECURITY_VALUES[payload[0]],
                 fgbl_secure=_SECURITY_VALUES[payload[1]],
@@ -240,6 +382,7 @@ class _ServiceClient:
                 ota0006_signature_policy="required" if ota else "not_required",
                 public_key_digests=digests,
                 policy=policy,
+                apcx_signatures_required=apcx,
             )
         flags = _SECURITY_FLAGS.unpack_from(payload)
         if flags[2] not in _SECURITY_VALUES or flags[3] not in _OTA0006_SIGNATURE_POLICIES:
@@ -248,6 +391,7 @@ class _ServiceClient:
             security_enabled=_SECURITY_VALUES[flags[0]],
             fgbl_secure=_SECURITY_VALUES[flags[1]],
             boot_signatures_enforced=_SECURITY_VALUES[flags[2]],
+            apcx_signatures_required=_SECURITY_VALUES[flags[2]],
             ota0006_signature_policy=_OTA0006_SIGNATURE_POLICIES[flags[3]],
             public_key_digests=(payload[_SECURITY_FLAGS.size:],) if len(payload) == 36 else (),
         )
@@ -379,6 +523,7 @@ class _ServiceClient:
             raise FramingError("service WRITE response must not carry a payload")
 
     def reset(self, *, timeout: float = 5.0) -> None:
+        self._identity = None
         payload = self.request(COMMAND_RESET, timeout=timeout)
         if payload:
             raise FramingError("service RESET response must not carry a payload")
@@ -394,6 +539,18 @@ def encode_packet(packet: ServicePacket) -> bytes:
         len(packet.payload),
     ) + packet.payload
     return body + _CRC.pack(binascii.crc_hqx(body, 0xFFFF))
+
+
+def response_packet_size(header: bytes) -> int:
+    """Bound a streamed service reply before receiving its payload."""
+    if len(header) != _HEADER.size:
+        raise FramingError(f"service header has {len(header)} bytes, expected {_HEADER.size}")
+    if header[0] != PACKET_MAGIC:
+        raise FramingError(f"service response has bad magic 0x{header[0]:02X}")
+    size = _HEADER.size + _HEADER.unpack(header)[-1] + _CRC.size
+    if size > MAX_RESPONSE_PACKET_SIZE:
+        raise FramingError(f"service response declares {size} bytes, limit is {MAX_RESPONSE_PACKET_SIZE}")
+    return size
 
 
 def decode_packet(data: bytes) -> ServicePacket:
@@ -688,7 +845,11 @@ class ServicePacketClient(_ServiceClient):
             raise FramingError(
                 f"service response framing failed: {exc}"
             ) from exc
-        return self._accept_response(response, command, sequence)
+        result = self._accept_response(response, command, sequence)
+        confirm = getattr(self.packet_transport, "confirm_service_response", None)
+        if confirm is not None and not result and command in (COMMAND_RESET, COMMAND_ENABLE_SECURITY):
+            confirm(command, sequence, timeout=timeout)
+        return result
 
     def enter(self, *, timeout: float = 35.0) -> ServiceInfo:
         payload = self.request(

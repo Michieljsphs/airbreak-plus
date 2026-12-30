@@ -1,11 +1,9 @@
-"""AirBreaker: Air10 and Air11 patch selection, builds, flashing and dumps.
+"""AirBreaker: patch selection, builds, flashing and dumps.
 
-Patch declarations and configuration come from lib.patch_options and lib.patch_config.
-Build passes the full form selection to Make; saving a preset is a separate operation
-that retains only its own options and base preset selections. SWD actions use run-ocd.sh
-and the selected platform's Tcl commands; on Windows, Make and OpenOCD run in WSL. UART,
-CAN, TCP bridge and BLE actions run the repository's Python tools with this window's
-interpreter.
+Build uses the current preset in memory. Save writes its base selections and
+own options. SWD actions use run-ocd.sh and the selected platform's Tcl commands.
+On Windows, Make and OpenOCD run in WSL. UART, CAN, TCP bridge and BLE actions
+run the repository's Python tools with this window's interpreter.
 """
 import argparse
 import filecmp
@@ -23,13 +21,14 @@ import threading
 import tkinter as tk
 from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
+from tkinter.scrolledtext import ScrolledText
 import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))   # <repo>/python
 REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "lib"))   # resmed_credentials imports its neighbours as the tools do
-from lib import patch_config, patch_options  # noqa: E402
+from lib import openfgbl_license, patch_config, patch_options  # noqa: E402
 from lib.as10_patch_options import PALETTE_KEYS, PALETTE_ROLES, format_palette_colors, palette_colors  # noqa: E402
 
 TITLE = "AirBreaker"
@@ -81,9 +80,10 @@ LINKS = {
     "airbridge": dict(label="AirBridge (TCP)", mode="uart", field="host", option="-p", prefix="tcp:"),
     "can": dict(label="CAN", field="port", option="-d", prefix="can:"),
     "aircannect": dict(label="AirCANnect (TCP)", field="host", option="-d", prefix="tcp:"),
-    "ble": dict(label="BLE", mode="native", field="device", option="-d", prefix="ble:"),
+    "ble": dict(label="BLE", field="device", option="-d", prefix="ble:"),
 }
 PROTOCOLS = {"native": "native (JSON-RPC)", "service": "patched bootloader"}
+BLE_PROTOCOLS = {**PROTOCOLS, "service": "OpenFGBL service"}
 FILE = object()   # the file argument of an action
 # What the buttons run over each tool protocol: action -> (tool, arguments); a missing action is unavailable. Flash
 # adds the region's options. more lists the actions outside the standard steps: (label, file name, tool, arguments).
@@ -92,7 +92,7 @@ TOOL_ACTIONS = {
                  dump=("resmed_flash.py", "--dump", FILE),
                  flash=("resmed_flash.py", "-f", FILE),
                  more=(("Dump EEPROM", "eeprom.bin", "resmed_flash.py", "--dump-eeprom", FILE),)),
-    "native": dict(check=("as11_config.py", "get", "ApplicationIdentifier", "BootloaderIdentifier"),
+    "native": dict(check=("as11_flash.py", "identify"),
                    flash=("as11_flash.py", "flash", "-f", FILE),
                    reset=("as11_config.py", "reset")),
     "service": dict(check=("as11_flash.py", "service", "enter"),
@@ -102,10 +102,10 @@ TOOL_ACTIONS = {
                     more=(("Dump NOR", "nor.bin", "as11_flash.py", "service", "read-nor", FILE, "--enter"),)),
 }
 # SWD actions: a Tcl command of the platform's OpenOCD configuration; Flash puts the region's command before the file.
-SWD_ACTIONS = dict(check=(), dump=("dump", FILE), flash=(FILE,), verify=("verify", FILE), reset=("reset run",))
+SWD_ACTIONS = dict(check=("identify",), dump=("dump", FILE), flash=(FILE,), verify=("verify", FILE), reset=("reset run",))
 DEVICE_BUTTONS = (   # action, button text, tooltip
     ("check", "Check device", "Connects and reports the device identity."),
-    ("dump", "Dump backup", "Saves the complete firmware to the backup file."),
+    ("dump", "Dump backup", "Saves the accessible firmware to the backup file."),
     ("flash", "Flash", "Writes the selected region of the firmware file to the device."),
     ("verify", "Verify", "Compares the device flash with the firmware file."),
     ("reset", "Reset", "Restarts the device."),
@@ -183,12 +183,48 @@ def wrap_lines(text):
     return textwrap.fill(text, 90)
 
 
+class LicenseDialog(simpledialog.Dialog):
+    def __init__(self, parent, title, summary, text):
+        self.summary, self.text = summary, text
+        super().__init__(parent, title)
+
+    def body(self, master):
+        ttk.Label(master, text=self.summary, justify="left", wraplength=480).pack(anchor="w", padx=8, pady=8)
+        ttk.Label(master, text="Do you accept the OpenFGBL License?").pack(anchor="w", padx=8, pady=4)
+        self.preview = ScrolledText(master, width=78, height=18, wrap="word")
+        self.preview.insert("1.0", self.text)
+        self.preview.configure(state="disabled")
+
+    def buttonbox(self):
+        buttons = ttk.Frame(self, padding=10)
+        buttons.pack(fill="x")
+        self.view = ttk.Button(buttons, text="View license", command=self.show_license)
+        self.view.pack(side="left")
+        ttk.Button(buttons, text="Cancel", command=self.cancel).pack(side="right")
+        ttk.Button(buttons, text="Accept", command=self.ok).pack(side="right", padx=6)
+        self.bind("<Escape>", self.cancel)
+
+    def show_license(self):
+        x, y = self.winfo_x(), self.winfo_y()
+        width, height = self.winfo_width(), self.winfo_height()
+        self.preview.pack(fill="both", expand=True, padx=8, pady=6)
+        self.view.state(["disabled"])
+        self.update_idletasks()
+        x -= (self.winfo_reqwidth() - width) // 2
+        y -= (self.winfo_reqheight() - height) // 2
+        self.geometry("+%d+%d" % (max(0, x), max(0, y)))
+        self.preview.focus_set()
+
+    def apply(self):
+        self.result = True
+
+
 def file_id(path):
-    """Identifies the contents of a file for the checklist: its real path and modification time; None when it
-    does not exist."""
+    """Track a file by its real path, size and modification time for the checklist."""
     try:
         path = os.path.realpath(path)
-        return path, os.stat(path).st_mtime_ns
+        info = os.stat(path)
+        return path, info.st_size, info.st_mtime_ns
     except (OSError, ValueError):
         return None
 
@@ -302,12 +338,20 @@ def make_input(firmware):
     return path
 
 
-def make_command(target, path, options, verbose):
+def make_command(target, path, options, verbose, openfgbl=False):
     """Pass the form selection through the platform-specific Make variable, overriding its environment value."""
     # Make expands dollars before the recipe shell interprets the quoted arguments.
     arguments = shlex.join(options).replace("$", "$$")
     args = ["make", target["firmware"] + "=" + path, target["patch_args"] + "=" + arguments]
-    return tool_command(args + (["V=1"] if verbose else []) + [target["output"]])
+    if verbose:
+        args.append("V=1")
+    if openfgbl:
+        args += ["as11", "OPENFGBL=1", "AS11_PATCHED=" + target["output"]]
+        if use_wsl() and "OPENFGBL_ACCEPT_LICENSE" in os.environ:
+            args.append("OPENFGBL_ACCEPT_LICENSE=" + os.environ["OPENFGBL_ACCEPT_LICENSE"])
+    else:
+        args.append(target["output"])
+    return tool_command(args)
 
 
 WSL_TOOLS_HINT = "WSL needs openocd and lsusb (usbutils); see docs/guide/wsl_setup.md."
@@ -385,8 +429,9 @@ class App(tk.Tk):
         self.checks = {}    # patch option -> Checkbutton, bold when this preset sets it
         self.name = ""          # empty for a form that has not been named as a preset
         self.base = []          # presets this preset selects (--preset); they apply under it
-        self.underlying = {}    # option -> value from the local options file and the base presets
-        self.explicit = set()   # options the preset file sets itself: kept even where they equal self.underlying
+        self.inherited = []    # resolved local and base preset layers
+        self.underlying = {}   # values shown for options the preset leaves out
+        self.explicit = set()   # saved or clicked options, kept even when equal to the inherited value
         self.platform_values = {}   # e.g. an existing preset's --all-patches fallback
         self.sources = {}       # option -> the file under this preset that sets it
         self.local_options = ()   # what the platform's local options file sets, shown as a note
@@ -394,12 +439,12 @@ class App(tk.Tk):
         self.saved_text = None    # the preset file as last loaded or saved; None when it could not be read
         self.loading = False
         self.proc = None
-        self.done = ""          # log text when the running command succeeds
+        self.done = ""          # log text or next step when the running command succeeds
         self.flashing = False   # the running command writes the device flash: ask before stopping it
         self.in_wsl = False     # the running command runs in WSL, where stop_in_wsl() ends it
         self.hints = []         # LOG_HINTS matched by the running command's output
         self.lines = queue.Queue()
-        self.error = ""         # why shown() found an invalid value
+        self.error = ""         # why the current preset is invalid
 
         bold = tkfont.nametofont("TkDefaultFont").copy()
         bold.configure(weight="bold")
@@ -423,10 +468,11 @@ class App(tk.Tk):
         for key, text in STEPS:
             self.steps[key] = ttk.Label(checklist, text=text)
             self.steps[key].pack(side="left", padx=(0, 18))
+        self.air11_backup = None  # file_id() of the last Air11 dump made in this window
         self.flashed = None    # file_id() of the image last flashed from this window
         self.built = None      # platform, effective option arguments and input identity of the last build
-        self.kind = None       # "build" or "flash" for the running command, whose success updates the checklist
-        self.pending = None    # what self.built or self.flashed becomes when the running command succeeds
+        self.kind = None       # running command that affects the checklist
+        self.pending = None    # build key, dump destination or image identity captured at the start
 
         panes = ttk.PanedWindow(self, orient="vertical")   # top: options, bottom: patch firmware and log
         panes.pack(fill="both", expand=True, padx=8, pady=8)
@@ -510,8 +556,8 @@ class App(tk.Tk):
         patch = ttk.LabelFrame(sections, text="Build firmware (make)", padding=8)
         patch.pack(side="left", fill="both", expand=True)
         patch.columnconfigure(1, weight=1)
-        self.infile = tk.StringVar(value=settings.get("input", ""))
-        self.outfile = tk.StringVar(value=self.output)   # the Makefile target; make keeps it in step with its inputs
+        self.infile = tk.StringVar()
+        self.outfile = tk.StringVar()
         self.verbose = tk.BooleanVar(value=self.settings.get("verbose", False))
         ttk.Label(patch, text="Input firmware:").grid(row=0, column=0, sticky="w", pady=(0, 4))
         ttk.Entry(patch, textvariable=self.infile).grid(row=0, column=1, sticky="we", padx=6, pady=(0, 4))
@@ -520,8 +566,14 @@ class App(tk.Tk):
         ttk.Label(patch, text="Output firmware:").grid(row=1, column=0, sticky="w", pady=(0, 4))
         ttk.Entry(patch, textvariable=self.outfile, state="readonly").grid(
             row=1, column=1, columnspan=2, sticky="we", padx=6, pady=(0, 4))
+        self.openfgbl = tk.BooleanVar()
+        self.openfgbl_box = ttk.Checkbutton(patch, text="Build with OpenFGBL", variable=self.openfgbl,
+                                           command=self.update_steps)
+        Tooltip(self.openfgbl_box, lambda: wrap_lines(
+            "Build a full image with OpenFGBL and the model definition and application from your backup."))
+        self.load_build_settings(settings)
         actions = ttk.Frame(patch)
-        actions.grid(row=2, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        actions.grid(row=3, column=0, columnspan=3, sticky="w", pady=(8, 0))
         self.patch_btn = ttk.Button(actions, text="Build", command=self.patch)
         self.patch_btn.pack(side="left")
         Tooltip(self.patch_btn, lambda: wrap_lines(
@@ -538,8 +590,9 @@ class App(tk.Tk):
         self.ocd_serial = tk.StringVar(value=self.settings.get("ocd_serial", ""))
         self.flash_file = tk.StringVar(value=settings.get("flash_file") or self.output)
         self.backup = tk.StringVar(value=settings.get("backup") or self.default_backup)
-        self.link_var, self.protocol_var, self.region_var = tk.StringVar(), tk.StringVar(), tk.StringVar()
-        self.can_type, self.ble_apply, self.ble_key = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self.link_var, self.region_var, self.can_type = tk.StringVar(), tk.StringVar(), tk.StringVar()
+        self.protocol_var, self.ble_protocol_var = tk.StringVar(), tk.StringVar()
+        self.ble_apply, self.ble_key, self.ble_service_key = tk.StringVar(), tk.StringVar(), tk.StringVar()
         self.fields = {name: tk.StringVar() for name in ("port", "host", "device")}   # LINKS field -> its value
 
         ttk.Label(flash, text="Connection:").grid(row=0, column=0, sticky="w", pady=(0, 4))
@@ -549,12 +602,14 @@ class App(tk.Tk):
         self.link_box.pack(side="left")
         self.link_box.bind("<<ComboboxSelected>>", lambda _: self.link_changed())
         self.protocol_label = ttk.Label(choice, text="Protocol:")
-        self.protocol_box = ttk.Combobox(choice, textvariable=self.protocol_var, values=list(PROTOCOLS.values()),
-                                         state="readonly", width=19)
+        self.protocol_box = ttk.Combobox(choice, state="readonly", width=19)
         self.protocol_box.bind("<<ComboboxSelected>>", lambda _: self.link_changed())
         Tooltip(self.protocol_box, lambda: wrap_lines(
-            "native: the JSON-RPC interface of the running application. patched bootloader: the bootloader "
-            "service of patch-fgbl-service, which also dumps the flash; the tool enters it with a reset."))
+            "Use native for the running application. " + (
+                "For OpenFGBL service, hold Start/Stop during power-on and release it when the light "
+                "alternates white and green." if self.link() == "ble" else
+                "With patched bootloader, the tool restarts the device into the service mode of OpenFGBL "
+                "or the fgbl-service extension if needed.")))
 
         self.field_label = ttk.Label(flash)
         self.field_label.grid(row=1, column=0, sticky="w", pady=(0, 4))
@@ -598,14 +653,20 @@ class App(tk.Tk):
                                postcommand=lambda: ble_box.configure(values=ble_devices()))
         ble_box.pack(side="left")
         Tooltip(ble_box, lambda: wrap_lines(
+            "Enter the advertised OpenFGBL-XXXXXXXX name, device address or stored alias. "
+            "Watch the log for a request to press Start/Stop." if self.mode() == "service" else
             "A paired device: its alias or address. Pair it once from a terminal with python/as11_config.py devices "
             "pair ADDRESS."))
-        ttk.Label(ble, text="Apply:").pack(side="left", padx=(12, 4))
-        apply_box = ttk.Combobox(ble, textvariable=self.ble_apply, values=BLE_APPLY, state="readonly", width=13)
+        self.apply_frame = ttk.Frame(ble)
+        self.apply_frame.pack(side="left")
+        ttk.Label(self.apply_frame, text="Apply:").pack(side="left", padx=(12, 4))
+        apply_box = ttk.Combobox(self.apply_frame, textvariable=self.ble_apply, values=BLE_APPLY,
+                                 state="readonly", width=13)
         apply_box.pack(side="left")
         apply_box.bind("<<ComboboxSelected>>", lambda _: self.link_changed())
         Tooltip(apply_box, lambda: wrap_lines(
             "authenticated needs the device's OTA key. plain needs firmware with patch-rpc-permissions."))
+        self.ble_service_hint = ttk.Label(ble, text="Hold Start/Stop at power-on")
         self.field_frames = dict(swd=swd, port=port, host=host, device=ble)
         self.can_type_label.pack(side="left", padx=(12, 4))   # measured with the CAN fields; link_changed() hides them
         self.can_type_box.pack(side="left")
@@ -614,16 +675,23 @@ class App(tk.Tk):
                          height=max(frame.winfo_reqheight() for frame in self.field_frames.values()))
         fields.pack_propagate(False)
 
-        key_entry = ttk.Entry(flash, textvariable=self.ble_key)
-        self.key_row = (ttk.Label(flash, text="OTA key file:"), key_entry, ttk.Button(
-            flash, text="Browse...", command=lambda: self.browse(
-                self.ble_key, False, [("OTA key", "*.hex *.bin *.key"), ("All files", "*.*")])))
-        self.key_row[0].grid(row=2, column=0, sticky="w", pady=(0, 4))
-        key_entry.grid(row=2, column=1, sticky="we", padx=6, pady=(0, 4))
-        self.key_row[2].grid(row=2, column=2, pady=(0, 4))
-        Tooltip(key_entry, lambda: wrap_lines(
-            "Optional: the OTA key, 32 bytes or 64 hexadecimal digits. Without it the tool takes the key stored "
-            "for the paired device or AS11_OTA_KEY."))
+        self.key_rows = {}
+        for mode, name, var, pattern, tip in (
+                ("native", "OTA key", self.ble_key, "*.hex *.bin *.key",
+                 "Optional OTA key, 32 bytes or 64 hexadecimal digits. Leave blank to use AS11_OTA_KEY "
+                 "or the key stored for the paired device."),
+                ("service", "Service key", self.ble_service_key, "*.pem",
+                 "Optional OpenFGBL client private key (X25519 PEM). Leave blank to use the key configured "
+                 "for the device or a new key for each connection.")):
+            label = ttk.Label(flash, text=name + " file:")
+            entry = ttk.Entry(flash, textvariable=var)
+            button = ttk.Button(flash, text="Browse...", command=lambda v=var, f=(name, pattern):
+                                self.browse(v, False, [f, ("All files", "*.*")]))
+            label.grid(row=2, column=0, sticky="w", pady=(0, 4))
+            entry.grid(row=2, column=1, sticky="we", padx=6, pady=(0, 4))
+            button.grid(row=2, column=2, pady=(0, 4))
+            Tooltip(entry, lambda t=tip: wrap_lines(t))
+            self.key_rows[mode] = (label, entry, button)
         for row, (label, var, saving) in ((3, ("Firmware:", self.flash_file, False)),
                                           (5, ("Backup (dump):", self.backup, True))):
             ttk.Label(flash, text=label).grid(row=row, column=0, sticky="w", pady=(0, 4))
@@ -674,7 +742,6 @@ class App(tk.Tk):
         self.output = os.path.join(REPO, *self.target["output"].split("/"))
         self.default_backup = os.path.join(REPO, self.target["backup"])
         self.parameters = [(parameter, patch) for patch in self.platform.patches() for parameter in patch.parameters]
-        self.options = [patch.option for patch in self.platform.patches()] + [p.option for p, _ in self.parameters]
         self.required_by = {p.option: [other.option for other in self.platform.patches() if p.option in other.requires]
                             for p in self.platform.patches()}
 
@@ -718,14 +785,23 @@ class App(tk.Tk):
         self.configure_platform(name)
         self.render_options()
         settings = self.platform_settings.get(self.platform.name, {})
-        self.infile.set(settings.get("input", ""))
-        self.outfile.set(self.output)
+        self.load_build_settings(settings)
         self.flash_file.set(settings.get("flash_file") or self.output)
         self.backup.set(settings.get("backup") or self.default_backup)
         self.load_link_settings(settings)
         self.built = self.flashed = None
         self.load_preset(settings.get("preset") or "")
         self.save_settings()
+
+    def load_build_settings(self, settings):
+        self.infile.set(settings.get("input", ""))
+        self.outfile.set(self.output)
+        if self.platform.name == "air11":
+            self.openfgbl.set(settings.get("openfgbl", False))
+            self.openfgbl_box.grid(row=2, column=1, columnspan=2, sticky="w", padx=6, pady=(4, 0))
+        else:
+            self.openfgbl.set(False)
+            self.openfgbl_box.grid_remove()
 
     def add_option(self, frame, patch):
         """A checkbox with the patch description, then one field per parameter."""
@@ -735,7 +811,9 @@ class App(tk.Tk):
                                 style="Patch.TCheckbutton",
                                 command=lambda: self.toggled(patch.option))
         check.grid(row=row, column=0, sticky="w")
-        Tooltip(check, lambda: self.tooltip_text(patch))   # shows the option name
+        tip = Tooltip(check, lambda: self.tooltip_text(patch))
+        check.bind("<<ContextMenu>>", tip.hide)
+        check.bind("<<ContextMenu>>", lambda _: self.toggled(patch.option, inherit=True), add="+")
         self.checks[patch.option] = check
         if patch.deprecated:
             ttk.Label(frame, text="Deprecated, only applied with --force-deprecated: " + patch.deprecated,
@@ -843,58 +921,37 @@ class App(tk.Tk):
             parts.append("Required by: " + ", ".join("--" + o for o in self.required_by[patch.option]))
         if patch.deprecated:
             parts.append(wrap_lines("Deprecated: " + patch.deprecated))
-        values = self.shown()
-        own = self.own_values(values) if values is not None else {}
+        own = self.own_values() or {}
         if patch.option in own:
-            parts.append("Set by this preset")
+            inherited = "on" if self.underlying[patch.option] else "off"
+            parts.append("Set by this preset. Right-click to inherit (%s)." % inherited)
         elif patch.option in self.sources:
             parts.append("Set by " + self.sources[patch.option])
         return "\n\n".join(parts)
 
-    # Values: dicts from option name to the parsed value, as patch_config.layer_values() returns them.
-
-    def layers(self, base, name=None):
-        """Local configuration followed by the selected base presets."""
-        preset_parser = patch_config.options_parser(self.platform)
-        layers = [layer for layer in patch_config.config_layers(
-            self.platform.name, [], patch_config.local_options_parser(self.platform), preset_parser)
-            if layer.source != "command line"]
-        base_layers = patch_config.preset_layers(self.platform.name, base, self.user_presets_dir, preset_parser)
-        name = name or self.name
-        # the local options file may select this preset too, as make allows; a base preset may not
-        if name and (name in base or preset_path(self.platform, name).resolve() in [layer.path for layer in base_layers]):
-            raise ValueError("preset %s selects itself through %s" % (name, " + ".join(base)))
-        return layers + base_layers
+    def preset(self, name, base, own):
+        path = preset_path(self.platform, name) if name else None
+        return patch_config.Layer("preset", path, tuple(base), tuple(patch_config.option_args(self.platform, own)))
 
     def set_base(self, base):
-        """Reads what applies under this preset with these base presets. Raises OSError or ValueError."""
-        layers = self.layers(base)
-        # Keep a preset's global fallback (e.g. --all-patches n) without turning
-        # its inherited switch values into explicit overrides when it is saved.
-        fallback = patch_config.Layer("preset", None, (),
-                                      tuple(patch_config.option_args(self.platform, self.platform_values)))
-        args = patch_config.effective_args(self.platform, layers + [fallback])
+        """Show inherited options under the preset's own global fallback."""
+        preset = self.preset(self.name, base, self.platform_values)
+        layers = patch_config.config_layers(self.platform.name, preset)
+        args = patch_config.effective_args(self.platform, layers)
+        self.inherited = layers[:-1]
+        self.base = list(base)
         self.underlying = {p.option: self.platform.selected(args, p) for p in self.platform.patches()}
         self.underlying.update((p.option, getattr(args, patch_options.dest(p.option))) for p, _ in self.parameters)
-        self.sources = {}
-        for layer in layers:
-            for option in patch_config.layer_values(self.platform, layer):
-                if option in self.options:
-                    self.sources[option] = layer_label(layer)
-        local = [layer for layer in layers if layer.source == "local"][0]
+        self.sources = {option: layer_label(layer) for layer in self.inherited
+                        for option in patch_config.layer_values(self.platform, layer)}
+        local = next(layer for layer in self.inherited if layer.source == "local")
         self.local_options = tuple("--preset " + preset for preset in local.presets) + local.options
-        self.base = list(base)
 
-    def shown(self):
-        """Full effective form values, parsed with the shared option declarations; None for invalid input."""
+    def own_values(self):
+        """Read the fields this preset sets, including overrides equal to the base."""
         tokens = []
-        for patch in self.platform.patches():
-            tokens += ["--" + patch.option, "y" if self.enabled[patch.option].get() else "n"]
-        for parameter, patch in self.parameters:
+        for parameter, _ in self.parameters:
             text = self.params[parameter.option].get().strip()
-            if parameter.value.repeat:
-                for item in self.underlying[parameter.option] or ():
-                    tokens += ["--" + parameter.option, patch_config.format_value(item, parameter.value)]
             if text:
                 try:
                     items = shlex.split(text) if parameter.value.repeat else [text]
@@ -904,27 +961,35 @@ class App(tk.Tk):
                 for item in items:
                     tokens += ["--" + parameter.option, item]
         try:
-            args = vars(patch_config.options_parser(self.platform).parse_args(tokens))
+            args = patch_config.options_parser(self.platform).parse_args(tokens)
         except ValueError as exc:
             self.error = str(exc)
             return None
-        values = {option: args[patch_options.dest(option)] for option in self.options}
-        return values
 
-    def own_values(self, values):
-        """What the preset file stores: the options it sets itself and those that differ from what applies
-        under it."""
-        own = {option: value for option, value in values.items()
-               if option in self.explicit or value != self.underlying[option]}
+        own = self.platform_values.copy()
+        for option, field in self.enabled.items():
+            value = field.get()
+            if option in self.explicit or value != self.underlying[option]:
+                own[option] = value
         for parameter, _ in self.parameters:
+            option = parameter.option
+            value = getattr(args, patch_options.dest(option))
             if parameter.value.repeat:
-                # Repeated options append to the base; the field edits only the additions.
-                added = (values[parameter.option] or [])[len(self.underlying[parameter.option] or ()):]
-                if added:
-                    own[parameter.option] = added
-                else:
-                    own.pop(parameter.option, None)
-        return {**self.platform_values, **own}
+                # The field holds only the entries appended by this preset.
+                if value:
+                    own[option] = value
+            elif option in self.explicit or value != self.underlying[option]:
+                own[option] = value
+        return own
+
+    def validated_layers(self, name, own):
+        """Validate the current preset with the same configuration for Save and Build."""
+        preset = self.preset(name, self.base, own)
+        layers = patch_config.config_layers(self.platform.name, preset)
+        errors = self.platform.dependency_errors(patch_config.effective_args(self.platform, layers))
+        if errors:
+            raise ValueError("\n".join(errors))
+        return layers
 
     def preset_text(self, own):
         return HEADER + "\n" + patch_config.option_text(self.platform, own, self.base)
@@ -946,8 +1011,16 @@ class App(tk.Tk):
         self.refresh()
 
     def dirty(self):
-        values = self.shown()
-        return values is None or self.preset_text(self.own_values(values)) != self.saved_text
+        own = self.own_values()
+        return own is None or self.preset_text(own) != self.saved_text
+
+    def backup_warning(self):
+        path = self.backup.get().strip()
+        if not os.path.isfile(path):
+            return "No backup found at %s." % path
+        if self.platform.name == "air11" and (self.air11_backup is None or self.air11_backup != file_id(path)):
+            return "AirBreaker cannot confirm that %s is a backup of this device." % path
+        return ""
 
     def update_steps(self):
         """Ticks the checklist from what exists on disk and what this window has done."""
@@ -956,7 +1029,7 @@ class App(tk.Tk):
         done = {
             "patch": self.built is not None and os.path.isfile(self.outfile.get().strip())
                      and self.built == self.build_key(),
-            "backup": os.path.isfile(self.backup.get().strip()),
+            "backup": not self.backup_warning(),
             "flash": self.flashed is not None and self.flashed == file_id(self.outfile.get().strip()),
         }
         for key, text in STEPS:
@@ -976,11 +1049,10 @@ class App(tk.Tk):
                 ["!disabled"] if self.enabled[patch.option].get() else ["disabled"])
         if self.palette:
             self.update_palette()
-        values = self.shown()
-        if values is None:
+        own = self.own_values()
+        if own is None:
             self.cmdline.set("Invalid value: %s" % self.error)
             return
-        own = self.own_values(values)
         for patch in self.platform.patches():
             self.checks[patch.option].config(style="Changed.Patch.TCheckbutton" if patch.option in own else "Patch.TCheckbutton")
         self.cmdline.set(shlex.join(patch_config.option_args(self.platform, own, self.base)))
@@ -990,7 +1062,12 @@ class App(tk.Tk):
                    " - " + self.name if self.name else "", " *" if self.dirty() else ""))
         self.update_steps()
 
-    def toggled(self, option):
+    def toggled(self, option, *, inherit=False):
+        if inherit:
+            self.explicit.discard(option)
+            self.enabled[option].set(self.underlying[option])
+        else:
+            self.explicit.add(option)
         changed = []
         on = self.enabled[option].get()
         self.follow(option, on, changed)
@@ -1021,9 +1098,9 @@ class App(tk.Tk):
             if name and path.is_file():
                 text = path.read_text(encoding="utf-8")
                 self.foreign = not text.startswith(HEADER)
-                base, options = patch_config.split_presets(patch_config.read_options(path))
-                own = patch_config.layer_values(self.platform, patch_config.Layer("preset", path, tuple(base),
-                                                                             tuple(options)))
+                preset = patch_config.Layer.from_args("preset", path, patch_config.read_options(path))
+                base = preset.presets
+                own = patch_config.layer_values(self.platform, preset)
                 status = "Loaded %s" % path
             else:
                 status = "New preset %s" % name if name else ""
@@ -1038,10 +1115,8 @@ class App(tk.Tk):
             self.underlying = {p.option: self.platform.selected(defaults, p) for p in self.platform.patches()}
             self.underlying.update((p.option, getattr(defaults, patch_options.dest(p.option)))
                                    for p, _ in self.parameters)
-            self.sources, self.local_options = {}, ()
+            self.sources, self.local_options, self.inherited = {}, (), []
             status = "Could not read %s" % path.name
-        own = {option: value for option, value in own.items()
-               if option in self.options or option in self.platform_values}
         self.explicit = set(own)
         # an untouched new preset is not a change; one that could not be read always is
         self.saved_text = None if status.startswith("Could") else self.preset_text(own)
@@ -1071,25 +1146,19 @@ class App(tk.Tk):
 
     def base_changed(self):
         """Shows the new base preset with the options this preset sets itself on top."""
-        values = self.shown()
-        if values is None:
+        own = self.own_values()
+        if own is None:
             messagebox.showerror(TITLE, "Fix the invalid value first:\n\n%s" % self.error)
             self.base_var.set(" + ".join(self.base) or NO_BASE)
             return
-        own = self.own_values(values)
         choice = self.base_var.get()
-        old = self.base
         try:
             self.set_base([] if choice == NO_BASE else [choice])
         except (OSError, ValueError) as exc:
             messagebox.showerror(TITLE, "Preset %s could not be used:\n\n%s" % (choice, exc))
-            try:
-                self.set_base(old)
-            except (OSError, ValueError):   # the old base changed on disk as well
-                self.load_preset(self.name)
-                return
-        self.apply({option: value for option, value in own.items()
-                    if option in self.explicit or value != self.underlying[option]})
+            self.base_var.set(" + ".join(self.base) or NO_BASE)
+            return
+        self.apply(own)
 
     def reload(self):
         if self.dirty() and not messagebox.askyesno(TITLE, "Discard the unsaved changes?"):
@@ -1120,21 +1189,15 @@ class App(tk.Tk):
         if not PRESET_NAME.match(name):
             messagebox.showerror(TITLE, "Not saved: " + PRESET_NAME_RULE)
             return False
-        values = self.shown()
-        if values is None:
+        own = self.own_values()
+        if own is None:
             messagebox.showerror(TITLE, "Not saved:\n\n%s" % self.error)
             return False
-        own = self.own_values(values)
         path = preset_path(self.platform, name)
-        try:   # validate the whole configuration as the patcher will see it
-            layer = patch_config.Layer("preset", path, tuple(self.base),
-                                       tuple(patch_config.option_args(self.platform, own)))
-            errors = self.platform.dependency_errors(
-                patch_config.effective_args(self.platform, self.layers(self.base, name) + [layer]))
+        try:
+            self.validated_layers(name, own)
         except (OSError, ValueError) as exc:
-            errors = [str(exc)]
-        if errors:
-            messagebox.showerror(TITLE, "Not saved:\n\n%s" % "\n".join(errors))
+            messagebox.showerror(TITLE, "Not saved:\n\n%s" % exc)
             return False
         if name in patch_config.preset_files(self.platform.name) and not path.is_file() and not messagebox.askyesno(
                 TITLE, "A user preset named %s replaces the built-in preset %s, also for make.\n\nSave anyway?"
@@ -1152,18 +1215,12 @@ class App(tk.Tk):
         except OSError as exc:
             messagebox.showerror(TITLE, "Not saved:\n\n%s" % exc)
             return False
-        if name != self.name:
-            self.name = name
-            self.preset_var.set(name)
-            self.preset_box.config(values=user_presets(self.platform))
-            self.base_box.config(values=[NO_BASE] + [p for p in patch_config.preset_files(self.platform.name)
-                                                     if p != name])
+        renamed = name != self.name
+        # The local options file can itself select the preset we just wrote.
+        self.load_preset(name)
+        if renamed:
             self.save_settings()
-        self.foreign = False
-        self.explicit = set(own)
-        self.saved_text = text
         self.status.config(text="Saved %s" % path)
-        self.refresh()
         return True
 
     def browse(self, var, saving, filetypes=(("Firmware image", "*.bin"), ("All files", "*.*"))):
@@ -1178,10 +1235,14 @@ class App(tk.Tk):
         self.platform_settings[self.platform.name] = {
             "input": self.infile.get(), "flash_file": self.flash_file.get(),
             "backup": self.backup.get(), "preset": self.name,
-            "link": self.link(), "protocol": self.link_protocol(), "can_type": self.can_type.get(),
+            "link": self.link(), "protocol": self.link_protocol("can"), "can_type": self.can_type.get(),
             "ble_apply": self.ble_apply.get(), "ble_key": self.ble_key.get(),
             **{name: var.get() for name, var in self.fields.items()},
         }
+        if self.platform.name == "air11":
+            self.platform_settings["air11"].update(
+                openfgbl=self.openfgbl.get(), ble_protocol=self.link_protocol("ble"),
+                ble_service_key=self.ble_service_key.get())
         try:
             with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
                 json.dump({"platform": self.platform.name,
@@ -1194,7 +1255,7 @@ class App(tk.Tk):
     def append(self, text, tag=None):
         if tag is None:
             tag = ("fail" if "[ERROR]" in text or ": error:" in text or "Error:" in text or text.startswith(("error:", "Traceback"))
-                   else "warn" if "[WARN]" in text or "[SKIP]" in text or text.startswith("Warn :")
+                   else "warn" if "[WARN]" in text or "[SKIP]" in text or text.startswith(("Warn :", "Press Start/Stop"))
                    else "pass" if "[OK]" in text else "")
         self.log.config(state="normal")
         self.log.insert("end", text + "\n", tag)
@@ -1216,15 +1277,20 @@ class App(tk.Tk):
             return
         if not self.ensure_wsl_tools():
             return
-        values = self.shown()
-        if values is None:
+        own = self.own_values()
+        if own is None:
             messagebox.showerror(TITLE, self.error)
             return
-        options = patch_config.option_args(self.platform, values)
-        errors = self.platform.dependency_errors(patch_config.options_parser(self.platform).parse_args(options))
-        if errors:
-            messagebox.showerror(TITLE, "Cannot build:\n\n" + "\n".join(errors))
+        try:
+            layers = self.validated_layers(self.name, own)
+            if layers[:-1] != self.inherited:
+                self.set_base(self.base)
+                self.apply(own)
+                raise ValueError("Local options or base presets changed. Review the updated selection and build again.")
+        except (OSError, ValueError) as exc:
+            messagebox.showerror(TITLE, "Cannot build:\n\n%s" % exc)
             return
+        options = patch_config.layer_args(layers, include_local=False)
         self.save_settings()
         path = make_input(infile)
         if path is None:   # make cannot take the path (spaces, special characters): work from a copy
@@ -1244,17 +1310,42 @@ class App(tk.Tk):
             if path is None:
                 messagebox.showerror(TITLE, "WSL cannot reach the repository folder %s." % REPO)
                 return
-        command = make_command(self.target, path, options, self.verbose.get())
-        self.pending = self.build_key(values)
-        self.run("Building %s from %s%s" % (self.target["output"], infile,
-                                             " (in WSL)" if use_wsl() else ""),
-                 command, "%s built" % self.target["output"], kind="build")
+        openfgbl = self.openfgbl.get()
+        command = make_command(self.target, path, options, self.verbose.get(), openfgbl)
+        key = self.build_key(layers)
 
-    def build_key(self, values=None):
-        values = self.shown() if values is None else values
-        if values is None:
-            return None
-        return (self.platform.name, tuple(patch_config.option_args(self.platform, values)),
+        def build():
+            if openfgbl and not self.confirm_openfgbl_license():
+                return
+            self.pending = key
+            self.run("Building %s from %s%s" % (self.target["output"], infile,
+                                                 " (in WSL)" if use_wsl() else ""),
+                     command, "%s built" % self.target["output"], kind="build")
+
+        if openfgbl:
+            self.run("Preparing OpenFGBL", tool_command(["make", "checkout-openfgbl"]), build)
+        else:
+            build()
+
+    def confirm_openfgbl_license(self):
+        def confirm(title, summary, text):
+            return LicenseDialog(self, title, summary, text).result
+
+        try:
+            if openfgbl_license.check_license(os.path.join(REPO, "openfgbl"), confirm=confirm):
+                return True
+        except (OSError, ValueError) as exc:
+            messagebox.showerror(TITLE, str(exc))
+        self.append("OpenFGBL build cancelled.", "warn")
+        return False
+
+    def build_key(self, layers=None):
+        if layers is None:
+            own = self.own_values()
+            if own is None:
+                return None
+            layers = self.inherited + [self.preset(self.name, self.base, own)]
+        return (self.platform.name, self.openfgbl.get(), tuple(patch_config.layer_args(layers)),
                 file_id(self.infile.get().strip()))
 
     def ensure_wsl_tools(self):
@@ -1284,8 +1375,7 @@ class App(tk.Tk):
         return False
 
     def run(self, title, command, done, kind=None, flashing=False, env=None):
-        """Runs a command with its output in the log; one at a time, all action buttons disabled meanwhile.
-        kind is "build" or "flash" when its success updates the checklist with self.pending."""
+        """Run one command at a time with its output in the log and action buttons disabled."""
         self.append("=== %s ===" % title)
         self.done, self.hints, self.kind = done, [], kind
         try:
@@ -1378,16 +1468,18 @@ class App(tk.Tk):
     def link(self):
         return next(key for key, link in LINKS.items() if link["label"] == self.link_var.get())
 
-    def link_protocol(self):
-        return next(key for key, label in PROTOCOLS.items() if label == self.protocol_var.get())
+    def link_protocol(self, link):
+        labels, var = (BLE_PROTOCOLS, self.ble_protocol_var) if link == "ble" else (PROTOCOLS, self.protocol_var)
+        return next(key for key, label in labels.items() if label == var.get())
 
     def mode(self):
         """What the buttons run: "swd" or a TOOL_ACTIONS protocol."""
-        return LINKS[self.link()].get("mode") or self.link_protocol()
+        link = self.link()
+        return LINKS[link].get("mode") or self.link_protocol(link)
 
     def link_text(self):
         link = LINKS[self.link()]
-        return link["label"] if "mode" in link else "%s, %s" % (link["label"], self.protocol_var.get())
+        return link["label"] if "mode" in link else "%s, %s" % (link["label"], self.protocol_box.get())
 
     def actions(self):
         return SWD_ACTIONS if self.mode() == "swd" else TOOL_ACTIONS[self.mode()]
@@ -1405,11 +1497,13 @@ class App(tk.Tk):
         self.link_box["values"] = [LINKS[key]["label"] for key in links]
         self.link_var.set(LINKS[settings.get("link") if settings.get("link") in links else links[0]]["label"])
         self.protocol_var.set(PROTOCOLS.get(settings.get("protocol"), PROTOCOLS["native"]))
+        self.ble_protocol_var.set(BLE_PROTOCOLS.get(settings.get("ble_protocol"), BLE_PROTOCOLS["native"]))
         for name, var in self.fields.items():
             var.set(settings.get(name, ""))
         self.can_type.set(settings.get("can_type") if settings.get("can_type") in CAN_TYPES else CAN_TYPES[0])
         self.ble_apply.set(settings.get("ble_apply") if settings.get("ble_apply") in BLE_APPLY else BLE_APPLY[0])
         self.ble_key.set(settings.get("ble_key", ""))
+        self.ble_service_key.set(settings.get("ble_service_key", ""))
         self.region_var.set("")
         self.link_changed()
 
@@ -1417,6 +1511,8 @@ class App(tk.Tk):
         """Shows the fields and regions of the selected connection and enables what it can do. A region the
         connection also has stays selected."""
         link = LINKS[self.link()]
+        ble = self.link() == "ble"
+        mode = self.mode()
         field = link.get("field", "swd")
         self.field_label.config(text=dict(swd="Adapter:", port="Port:", host="Host:", device="Device:")[field])
         for name, frame in self.field_frames.items():
@@ -1424,6 +1520,8 @@ class App(tk.Tk):
                 frame.pack(side="left")
             else:
                 frame.pack_forget()
+        self.protocol_box.configure(textvariable=self.ble_protocol_var if ble else self.protocol_var,
+                                    values=list((BLE_PROTOCOLS if ble else PROTOCOLS).values()))
         for widget, padx in ((self.protocol_label, (12, 4)), (self.protocol_box, 0)):
             if "mode" in link:
                 widget.pack_forget()
@@ -1434,12 +1532,20 @@ class App(tk.Tk):
                 widget.pack(side="left", padx=padx)
             else:
                 widget.pack_forget()
-        for widget in self.key_row:
-            if self.link() == "ble":
-                widget.grid()
-                widget.state(["!disabled"] if self.ble_apply.get() == "authenticated" else ["disabled"])
-            else:
-                widget.grid_remove()
+        if ble and mode == "service":
+            self.apply_frame.pack_forget()
+            self.ble_service_hint.pack(side="left", padx=(12, 0))
+        else:
+            self.ble_service_hint.pack_forget()
+            self.apply_frame.pack(side="left")
+        enabled = mode == "service" or self.ble_apply.get() == "authenticated"
+        for protocol, row in self.key_rows.items():
+            for widget in row:
+                if ble and mode == protocol:
+                    widget.grid()
+                    widget.state(["!disabled"] if enabled else ["disabled"])
+                else:
+                    widget.grid_remove()
         names = [label for label, _ in self.regions()]
         self.region_box["values"] = names
         if self.region_var.get() not in names:
@@ -1469,7 +1575,7 @@ class App(tk.Tk):
         args = [path if arg is FILE else arg for arg in args]
         if action == "flash":
             args += self.region()
-            if self.link() == "ble":
+            if self.link() == "ble" and self.mode() == "native":
                 key = self.ble_key.get().strip()
                 if self.ble_apply.get() == "plain":
                     args.append("--apply-plain")
@@ -1477,13 +1583,18 @@ class App(tk.Tk):
                     args += ["--key-file", os.path.abspath(key)]
         return tool, args
 
-    def device_args(self, value):
-        """The tool's device options for the value of the connection field."""
+    def device_args(self, value, args):
+        """Combine the selected connection and action, including actions from More."""
         link = LINKS[self.link()]
-        args = [link["option"], link["prefix"] + value]
+        command = [link["option"], link["prefix"] + value]
         if self.link() == "can" and self.can_type.get() != "auto":
-            args += ["--can-flavour", self.can_type.get()]
-        return args
+            command += ["--can-flavour", self.can_type.get()]
+        command.extend(args)
+        if self.link() == "ble" and self.mode() == "service":
+            key = self.ble_service_key.get().strip()
+            if key:
+                command += ["--key-file", os.path.abspath(key)]
+        return command
 
     def action_tip(self, action, tip):
         """The button's tooltip: what it does and, over the selected connection, what it runs."""
@@ -1491,13 +1602,12 @@ class App(tk.Tk):
             return wrap_lines("%s Not available over %s." % (tip, self.link_text()))
         path = FILE_NAMES.get(action)
         if self.mode() == "swd":
-            words = self.swd_words(action, path)
-            runs = "OpenOCD: " + (" ".join(words) if words else "connect only")
+            runs = "OpenOCD: " + " ".join(self.swd_words(action, path))
         else:
             tool, args = self.tool_args(action, path)
             field = LINKS[self.link()]["field"]
-            device = self.device_args(self.fields[field].get().strip() or field.upper())
-            runs = shlex.join(["python/" + tool] + device + args)
+            value = self.fields[field].get().strip() or field.upper()
+            runs = shlex.join(["python/" + tool] + self.device_args(value, args))
         return wrap_lines(tip) + "\n\n" + wrap_lines(runs)
 
     def run_device(self, action, path, title, done, kind=None, flashing=False):
@@ -1511,8 +1621,7 @@ class App(tk.Tk):
             if path is None:
                 return
         words = self.swd_words(action, path)
-        self.run_openocd("%s over %s" % (title, self.link_text()), [" ".join(words)] if words else [], done, kind,
-                         flashing)
+        self.run_openocd("%s over %s" % (title, self.link_text()), [" ".join(words)], done, kind, flashing)
 
     def run_tool(self, title, tool, args, done, kind=None, flashing=False):
         """Runs a Python tool of the repository with this window's interpreter on the selected connection."""
@@ -1522,7 +1631,7 @@ class App(tk.Tk):
             messagebox.showerror(TITLE, "Enter the %s for %s." % (link["field"], link["label"]))
             return
         self.save_settings()
-        command = [sys.executable, "-u", os.path.join(HERE, tool)] + self.device_args(value) + list(args)
+        command = [sys.executable, "-u", os.path.join(HERE, tool)] + self.device_args(value, args)
         self.run("%s over %s" % (title, self.link_text()), command, done, kind, flashing)
 
     def device_check(self):
@@ -1538,28 +1647,38 @@ class App(tk.Tk):
                 "device.\n\nOverwrite it?" % path, icon="warning", default="no"):
             return
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        self.run_device("dump", path, "Dumping device flash to %s" % path, "%s written" % path)
+        self.pending = path
+        self.run_device("dump", path, "Dumping device flash to %s" % path, "%s written" % path, kind="dump")
 
     def device_flash(self):
         path = self.flash_image()
         if not path:
             return
-        backup = self.backup.get().strip()
-        if not os.path.isfile(backup) and not messagebox.askyesno(
-                TITLE, "No backup found at %s.\n\nA dump of the device before flashing is the only way to restore "
-                "it. Flash anyway?" % backup, icon="warning", default="no"):
+        warning = self.backup_warning()
+        if warning and not messagebox.askyesno(
+                TITLE, warning + "\n\nKeep a backup of this device for recovery. Flash anyway?",
+                icon="warning", default="no"):
             return
         region = self.region_var.get()
+        mode = self.mode()
         risk = ("An interrupted bootloader write leaves a device that only SWD can recover. "
-                if self.mode() != "swd" and "--include-bootloader" in self.region() else "")
+                if mode != "swd" and "--include-bootloader" in self.region() else "")
+        if mode == "native":
+            kind = "update"
+            power = "Keep the device powered until the home screen appears after the restart."
+            wait = "Stay connected until the log says Update triggered. " + power
+            done = "Update triggered. " + power
+        else:
+            kind = "flash"
+            wait = "Keep the device powered and connected until the log says Done."
+            done = "%s flashed" % path
         if not messagebox.askyesno(
-                TITLE, "Flash %s of %s to the %s device over %s?\n\n%sKeep the device and the connection up until "
-                "the log says Done." % (region, path, self.platform.name, self.link_text(), risk),
+                TITLE, "Flash %s of %s to the %s device over %s?\n\n%s%s" %
+                (region, path, self.platform.name, self.link_text(), risk, wait),
                 icon="warning", default="no"):
             return
         self.pending = file_id(path)
-        self.run_device("flash", path, "Flashing %s of %s" % (region, path), "%s flashed" % path, kind="flash",
-                        flashing=True)
+        self.run_device("flash", path, "Flashing %s of %s" % (region, path), done, kind=kind, flashing=True)
 
     def device_verify(self):
         path = self.flash_image()
@@ -1605,9 +1724,17 @@ class App(tk.Tk):
 
     def finished(self):
         code = self.proc.wait()
-        if code == 0:
+        next_step = None
+        if code == 0 and callable(self.done):
+            next_step = self.done
+        elif code == 0 and self.kind == "update":
+            self.flashed = None
+            self.append("=== %s ===" % self.done, "warn")
+        elif code == 0:
             if self.kind == "build":
                 self.built = self.pending
+            elif self.kind == "dump" and self.platform.name == "air11":
+                self.air11_backup = file_id(self.pending)
             elif self.kind == "flash":
                 self.flashed = self.pending
             self.append("=== Done: %s ===" % self.done, "pass")
@@ -1621,6 +1748,8 @@ class App(tk.Tk):
         self.update_device_buttons()
         self.stop_btn.config(state="disabled")
         self.update_steps()
+        if next_step:
+            next_step()
 
     def on_close(self):
         if not self.confirm_preset_change():

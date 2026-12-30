@@ -17,6 +17,7 @@ import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from .as11_conf_discovery import discover_conf_global_count, discover_dataitem_layout
 from .as11_openfgbl import OpenFgblPolicy
@@ -33,6 +34,8 @@ AS11_LAYOUT = {
 }
 AS11_BLOCK_NAMES = tuple(AS11_LAYOUT)
 AS11_APCX_BLOCKS = ("CONF", "APPL")
+AS11_SIGNATURE_SIZE = 512
+AS11_SIGNATURE_HEADER = struct.Struct("<II")
 AS11_APCX_SIZE = AS11_FULL_IMAGE_SIZE - AS11_LAYOUT["CONF"][0]
 AS11_IMAGE_SIZES = (AS11_FULL_IMAGE_SIZE, AS11_APCX_SIZE)
 AS11_BID_SIZE = 0x20
@@ -47,6 +50,7 @@ class Air11Bootloader:
     crc_blocks: tuple[str, ...]
     signed_blocks: tuple[str, ...]
     accepts_fgbl_ota0005: bool
+    accepts_ota0006: bool
     supports_secure_area_handoff: bool
     public_key_offset: int | None = None
 
@@ -66,18 +70,18 @@ AS11_BOOTLOADERS = {
     "1.1.0.736edbdfd": Air11Bootloader(
         bid_offset=0x4000, layout=AS11_LAYOUT,
         crc_blocks=AS11_BLOCK_NAMES, signed_blocks=(),
-        accepts_fgbl_ota0005=True, supports_secure_area_handoff=False),
+        accepts_fgbl_ota0005=True, accepts_ota0006=False, supports_secure_area_handoff=False),
     "2.1.0.8046cc2bd": Air11Bootloader(
         bid_offset=0x6B04, layout=AS11_LAYOUT,
         crc_blocks=AS11_APCX_BLOCKS, signed_blocks=AS11_BLOCK_NAMES,
-        accepts_fgbl_ota0005=False, supports_secure_area_handoff=True,
+        accepts_fgbl_ota0005=False, accepts_ota0006=True, supports_secure_area_handoff=True,
         public_key_offset=0x5914),
 }
 
 OPENFGBL = Air11Bootloader(
     bid_offset=0x4024, layout=AS11_LAYOUT,
     crc_blocks=AS11_BLOCK_NAMES, signed_blocks=(),
-    accepts_fgbl_ota0005=True, supports_secure_area_handoff=False)
+    accepts_fgbl_ota0005=True, accepts_ota0006=True, supports_secure_area_handoff=True)
 
 
 def openfgbl_version(identifier):
@@ -104,6 +108,48 @@ def as11_bootloader(bid):
     if openfgbl_version(bid) is not None:
         return OPENFGBL
     return AS11_BOOTLOADERS.get(bid)
+
+
+@dataclass(frozen=True)
+class RunningBootloader:
+    """Bootloader state reported for one operation. None means unknown.
+
+    RPC reports FGBL protection at boot. The service reports live flash
+    protection and can identify trusted keys by their full digests.
+    """
+
+    source: Literal["rpc", "service"]
+    build_id: str | None = None
+    compatibility_id: str | None = None
+    boot_info_available: bool | None = None
+    security_enabled: bool | None = None
+    fgbl_secure: bool | None = None
+    primary_skf: int | None = None
+    public_key_digests: tuple[bytes, ...] | None = None
+    boot_signatures_enforced: bool | None = None
+    fgbl_signature_required: bool | None = None
+    apcx_signatures_required: bool | None = None
+    fgbl_replacement: tuple[str, str] | None = None  # OTA!0005, OTA!0006
+    ota0006_signature_policy: str = "unknown"
+    policy_error: str | None = None
+
+    @property
+    def bid(self) -> str:
+        """Use APPL's compatibility ID when the running build is unconfirmed."""
+        return (self.build_id or self.compatibility_id or "").removeprefix("SW04601.00.")
+
+    @property
+    def profile(self) -> Air11Bootloader | None:
+        return as11_bootloader(self.bid)
+
+    @property
+    def protection_active(self) -> bool | None:
+        """Only the service can confirm MCU SECURITY is off. RPC reports FGBL coverage at boot."""
+        if self.security_enabled or self.fgbl_secure:
+            return True
+        if self.security_enabled is False and self.fgbl_secure is False:
+            return False
+        return None
 
 
 def as11_has_fgbl(data):
@@ -218,18 +264,76 @@ def load_fgbl_public_key(path, *, expected_digest=None):
     return key
 
 
-def as11_signature_valid(data, signature, key):
-    """Verify a type 1 signature with one loaded RSA key."""
-    from cryptography.exceptions import InvalidSignature
+def load_as11_signing_key(path, *, password_prompt=None):
+    """Load an RSA-4096 private key for Air11 signatures."""
+    try:
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+    except ImportError as exc:
+        raise ImageError("Air11 signing requires the cryptography package") from exc
+
+    data = read_file(path)
+    try:
+        try:
+            key = serialization.load_pem_private_key(data, password=None)
+        except TypeError:
+            if password_prompt is None:
+                raise ImageError("encrypted signing key requires an interactive terminal")
+            password = password_prompt("Signing key passphrase: ").encode("utf-8")
+            key = serialization.load_pem_private_key(data, password=password)
+    except EOFError as exc:
+        raise ImageError("signing key passphrase was not provided") from exc
+    except (TypeError, ValueError, UnsupportedAlgorithm) as exc:
+        raise ImageError(f"{path}: invalid PEM private key or incorrect passphrase") from exc
+    if not isinstance(key, rsa.RSAPrivateKey) or key.key_size != 4096:
+        raise ImageError(f"{path}: expected an RSA-4096 private key")
+    return key
+
+
+def _as11_pss_parameters():
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.asymmetric import padding
 
-    pss = padding.PSS(mgf=padding.MGF1(hashes.SHA256()), salt_length=32)
+    sha256 = hashes.SHA256()
+    return padding.PSS(mgf=padding.MGF1(sha256), salt_length=32), sha256
+
+
+def as11_sign(data, key):
+    """Sign firmware or an OTA container with an Air11 signing key."""
+    return key.sign(data, *_as11_pss_parameters())
+
+
+def as11_signature_valid(data, signature, key):
+    """Verify a region or OTA signature with one loaded RSA key."""
+    from cryptography.exceptions import InvalidSignature
+
     try:
-        key.verify(signature, data, pss, hashes.SHA256())
+        key.verify(signature, data, *_as11_pss_parameters())
     except InvalidSignature:
         return False
     return True
+
+
+def as11_sign_block(name, block, key):
+    """Replace a CONF or APPL signature and cover the new trailer with CRC16."""
+    if name not in AS11_APCX_BLOCKS or len(block) != AS11_LAYOUT[name][1]:
+        raise ImageError("expected a complete CONF or APPL block")
+    end = len(block) - AS11_SIGNATURE_SIZE - 2
+    header = end - AS11_SIGNATURE_HEADER.size
+    data = bytearray(block)
+    marker, _ = AS11_SIGNATURE_HEADER.unpack_from(data, header)
+    if marker != 1:
+        trailer = data[header:-2]
+        if trailer != b"\xff" * len(trailer) and trailer != bytes(len(trailer)):
+            raise ImageError(f"{name}: refusing to overwrite an unrecognized signature trailer")
+        AS11_SIGNATURE_HEADER.pack_into(data, header, 1, 0)
+    signature = as11_sign(bytes(data[:end]), key)
+    if len(signature) != AS11_SIGNATURE_SIZE:
+        raise ImageError(f"{name}: expected an RSA-4096 signature")
+    data[end:-2] = signature
+    data[-2:] = block_crc(data)[1].to_bytes(2, "big")
+    return bytes(data)
 
 
 @dataclass(frozen=True)
@@ -240,12 +344,17 @@ class Air11Integrity:
     signatures: dict[int, bool]
     signature_errors: tuple[str, ...] = ()
     require_apcx_signature: bool = False
+    local_keys_only: bool = False
+
+    @property
+    def matches_any_key(self) -> bool:
+        return any(self.signatures.values())
 
     @property
     def valid_signature(self) -> bool:
-        """OpenFGBL accepts either configured key independently for each region."""
+        """Check the signature against the selected bootloader's block policy."""
         if self.require_apcx_signature:
-            return any(self.signatures.values())
+            return self.matches_any_key
         return not self.signature_errors and len(self.signatures) == 1 and all(self.signatures.values())
 
     def signature_failed(self, name: str) -> bool:
@@ -264,9 +373,14 @@ class Air11Integrity:
             checks.append("RSA-PSS=absent")
         elif not self.signatures and not self.signature_errors:
             checks.append("RSA-PSS=present")
-        for skf, valid in self.signatures.items():
-            state = "ok" if valid else "invalid"
-            checks.append(f"RSA-PSS (SKF 0x{skf:08x})={state}")
+        if self.local_keys_only and self.signatures and not self.matches_any_key:
+            tried = ", ".join(f"0x{skf:08x}" for skf in self.signatures)
+            checks.append(f"RSA-PSS=unverified (no matching local key, tried SKF {tried})")
+        else:
+            mismatch = "no match" if self.local_keys_only else "invalid"
+            for skf, valid in self.signatures.items():
+                state = "ok" if valid else mismatch
+                checks.append(f"RSA-PSS (SKF 0x{skf:08x})={state}")
         for error in self.signature_errors:
             checks.append(f"RSA-PSS=not checked ({error})")
         return " ".join(checks)
@@ -275,7 +389,8 @@ class Air11Integrity:
 class Air11Verifier:
     """Report block checks for one bootloader or all known keys if FGBL is absent."""
 
-    def __init__(self, boot_id, *, fgbl=None, skf=None, layout=AS11_LAYOUT, apcx_key_digests=None):
+    def __init__(self, boot_id, *, fgbl=None, skf=None, layout=AS11_LAYOUT, apcx_key_digests=None,
+                 local_key=None):
         self.boot_id = boot_id
         self.boot = as11_bootloader(boot_id)
         self.layout = self.boot.layout if self.boot else layout
@@ -283,22 +398,23 @@ class Air11Verifier:
         self.key_errors = []
         if boot_id and self.boot is None:
             raise ImageError(f"unsupported Air11 bootloader ID {boot_id!r}")
-        self.require_apcx = self.boot is OPENFGBL and (
-            apcx_key_digests is not None or
-            (fgbl is not None and bool(openfgbl_policy(fgbl) & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES))
-        )
+        self.policy = None
+        self.require_apcx = apcx_key_digests is not None
+        if not self.require_apcx and self.boot is OPENFGBL and fgbl is not None:
+            self.policy = openfgbl_policy(fgbl)
+            self.require_apcx = bool(self.policy & OpenFgblPolicy.REQUIRE_APCX_SIGNATURES)
         try:
-            self._load_keys(fgbl, skf, apcx_key_digests)
+            self._load_keys(fgbl, skf, apcx_key_digests, local_key)
         except (ImageError, OSError) as exc:
             self.key_errors.append(str(exc))
 
-    def _load_keys(self, fgbl, skf, apcx_key_digests):
-        if self.require_apcx and apcx_key_digests is not None:
+    def _load_keys(self, fgbl, skf, apcx_key_digests, local_key):
+        if apcx_key_digests is not None:
+            if not apcx_key_digests:
+                raise ImageError("CONF/APPL signature verification requires at least one key digest")
             # The SKF selects a file, but only the complete digest identifies a trusted key.
             paths = [(FGBL_KEY_DIR / f"{fgbl_skf(digest):08x}.pem", digest) for digest in apcx_key_digests]
-        elif self.boot and not self.require_apcx:
-            if not self.boot.signed_blocks:
-                return
+        elif self.boot and self.boot.signed_blocks:
             digest = None
             if fgbl is not None:
                 digest = self.boot.public_key_sha256(fgbl)
@@ -309,11 +425,15 @@ class Air11Verifier:
             if not path.is_file():
                 raise ImageError(f"unknown FGBL public key (SKF 0x{skf:08x})")
             paths = [(path, digest)]
-        else:
+        elif self.boot is None or self.require_apcx or local_key is not None:
             # An incoming OpenFGBL manifest gives the policy but no key digests.
+            if local_key is not None:
+                self.keys[fgbl_skf(fgbl_public_key_sha256(local_key))] = local_key
             paths = [(path, None) for path in sorted(FGBL_KEY_DIR.glob("*.pem"))]
-            if not paths:
+            if not paths and not self.keys:
                 raise ImageError(f"no FGBL public keys in {FGBL_KEY_DIR}")
+        else:
+            return
 
         for path, digest in paths:
             if not re.fullmatch(r"[0-9a-f]{8}\.pem", path.name):
@@ -324,6 +444,10 @@ class Air11Verifier:
             except ImageError as exc:
                 self.key_errors.append(str(exc))
 
+    def verify_signature(self, data, signature):
+        """Check a region or OTA signature against each loaded public key."""
+        return {skf: as11_signature_valid(data, signature, key) for skf, key in self.keys.items()}
+
     def check(self, name, block):
         if name == "FGBL" and not self.boot_id:
             raise ImageError("unsupported Air11 bootloader ID")
@@ -331,15 +455,17 @@ class Air11Verifier:
         if len(block) != expected:
             raise ImageError(f"{name}: expected {expected} bytes, got {len(block)}")
         crc = block_crc(block) if as11_has_crc(name, self.boot_id) else None
-        end = len(block) - 512 - (2 if crc is not None else 0)
-        present = int.from_bytes(block[end - 8:end - 4], "little") == 1
+        end = len(block) - AS11_SIGNATURE_SIZE - (2 if crc is not None else 0)
+        marker, _ = AS11_SIGNATURE_HEADER.unpack_from(block, end - AS11_SIGNATURE_HEADER.size)
+        present = marker == 1
         required = self.require_apcx and name in AS11_APCX_BLOCKS
-        if not present or (self.boot and name not in self.boot.signed_blocks and not required):
+        check_local = self.keys and name in AS11_APCX_BLOCKS
+        if not present or (self.boot and name not in self.boot.signed_blocks and not required and not check_local):
             return Air11Integrity(self.boot_id, crc, present, {}, require_apcx_signature=required)
         signatures = {}
         if self.keys:
-            data, signature = bytes(block[:end]), bytes(block[end:end + 512])
-            signatures = {skf: as11_signature_valid(data, signature, key) for skf, key in self.keys.items()}
+            data, signature = bytes(block[:end]), bytes(block[end:end + AS11_SIGNATURE_SIZE])
+            signatures = self.verify_signature(data, signature)
         return Air11Integrity(self.boot_id, crc, present, signatures, tuple(self.key_errors), required)
 
 
@@ -439,6 +565,7 @@ class S11Firmware(object):
         self.FGBL_OFF, self.FGBL_SIZE = self.layout["FGBL"]
         self.CONF_OFF, self.CONF_SIZE = self.layout["CONF"]
         self.APPL_OFF, self.APPL_SIZE = self.layout["APPL"]
+        self.CONF_CRC_OFF = self.CONF_OFF + self.CONF_SIZE - 2
         self._missing_fgbl = None if self.has_fgbl else bytes(self.fw[:self.CONF_OFF])
         self._rpc_json_index = None
         self._conf_free = None
@@ -478,7 +605,7 @@ class S11Firmware(object):
             if name == "FGBL":
                 if error := as11_integrity_error(name, result):
                     raise ValueError(f"invalid input firmware: {error}")
-            elif not self.has_fgbl and result.signature_present and not any(result.signatures.values()):
+            elif not self.has_fgbl and result.signature_present and not result.matches_any_key:
                 # Detect changes to signed APCX data even without a matching public key.
                 length = size - (2 if result.crc else 0)
                 self._unverified_blocks[name] = (length, hashlib.sha256(self.fw[off:off + length]).digest())
@@ -726,7 +853,7 @@ class S11Firmware(object):
         if self._conf_free is None:
             # Use the large gap between the tables and footer, not small FF
             # fields inside descriptors. Keep reservations even before writing.
-            runs = list(re.finditer(rb"\xff+", self.fw[self.CONF_OFF:self.APPL_OFF]))
+            runs = list(re.finditer(rb"\xff+", self.fw[self.CONF_OFF:self.CONF_CRC_OFF]))
             if not runs:
                 raise ValueError("CONF has no erased allocation space")
             gap = max(runs, key=lambda run: run.end() - run.start())

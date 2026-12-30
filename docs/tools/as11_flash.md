@@ -2,7 +2,8 @@
 
 ## Name
 
-`as11_flash.py` - build and transfer Air11 firmware; access bootloader service storage.
+`as11_flash.py` - build and transfer Air11 firmware and access device
+storage through the [fgbl-service extension](../guide/as11/features.md#fgbl-service).
 
 ## Contents
 
@@ -12,6 +13,7 @@
 - [Options](#options)
   - [Container options](#container-options)
 - [Commands](#commands)
+  - [identify](#identify)
   - [flash](#flash)
   - [upload](#upload)
   - [build](#build)
@@ -22,13 +24,17 @@
 - [Firmware inputs](#firmware-inputs)
 - [Apply modes](#apply-modes)
   - [Apply over BLE](#apply-over-ble)
-- [Bootloader service](#bootloader-service)
+- [fgbl-service](#fgbl-service)
+  - [Transport options](#transport-options)
+  - [OpenFGBL over BLE](#openfgbl-over-ble)
+  - [service session](#service-session)
   - [enter](#enter)
   - [info / reset](#info--reset)
+  - [diagnostics](#diagnostics)
   - [service flash](#service-flash)
   - [Read storage](#read-storage)
   - [Write storage](#write-storage)
-  - [Transport options](#transport-options)
+  - [RTC backup registers](#rtc-backup-registers)
 - [Output](#output)
 - [Environment](#environment)
 - [Files](#files)
@@ -43,30 +49,33 @@ as11_flash.py build INPUT_OPTIONS -o ABC [OPTIONS]
 as11_flash.py info ABC
 as11_flash.py extract ABC -o BIN [--block NAME | --segment INDEX] [--base BIN] [--overwrite]
 as11_flash.py targets
+as11_flash.py -d DEVICE identify
 as11_flash.py -d DEVICE flash INPUT_OPTIONS [OPTIONS]
 as11_flash.py -d DEVICE upload ABC [OPTIONS]
 as11_flash.py -d DEVICE apply ABC [OPTIONS]
 as11_flash.py -d DEVICE apply --hash HEX64 [OPTIONS]
-as11_flash.py -d DEVICE service COMMAND [ARGUMENTS] [OPTIONS]
+as11_flash.py -d DEVICE service [--key-file PATH] COMMAND [ARGUMENTS] [OPTIONS]
 ```
 
 ## Description
 
-Builds, inspects and extracts OTA containers, checks firmware CRCs, uploads images,
-verifies staging, and applies upgrades. Selects and combines firmware regions
-from complete images or separate blocks.
+Build, inspect, extract, upload and apply Air11 OTA containers in formats
+`0005` and `0006`. The [installed bootloader][formats] determines which
+formats and targets the device accepts.
+[fgbl-service](#fgbl-service) provides direct access to internal flash,
+SPI NOR, SRAM and RTC backup registers.
 
-Programs firmware and reads or writes internal flash, external NOR, and backup
-SRAM through the bootloader service extension.
+[formats]: ../as11/ota_protocol.md#format-selection
 
 ## Arguments
 
 | Argument | Meaning |
 |----------|---------|
-| `DEVICE` | Transport target; see the device options below |
+| `DEVICE` | [Transport target](#options) |
 | `INPUT_OPTIONS` | Firmware source options listed under [Firmware inputs](#firmware-inputs) |
-| `ABC` | Host path to an OTA container; output for `build`, input for `info`, `extract`, `upload`, and `apply` |
-| `HEX64` | SHA-256 container hash as 64 hexadecimal digits |
+| `ABC` | Path to an OTA container |
+| `BIN` | Path to a raw binary image, block or segment |
+| `HEX64` | 64 hexadecimal digits |
 
 ## Options
 
@@ -74,60 +83,68 @@ Device options are accepted before or after the command.
 
 | Option | Meaning | Default |
 |--------|---------|---------|
-| `-d`, `--device TARGET` | `ble:ADDRESS`, `can:TARGET`, or `tcp:HOST[:PORT]` | `AS11_DEVICE` |
+| `-d`, `--device TARGET` | `ble:ADDRESS`, `can:TARGET` or `tcp:HOST[:PORT]`. See [connection syntax](as11_config.md#connection) | `AS11_DEVICE` |
 | `--addr ADDRESS` | Compatibility shortcut for `-d ble:ADDRESS` | None |
 | `-p`, `--port PORT` | Compatibility shortcut for `-d can:PORT` | None |
-| `--can-flavour NAME` | `slcan`, `socketcan`, or `waveshare`; `canable` aliases `slcan` | Inferred from target |
-| `--can-frame-interval-ms MS` | CAN frame transmit interval in milliseconds | Legacy SLCAN: `0.25`; Elmue/SocketCAN: `0`; Waveshare: `2` |
+| `--can-flavour NAME` | `slcan` (alias `canable`), `socketcan` or `waveshare` | Inferred from target |
+| `--can-frame-interval-ms MS` | CAN frame transmit interval in milliseconds | `0.25` for legacy SLCAN, `0` for Elmue/SocketCAN, `2` for Waveshare |
 | `--debug` | Transport packet logging | Off |
 | `-h`, `--help` | Show help | -- |
-
-BLE targets accept a MAC, UUID, or stored alias. TCP targets use the AirCANnect
-bridge, default port `39011`. See [connection syntax](as11_config.md#connection).
 
 ### Container options
 
 | Option | Commands | Meaning / default |
 |--------|----------|-------------------|
-| `--fingerprint-preset NAME` | `build`, `flash` | Default `auto`: live `flash` queries `ApplicationIdentifier`; for FGBL-only updates, a missing application preset falls back to `BootloaderIdentifier`. Offline `build` requires an explicit preset or fingerprint overrides when needed |
+| `-o`, `--output ABC` | `build` | Required output container path |
+| `--format {0005,0006}` | `build`, `flash` | OTA container format. Default `0005` |
+| `--signing-key PEM` | `build`, `flash` | RSA-4096 private key in PEM format. Required for `0006` or `--sign-blocks` |
+| `--sign-blocks` | `build`, `flash` | Sign each included CONF and APPL block and update its CRC16 |
+| `--save-abc PATH` | `flash` | Save the built container |
+| `--fingerprint-preset NAME` | `build`, `flash` | Compatibility preset from `build --help`. Default `auto` detects the installed release during live `flash` |
 | `--conf-appl-fingerprint U32` | `build`, `flash` | Override CONF/APPL compatibility fingerprint |
 | `--fgbl-appl-fingerprint U32` | `build`, `flash` | Override FGBL/APPL compatibility fingerprint |
-| `--fg-security-fingerprint U32` | `build`, `flash` | Select the FGBL public-key digest by `_SKF`; queried live, zero offline |
-| `--fix-crc` | `build`, `flash` | Repair input CRC footers in memory |
+| `--fg-security-fingerprint U32` | `build`, `flash` | FGBL public key fingerprint (`_SKF`). Default from the device for `flash`, `0` offline |
+| `--fix-crc` | `build`, `flash` | Recompute block CRC16 values |
 | `--force` | `build`, `flash`, `upload`, `apply ABC` | Allow the local validation failures listed below |
-| `--dry-run` | `flash`, `upload` | Validate and preview the plan offline; `flash` requires explicit fingerprints when automatic discovery would need the device |
-| `--verify-timeout SECONDS` | `flash`, `upload` | `CheckUpgradeFile` and apply timeout; default `120` |
+| `--dry-run` | `flash`, `upload` | Validate inputs offline. Saving a `0005` container with `--save-abc` requires the same fingerprints as `build` |
+| `--verify-timeout SECONDS` | `flash`, `upload` | Verification and apply timeout (default `120`) |
 
-`build --help` lists fingerprint presets. Individual fingerprint options
-override preset values.
+Fingerprint options apply only to `0005`. For offline `0005` builds other
+than FGCB, supply a preset or the
+[required fingerprints](../as11/ota_protocol.md#0005-compatibility-fingerprints).
+Explicit values override the preset. For FGBL 2.1.0, also supply
+`--fg-security-fingerprint`.
 
-| Commands | Accepted with `--force` |
+| Commands | Errors treated as warnings with `--force` |
 |----------|-------------------------|
-| `build`, `flash`, `upload`, `apply ABC` | A block CRC16 mismatch, with any bootloader |
-| `flash`, `upload`, `apply ABC` | A `CONF` or `APPL` signature that fails verification when the device reports FGBL 2.1.0 and the update leaves the device's FGBL in place |
-| `upload`, `apply ABC` | Selected container errors, including descriptor and payload CRC32 mismatches |
+| `build`, `flash`, `upload`, `apply ABC` | Block CRC16 mismatch |
+| `flash`, `upload`, `apply ABC` | Bootloader replacement policy conflicts and CONF/APPL signature failures on application updates |
+| `upload`, `apply ABC` | Descriptor marker, rest length, CRC32 or local container signature check failures |
+| `upload` without apply | Secure-area handoff conflicts |
 
-The bootloader determines which checks a block must pass; see
-[resmed_image validation](resmed_image.md#validation). For live OTA, the
-client uses the incoming FGBL if the update includes one, and otherwise the
-device's `BootloaderIdentifier`.
-
-If `upload` requires `--force`, repeat it for a separate `apply ABC`.
-To repair the CRC16 before creating the container, use `build --fix-crc`
-or `flash --fix-crc`.
+`--force` applies to [local validation](resmed_image.md#validation) for
+one command. If the installed bootloader requires a `0006` signature,
+the tool must verify it before transfer or apply.
 
 > **Stock FGBL 2.1.0 checks block signatures after programming.** A block with
 > an invalid signature can leave the device unable to boot.
 
-For the security fingerprint, live `flash` reads `_SBA` and `_SKF` unless
-overridden. When `_SBA` is `No`, it uses zero. An offline `build` for a device
-with FGBL 2.1.0 requires `--fg-security-fingerprint`; the full digest is
-derived from the matching public key in `keys/fgbl/`.
-
-Input options and target selection are listed under [Firmware inputs](#firmware-inputs).
-Apply options are listed under [Apply modes](#apply-modes).
-
 ## Commands
+
+See [Firmware inputs](#firmware-inputs), [Container options](#container-options)
+and [Apply modes](#apply-modes) for shared options.
+
+### identify
+
+```text
+identify
+```
+
+Show `ApplicationIdentifier` and `BootloaderIdentifier` over RPC. When
+the application reports [`OpenFgblVersion`][openfgbl-version], `Bootloader`
+shows the OpenFGBL version and `Compatibility` shows `BootloaderIdentifier`.
+
+[openfgbl-version]: ../as11/patch_airbreak_info.md#openfgbl-version-and-policy
 
 ### flash
 
@@ -135,16 +152,8 @@ Apply options are listed under [Apply modes](#apply-modes).
 flash INPUT_OPTIONS [OPTIONS]
 ```
 
-Build, upload, verify, and apply an OTA container from
-[firmware inputs](#firmware-inputs), using authenticated apply on BLE and
-plain apply on CAN/TCP by default.
-
-| Option | Meaning |
-|--------|---------|
-| `--save-abc PATH` | Save the built container |
-
-Shared flags are listed under [Container options](#container-options) and
-[Apply modes](#apply-modes).
+Build, upload, verify and [apply](#apply-modes) an OTA container.
+Use the same [signing options](#build) as for an offline build.
 
 ```sh
 as11_flash.py -d ble:as11 flash -f patched.bin
@@ -157,18 +166,10 @@ as11_flash.py -d can:can0 flash -f patched.bin --block full --include-bootloader
 upload ABC [OPTIONS]
 ```
 
-Upload a pre-built `ABC` container and stop after `CheckUpgradeFile` by default.
-
-| Option | Meaning | Default |
-|--------|---------|---------|
-| `--apply`, `--apply-authenticated` | Apply after verification, using an OTA key | Off |
-| `--apply-plain` | Apply after verification without authentication | Off |
-
-Validation and timeout flags are in [Container options](#container-options);
-keys and reset settings are in [Apply modes](#apply-modes).
+Upload and verify `ABC`. The tool reads the format from the file.
+Select an [apply mode](#apply-modes) to install the update after verification.
 
 ```sh
-as11_flash.py -d ble:as11 upload patched.abc
 as11_flash.py -d ble:as11 upload patched.abc --apply
 ```
 
@@ -178,20 +179,35 @@ as11_flash.py -d ble:as11 upload patched.abc --apply
 build INPUT_OPTIONS -o ABC [OPTIONS]
 ```
 
-Assemble an `ABC` container offline from [firmware inputs](#firmware-inputs).
-
-| Option | Meaning |
-|--------|---------|
-| `-o`, `--output PATH` | Required output container path |
-
-Use the input release's [fingerprint preset](#container-options) for targets
-with release-specific fingerprints. Offline builds do not require
-`--include-bootloader`.
+Build a container offline from [firmware inputs](#firmware-inputs).
+The default format is `0005`.
 
 ```sh
-as11_flash.py build --appl patched.bin --fingerprint-preset 16.8.5.0 -o patched.abc
 as11_flash.py build --full patched.bin --block fgcb -o full.abc
 ```
+
+To sign a `0006` container for OpenFGBL, use the private key matching
+one of its [public keys][openfgbl-keys]. For an encrypted PEM file,
+enter the passphrase at the terminal prompt.
+
+```sh
+as11_flash.py build --full as11.bin --format 0006 \
+    --signing-key owner-private.pem -o update.abc
+```
+
+By default, `--format 0006` signs only the container. CONF and APPL
+keep their signatures from the input image. In either format,
+`--sign-blocks` signs each included CONF and APPL block with
+`--signing-key`. Signing requires an existing type 1 signature or
+an empty signature area.
+
+To verify a saved file with `info`, `extract`, `upload` or `apply ABC`,
+save the public key as `keys/fgbl/<skf>.pem`. Use the eight lowercase
+hex digits of the SKF printed by `build`. OpenFGBL reports only its
+first key's SKF over RPC. If a required signature matches another local
+key, the tool warns that it cannot confirm whether the device trusts it.
+
+[openfgbl-keys]: https://github.com/m-kozlowski/openFGBL/blob/v0.12.0/README.md#public-keys
 
 ### info
 
@@ -199,15 +215,18 @@ as11_flash.py build --full patched.bin --block fgcb -o full.abc
 info ABC
 ```
 
-Inspect an existing `.abc` container.
+Show the target, segment offsets, flash destinations and firmware block
+checks. Trailing bytes outside the declared container are reported
+separately.
 
-Displays target, compatibility fingerprints, segment file offsets and flash
-destinations, and CRC results. Bytes after the declared container end are
-reported separately and excluded from payload CRC and segment decoding.
+For `0005`, show the compatibility fingerprints and container CRCs.
+For [`0006` PacificFG](../as11/ota_protocol.md#pacificfg-signed-container),
+show the signed metadata in hex and check the container signature
+against the public keys in `keys/fgbl/`.
 
-```sh
-as11_flash.py info patched.abc
-```
+`not checked` gives the reason a check could not run. `unverified` means
+the host could not establish a match with the available keys. `invalid`
+means verification failed with a specific required key.
 
 ### extract
 
@@ -215,27 +234,24 @@ as11_flash.py info patched.abc
 extract ABC -o BIN [--block NAME | --segment INDEX] [--base BIN] [--overwrite]
 ```
 
-Extract a `0005` container offline. By default, reconstruct a 2 MiB internal-flash
-image, placing each segment at its destination address and filling gaps with
-`0xFF`. CRCs are reported but not repaired; a CRC mismatch produces a warning.
-A partial container can supply a complete block or segment when all bytes needed
-for that selection are present. Missing bytes inside the selection are an error;
-they are not filled with `0xFF`. The whole-payload CRC cannot be verified for a
-partial container; extracted blocks still have their own CRCs checked.
+Extract firmware or a raw segment from a `0005` or `0006` PacificFG
+container. The default output is a 2 MiB image with segments at their
+flash addresses and gaps filled with `0xFF`.
 
 | Option | Meaning |
 |--------|---------|
 | `-o`, `--output BIN` | Required output path |
-| `--block NAME` | Output `full` (default), `CONF`, `APPL`, `APCX`, or `FGBL`; accepts the same aliases as `build --block` |
-| `--segment INDEX` | Extract one segment verbatim, using its zero-based index from `info` |
-| `--base BIN` | Complete 2 MiB image supplying blocks outside the OTA target |
-| `--overwrite` | Replace an existing output; input files are never overwritten |
+| `--block NAME` | Extract a [named region](#firmware-inputs). Default `full` |
+| `--segment INDEX` | Copy one segment verbatim by its zero-based index from `info` |
+| `--base BIN` | Supply blocks outside the OTA target from a complete 2 MiB image. Incompatible with `--segment` |
+| `--overwrite` | Replace an existing output file. The output path must differ from both inputs |
 
-For an APCX update, `--base` supplies FGBL. Gaps inside CONF and APPL remain
-`0xFF`, not bytes from the base image. Without a base, a reconstructed full image
-has an empty bootloader and is not a complete device backup. Select `--block apcx`
-to extract only the updated range. Trailing bytes beyond the declared container
-end are excluded from extraction.
+| Input | Result |
+|-------|--------|
+| APCX without `--base` | A full image has an empty FGBL. Use `--block APCX` for CONF and APPL only |
+| Partial container | Missing data in the selection is an error. Available blocks are checked independently |
+| Container CRC mismatch or unverified container signature | Warning. Extracted bytes are unchanged |
+| Trailing bytes | Excluded from the output |
 
 ```sh
 as11_flash.py extract downloaded.abc --base original.bin -o firmware.bin
@@ -250,17 +266,15 @@ apply ABC [OPTIONS]
 apply --hash HEX64 [OPTIONS]
 ```
 
-Apply a previously uploaded and verified container without repeating
-`CheckUpgradeFile`.
+Apply a verified upload. Supply the original `ABC` file for the same
+checks as `upload`. With only the SHA-256 hash, the tool cannot check
+the container or its compatibility with the installed bootloader.
 
 | Option | Meaning |
 |--------|---------|
-| `--hash HEX64` | Successful upload's SHA-256 instead of a host `ABC` file |
-| `--authentication HEX64` | Precomputed HMAC instead of an OTA key |
+| `--hash HEX64` | SHA-256 of the uploaded container |
+| `--authentication HEX64` | Precomputed HMAC. Implies [authenticated apply](#apply-modes) and excludes `--key` and `--key-file` |
 | `--force` | With a host `ABC` file, allow the same [local validation failures](#container-options) as `upload` |
-
-Default apply mode and key sources are listed under [Apply modes](#apply-modes).
-The host file must be the same container that was uploaded.
 
 ```sh
 as11_flash.py -d ble:as11 apply patched.abc
@@ -275,92 +289,92 @@ targets
 
 List firmware input combinations and their inferred OTA targets.
 
-```sh
-as11_flash.py targets
-```
-
 ## Firmware inputs
 
-| Inputs | OTA target | Content | `flash` confirmation |
-|--------|------------|---------|--------------------------------|
-| `--fgbl PATH` | `FGBL` | bootloader and lower updater | `--include-bootloader` |
-| `--conf PATH` | `CONF` | model definition | -- |
-| `--appl PATH` | `APPL` | application firmware | -- |
-| `--conf PATH --appl PATH` | `APCX` | model definition and application firmware | -- |
-| `--fgbl PATH --conf PATH --appl PATH` | `FGCB` | complete internal flash | `--include-bootloader` |
-| `-f PATH` / `--full PATH` | `APCX` | configuration and application from a complete image | -- |
-| `-f PATH --include-bootloader` | `FGCB` | complete internal flash | `--include-bootloader` |
+`build`, `flash` and `service flash` accept raw blocks or images containing
+the requested blocks. Individual block options override `--full`.
 
-Each regional option accepts an exact raw region or a complete 2 MiB image.
-`-f`, `--full` requires a complete image. A regional option supplied alongside
-`--full` replaces that region's source.
+| Inputs | Default target | Content | Target aliases |
+|--------|----------------|---------|----------------|
+| `--fgbl PATH` | `FGBL` | Bootloader | `bootloader` |
+| `--conf PATH` | `CONF` | Configuration | `config` |
+| `--appl PATH` | `APPL` | Application | `app`, `firmware` |
+| `--conf PATH --appl PATH` or `-f PATH` | `APCX` | CONF and APPL | `conf+app`, `config+firmware` |
+| `--fgbl PATH --conf PATH --appl PATH` | `FGCB` | Complete internal flash | `full`, `all` |
 
-`--block NAME` selects a target from the supplied regions; without it, the
-input combination determines the target. Inputs must cover the target without
-gaps; additional regions are ignored. Names and aliases are case-insensitive.
+| Option | Selection |
+|--------|-----------|
+| `-f`, `--full PATH` | Complete 2 MiB image or raw 1920 KiB APCX (CONF and APPL) |
+| `--block NAME` | Select a target fully covered by the inputs. Names and aliases are case-insensitive |
+| `--include-bootloader` | Required for `flash` and `service flash` targets containing FGBL. With `--full` and no `--block`, selects FGCB |
 
-| Target | Aliases |
-|--------|---------|
-| `FGBL` | `bootloader` |
-| `CONF` | `config` |
-| `APPL` | `app`, `firmware` |
-| `APCX` | `conf+app`, `config+firmware` |
-| `FGCB` | `full`, `all` |
-
-Offline `build` defaults a complete image to `APCX`; use `--block FGCB`
-for a complete-image container. Live `flash` and `service flash` require
-`--include-bootloader` for any target containing `FGBL`.
-The updater erases the selected target before programming it.
+**Flashing erases the selected target before programming it.**
 
 ## Apply modes
 
 | Flag | Effect |
 |------|--------|
-| no apply flag on `upload` | Verify only; stop after `CheckUpgradeFile` |
-| no apply flag on BLE `flash`/`apply` | authenticated apply |
-| no apply flag on CAN/TCP `flash`/`apply` | plain `ApplyUpgrade` |
-| `--apply` | Use `ApplyAuthenticatedUpgrade` |
-| `--apply-authenticated` | Synonym for `--apply` |
-| `--apply-plain` | Use `ApplyUpgrade` (unauthenticated) |
-| `--reset-settings` | Send `resetSettingsToDefault=true`; plain apply only; default is false |
-| `--key HEX64` | OTA signing key as 64 hex characters |
-| `--key-file PATH` | OTA signing key as 32 raw bytes or hex text |
+| no apply flag on `upload` | Stop after verification |
+| no apply flag on BLE `flash`/`apply` | Authenticated apply |
+| no apply flag on CAN/TCP `flash`/`apply` | Plain apply |
+| `--apply`, `--apply-authenticated` | Authenticate the update with the device's OTA key |
+| `--apply-plain` | Apply without authentication |
+| `--reset-settings` | Restore default settings on plain apply (default off) |
+| `--key HEX64` | Device OTA key for HMAC authentication as 64 hex characters |
+| `--key-file PATH` | Device OTA key for HMAC authentication as 32 raw bytes or hex text |
 
-`upload` and `flash` always run `CheckUpgradeFile` before applying.
-
-Authenticated apply resolves the OTA signing key from `--key`, `--key-file`,
-`$AS11_OTA_KEY`, or a stored BLE device `otaKey`. The standalone `apply`
-command can instead receive the resulting HMAC through `--authentication`.
+`--key` and `--key-file` are mutually exclusive. If omitted, the tool uses
+`$AS11_OTA_KEY`, then the stored BLE device `otaKey`.
 
 ### Apply over BLE
 
 | Mode | Requirement |
 |------|-------------|
-| Authenticated (default) | Device-specific OTA key; see [key retrieval](../as11/ota_protocol.md#retrieving-the-local-ota-key) |
-| `--apply-plain` | Firmware with `ApplyUpgrade` enabled for encrypted BLE, e.g. `patch-rpc-permissions` installed through SWD or CAN |
+| Authenticated (default) | [Device-specific OTA key](../as11/ota_protocol.md#retrieving-the-local-ota-key) or a precomputed HMAC for `apply` |
+| `--apply-plain` | Firmware with [`ApplyUpgrade` enabled for encrypted BLE](../as11/rpc_protocol.md#rpc-permission-selectors) |
 
-CAN exposes plain `ApplyUpgrade` natively, without a key or permission patch.
-Encrypted-BLE selectors are listed in
-[RPC permissions](../as11/rpc_protocol.md#rpc-permission-selectors).
+## fgbl-service
 
-## Bootloader service
+`service` requires [OpenFGBL](https://github.com/m-kozlowski/openFGBL) or
+the Airbreak [`--patch-fgbl-service` extension](../guide/as11/service_dump.md).
 
-The `service` command accesses bootloader storage over CAN or an AirCANnect
-TCP bridge. OpenFGBL provides the service directly. Stock FGBL requires
-`patch-fgbl-service`; see the [installation and entry guide](../guide/as11/service_dump.md).
+### Transport options
 
-| Command | Operation |
-|---------|-----------|
-| `enter` | Enter service mode, or report an already-running service |
-| `info` | Report service identity |
-| `reset` | Leave service mode and reset |
-| `flash` | Program selected firmware regions and reset |
-| `read-flash` / `write-flash` | Read/write internal flash |
-| `read-nor` / `write-nor` | Read/write physical NOR |
-| `ota-key` | Save the device-specific OTA key as 64 hexadecimal characters |
-| `read-bkpsram` / `write-bkpsram` | Read/write backup SRAM |
-| `read-sram` / `write-sram` | Read/write AXI SRAM |
-| `read-rtc-bkp` / `write-rtc-bkp` | Read/write RTC backup registers |
+| Transport | Service entry |
+|-----------|---------------|
+| CAN, AirCANnect TCP | `service enter`, `service flash` and commands with `--enter` reset the device if the service is inactive |
+| [OpenFGBL over BLE](#openfgbl-over-ble) | [Start service mode](https://github.com/m-kozlowski/openFGBL/blob/master/docs/recovery.md#connect-over-ble) before connecting |
+
+| Option | Meaning | Default |
+|--------|---------|---------|
+| `--enter` | Request [service mode](#enter) before the command (30-second entry window) | Off |
+| `--timeout SECONDS` | Response timeout, entry window for `enter`, or total scan time for `diagnostics` | `5` (`30` for `enter` and `diagnostics`) |
+| `--block-size FRAMES` | Direct CAN receive block size, `0..255` (`0` for unlimited) | `255` |
+| `--key-file PATH` | OpenFGBL BLE client key (unencrypted X25519 private key in PEM format) | [`devices service-key`](as11_config.md#devices) or a fresh key per connection |
+
+### OpenFGBL over BLE
+
+`-d ble:TARGET` accepts a MAC address, UUID, stored alias, or unique
+advertised name (`OpenFGBL-XXXXXXXX`). If prompted, press Start/Stop
+within 30 seconds to approve the connection. See
+[Trusted BLE clients](https://github.com/m-kozlowski/openFGBL#trusted-ble-clients).
+
+### service session
+
+```text
+service session [--enter] [OPTIONS]
+```
+
+Run one command per line on a single connection, omitting the `service`
+prefix. Set [transport options](#transport-options) at startup. Individual
+commands can override `--timeout`.
+
+| Input | Effect |
+|-------|--------|
+| `help [COMMAND]` | List commands or show command help |
+| `quit`, `exit`, `q`, Ctrl+D | Disconnect without resetting the device |
+| Command that resets the device | End the session after reset |
+| Pipe or file | Stop at the first error |
 
 ### enter
 
@@ -368,44 +382,42 @@ TCP bridge. OpenFGBL provides the service directly. Stock FGBL requires
 service enter [--timeout SECONDS]
 ```
 
-Report an already-running service without resetting it, or send
-`ResetDevice(Fast)` and request service mode during reboot.
-
-| Option | Meaning | Default |
-|--------|---------|---------|
-| `--timeout SECONDS` | Entry window | `30` |
-
-Direct CAN sends a continuous 1 Mbit/s entry burst with `INFO` probes every
-100 ms and returns as soon as the service responds. AirCANnect runs this
-sequence at the bridge; its response handling is specified in the
-[TCP service protocol](../as11/bootloader_service_protocol.md#aircannect-tcp-transport).
-
-For manual entry, hold Start/Stop or send the CAN entry burst during reset
-or power-on. Release the button or stop the burst when the status LED starts
-alternating between white and green.
-
-```sh
-as11_flash.py -d can:/dev/ttyACM0 service enter
-```
+Over CAN, `enter` reuses an active service or resets the device and sends
+the entry burst until the service responds or the timeout expires.
+Output matches [`service info`](#info--reset). See
+[transport options](#transport-options) and
+[manual entry](../guide/as11/service_dump.md#enter-service-mode).
 
 ### info / reset
 
 ```text
 service info [--timeout SECONDS]
+service security-info [--timeout SECONDS]
 service reset [--timeout SECONDS]
 ```
 
-`info` reports the service version and bootloader build ID without accessing
-storage. Release Start/Stop before `reset` to request a normal boot.
+| Command | Result |
+|---------|--------|
+| `info` | Service version and bootloader build ID. Service 0.17.0+ also reports entry reason, failure and retry details |
+| `security-info` | Protection flags and public key digests. Service 0.16.0+ adds signature requirements by region and bootloader replacement policy by OTA format |
+| `reset` | Leave service mode and reset the device. Release Start/Stop first for a normal boot |
+
+### diagnostics
+
+```text
+service diagnostics [--full] [--json] [--timeout SECONDS]
+```
+
+Report service entry, firmware integrity, hardware and OTA status
+(read-only, service 0.17.0+).
 
 | Option | Meaning | Default |
 |--------|---------|---------|
-| `--timeout SECONDS` | Service response timeout | `5` |
+| `--full` | Check the staged file on OpenFGBL (CRC32 for `0005`, RSA-PSS when required for `0006`) | Identify format and target |
+| `--json` | Print JSON with numeric [diagnostic codes](https://github.com/m-kozlowski/fgbl-service-core/blob/master/docs/protocol.md#diagnostics-0x0a) | Text |
 
-```sh
-as11_flash.py -d tcp:aircannect service info
-as11_flash.py -d can:/dev/ttyACM0 service reset
-```
+A staged file can be present without a pending update. `N/A` means the
+check does not apply. `Not checked` means it was skipped.
 
 ### service flash
 
@@ -413,17 +425,13 @@ as11_flash.py -d can:/dev/ttyACM0 service reset
 service flash INPUT_OPTIONS [OPTIONS]
 ```
 
-Enter service mode if necessary, program selected internal-flash regions,
-verify each fragment by readback, and reset.
+Program the selected [firmware regions](#firmware-inputs), verify and reset.
+A failed write leaves the service active.
 
 | Option | Meaning | Default |
 |--------|---------|---------|
-| `--fix-crc` | Repair input CRC footers in memory before programming | Off |
-| `--force` | Allow a block CRC16 mismatch, with any bootloader | Off |
-
-[Firmware inputs](#firmware-inputs) and [Transport options](#transport-options)
-apply. CRC checks run before connecting. An already-running service is reused
-without an initial reset; a failed write leaves it active for another attempt.
+| `--fix-crc` | Recompute block CRC16 values | Off |
+| `--force` | Allow a block CRC16 mismatch | Off |
 
 ```sh
 as11_flash.py -d can:/dev/ttyACM0 service flash -f patched.bin --block APPL
@@ -440,35 +448,20 @@ service read-sram FILE [OFFSET LENGTH] [--enter] [OPTIONS]
 service ota-key FILE [--enter] [OPTIONS]
 ```
 
-`read-flash` reads internal STM32 flash, `read-nor` reads the physical SPI NOR,
-`read-bkpsram` reads the 4 KiB battery-backed SRAM, and `read-sram` reads the
-512 KiB AXI SRAM. Their default range is the complete target. `ota-key` reads
-just the key and writes a hex file for `--key-file`. All read commands require
-an output file `FILE`. `--enter` first
-enters service mode as [enter](#enter) does, within a 30-second entry window;
-the service stays active after the read.
-`REGION` selects a named flash region. `OFFSET` and `LENGTH` select a byte
-range: flash uses absolute addresses from `0x08000000`; NOR and backup SRAM
-use zero-based offsets. Backup-SRAM offset zero corresponds to `0x38800000`;
-AXI SRAM uses absolute addresses starting at `0x24000000`.
+Save the selected bytes to `FILE` and leave the service active. Omit the
+range to read the entire target. `LENGTH` is a positive byte count.
 
-`VOLUME` selects `settings`, `datalog`, or `upgrade` (also `nor:0`, `nor:1`,
-or `nor:2`). The file contains only that physical volume, starting at file
-offset zero. Volume sizes and NOR offsets are listed in the
-[NOR layout](as11_nor_tool.md#layout).
+| Command | Target | `OFFSET` | Named selection |
+|---------|--------|----------|-----------------|
+| `read-flash` | 2 MiB internal flash | Absolute address from `0x08000000` | `REGION` from [Firmware inputs](#firmware-inputs) |
+| `read-nor` | 16 MiB SPI NOR | Zero-based | [`VOLUME`](as11_nor_tool.md#layout) = `settings`, `datalog`, `upgrade` or `nor:0` to `nor:2` |
+| `read-bkpsram` | 4 KiB backup SRAM | Zero-based | -- |
+| `read-sram` | 512 KiB AXI SRAM | Absolute address from `0x24000000` | -- |
 
-Flash reads accept the named regions `FGBL`, `CONF`, `APPL`, `APCX`, and
-`FGCB`, together with their normal `as11_flash.py` aliases. For the raw
-`read-*` commands, a failed transfer leaves the bytes received before the
-failure in that file.
-
-Complete NOR and single-volume dumps can be inspected and extracted with
-[`as11_nor_tool.py`](as11_nor_tool.md).
+`ota-key` writes 64 hexadecimal characters for [authenticated apply](#apply-modes).
 
 ```sh
 as11_flash.py -d can:/dev/ttyACM0 service read-flash part.bin 0x08040000 0x20000
-as11_flash.py -d can:/dev/ttyACM0 service read-flash device-dump.bin --enter
-as11_flash.py -d tcp:aircannect service read-nor nor.bin
 as11_flash.py -d can:/dev/ttyACM0 service read-nor settings.bin settings
 ```
 
@@ -481,22 +474,18 @@ service write-bkpsram FILE [OFFSET LENGTH] [OPTIONS]
 service write-sram FILE OFFSET LENGTH [OPTIONS]
 ```
 
-`write-flash` and `write-nor` erase the selected storage units, program them,
-and verify each fragment by readback.
+Write and verify data from `FILE`. Supply either the selected bytes or a
+complete target image. [Read storage](#read-storage) defines the offsets
+and sizes. Omitting an optional range selects the entire target.
 
-`FILE` is the host input image; range arguments follow [Read storage](#read-storage).
-Ranges must align to the storage erase unit: 128 KiB for internal flash and
-64 KiB for SPI NOR.
+| Command | Range requirements |
+|---------|--------------------|
+| `write-flash` | Erases the selected region or range. Align offset and length to 128 KiB |
+| `write-nor` | Erases the selected range. Align offset and length to 64 KiB |
+| `write-bkpsram` | Optional byte range |
+| `write-sram` | Explicit address and length required |
 
-`write-bkpsram` writes backup SRAM directly and verifies it without erase. Its
-offset is relative to `0x38800000`; without a range it writes all 4096 bytes.
-`write-sram` writes the selected AXI SRAM range directly and verifies it without
-erase. The range is required. Writing memory used by the running service can
-interrupt the connection before verification completes.
-
-For a named flash region or numeric range, the input may contain either that
-range alone or the complete 2 MiB internal-flash image. A numeric SPI-NOR range
-similarly accepts either the selected range or a complete physical-NOR image.
+Writing AXI SRAM used by the running service can interrupt the connection.
 
 ```sh
 as11_flash.py -d can:/dev/ttyACM0 service write-flash flash.bin APPL
@@ -510,47 +499,35 @@ service read-rtc-bkp [INDEX] [--enter] [OPTIONS]
 service write-rtc-bkp INDEX VALUE [OPTIONS]
 ```
 
-`INDEX` is `0..31` or a register name such as `BKP3R`. Without an index,
-`read-rtc-bkp` prints all 32 values. `VALUE` is an unsigned 32-bit integer in
-decimal or `0x`-prefixed hexadecimal. Writes are verified by the service.
-
-```sh
-as11_flash.py -d can:/dev/ttyACM0 service read-rtc-bkp BKP3R
-```
-
-### Transport options
-
-Storage reads and writes use LZ4 compression when the Python `lz4` module and
-service support it. AXI SRAM transfers use uncompressed blocks.
-
-| Option | Meaning | Default |
-|--------|---------|---------|
-| `--timeout SECONDS` | Service response timeout; entry window for `enter` | `5`; `30` for `enter` |
-| `--block-size FRAMES` | Direct CAN receive block size, `0..255`; `0` disables intermediate Flow Control | `255` |
-
-Direct CAN advertises zero separation time. AirCANnect selects its own receive
-block size. Device flow control and framing are specified in the
-[service protocol](../as11/bootloader_service_protocol.md#iso-tp-framing).
+| Argument | Values |
+|----------|--------|
+| `INDEX` | `0..31` or a register name such as `BKP3R`. Omit to read all 32 registers |
+| `VALUE` | Unsigned 32-bit integer in decimal or `0x`-prefixed hexadecimal |
 
 ## Output
 
-Text identity, container, validation, and transfer reports. Transport logs and
-errors go to stderr. `build`, `--save-abc`, and service storage reads write binary
-files; failed storage reads leave partial output at the requested path.
+| Destination | Content |
+|-------------|---------|
+| stdout | Text reports, OTA progress and `service diagnostics --json` output |
+| stderr | Service transfer progress, transport logs, warnings and errors |
+| Output files | OTA containers, extracted images or segments, raw storage dumps and hex OTA keys |
+
+A failed `service read-*` transfer leaves the bytes already received in `FILE`.
 
 ## Environment
 
 | Variable | Meaning |
 |----------|---------|
-| `AS11_DEVICE` | Optional target in `-d` format; explicit `-d`, `--addr`, or `--port` takes precedence |
+| `AS11_DEVICE` | Target in `-d` format when `-d`, `--addr` and `--port` are omitted |
 | `AS11_OTA_KEY` | OTA key used when no explicit key argument is supplied |
 
 ## Files
 
 | File | Use |
 |------|-----|
-| `~/.as11_ble.json` | BLE pairing, aliases, and fallback `otaKey` |
-| `--key-file PATH` | Device-specific OTA key, binary or hex text |
+| `~/.as11_ble.json` | BLE pairing, aliases, `otaKey` and `serviceKeyFile` |
+| `--key-file PATH` for authenticated apply | Device-specific OTA key, binary or hex text |
+| `service --key-file PATH` | [OpenFGBL BLE client key](#openfgbl-over-ble) |
 | `ABC` | OTA container used by `info`, `upload`, or `apply` |
 
 ## Exit Status
@@ -564,7 +541,7 @@ files; failed storage reads leave partial output at the requested path.
 
 ## Examples
 
-Build an application container, verify its upload, then apply it:
+Build, upload and apply an application update in separate steps.
 
 ```sh
 as11_flash.py build --appl patched.bin --fingerprint-preset 16.8.5.0 -o patched.abc
@@ -572,7 +549,7 @@ as11_flash.py -d can:can0 upload patched.abc
 as11_flash.py -d can:can0 apply patched.abc
 ```
 
-Enter service mode, capture NOR, then inspect the dump:
+Read the entire NOR and inspect the dump.
 
 ```sh
 as11_flash.py -d can:can0 service enter
@@ -584,6 +561,6 @@ as11_nor_tool.py nor.bin info
 ## See Also
 
 [OTA protocol](../as11/ota_protocol.md),
-[bootloader service protocol](../as11/bootloader_service_protocol.md),
+[fgbl-service protocol](../as11/bootloader_service_protocol.md),
 [as11_config](as11_config.md), [as11_nor_tool](as11_nor_tool.md),
 [Air11 flashing guide](../guide/as11/flashing.md).
