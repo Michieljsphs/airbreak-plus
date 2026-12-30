@@ -30,11 +30,7 @@
 # --patch-fw-vidspoof y
 # --patch-therapy-screen y
 # --patch-motor-nagscreen y
-<<<<<<< HEAD
-# --patch-sd-warning y
 # --patch-cooldown-endcap n
-=======
->>>>>>> feature_sd_warning
 # --patch-blx-dump y
 
 # Optional payloads: built-in defaults shown below.
@@ -84,7 +80,6 @@
 # Humid Start: lowest tube temperature during warm-up, whole degC 16-30 (16 = no extra minimum).
 # --humid-start-min-tube 16
 
-<<<<<<< HEAD
 # Warm-up: settable plate temperature for the standby humidifier Warm-up, heated
 # tube during Warm-up, settable warm-up time, daily timer; SX567 only. With custom
 # settings, adds Warm-up Timer in Comfort.
@@ -96,10 +91,9 @@
 
 # Tube Drying: heat the tube while the blower dries it after therapy; SX567 only.
 # --patch-cooldown-tube n
-=======
+
 # Missing SD card warning in Standby, again 30 minutes after each OK; SX567 only.
 # --patch-sd-warning n
->>>>>>> feature_sd_warning
 
 # Climate target relative humidity, percent.
 # With custom settings, initializes Target RH (%) in Accessories (70-100, step 1).
