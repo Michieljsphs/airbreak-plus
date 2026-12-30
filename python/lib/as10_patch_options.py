@@ -2,7 +2,7 @@
 
 import argparse
 
-from .patch_options import Parameter, Patch, Phase, Platform, Value, str2bool
+from .patch_options import Parameter, Patch, Phase, Platform, Value
 
 
 def percentage(value):
@@ -15,19 +15,6 @@ def percentage(value):
     return percent
 
 
-def cmh2o_start_ps(value):
-    """Start PS in cmH2O, or -1 for off."""
-    if str(value).lower() == 'off':
-        return -1.0
-    try:
-        cmh2o = float(value)
-    except ValueError:
-        cmh2o = None
-    if cmh2o is None or not 0 <= cmh2o <= 10 or abs(cmh2o * 5 - round(cmh2o * 5)) > 1e-6:
-        raise argparse.ArgumentTypeError('off, or 0 to 10 cmH2O in steps of 0.2, expected.')
-    return cmh2o
-
-
 def inhale_shape_level(value):
     try:
         level = int(value)
@@ -36,10 +23,6 @@ def inhale_shape_level(value):
     if level is None or not 0 <= level <= 7:
         raise argparse.ArgumentTypeError('Inh. Shape level 0 to 7 expected.')
     return level
-
-
-def start_ps_text(value):
-    return 'off' if value < 0 else str(value)
 
 
 def tube_temperature(value):
@@ -154,25 +137,12 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-fw-vauto-wrapper', 'Add Custom VAuto: adjustable pressure support and trigger/cycle assist in VAuto',
               False, 'patch_wrapper_limit_max_pdiff', category='Therapy modifications',
               parameters=(
-                  Parameter('vauto-start-ps',
-                            'Start PS (cmH2O): PS at the start of the ramp, rising to the set PS '
-                            'by the end of the ramp. off, or 0..10 in steps of 0.2 (0 ramps from zero '
-                            'support). Also the menu default; the menu row needs a free '
-                            'reclaimed variable. Default: off.',
-                            Value(cmh2o_start_ps, 'CMH2O', format=start_ps_text), -1.0,
-                            off=-1.0, on_default=3.0),
                   Parameter('vauto-inhale-shape',
                             'Inh. Shape: how quickly support rises within each inhale, 0..7. '
                             '0 is the stock VAuto rise; higher levels reach full PS sooner while '
                             'still following the breath. Also the menu default; the menu row '
                             'needs a free reclaimed variable. Default: 0.',
                             Value(inhale_shape_level, 'LEVEL'), 0),
-                  Parameter('vauto-ramp-hold',
-                            'Ramp Hold (y/n): with a fixed Ramp Time, hold the ramp start pressure '
-                            'and Start PS for the first half of the ramp time, then raise both '
-                            'to normal over the second half. Ramp Auto is unchanged. '
-                            'Patch-time only, there is no menu row. Default: n.',
-                            Value(str2bool, 'y/n'), False),
               )),
     )),
 

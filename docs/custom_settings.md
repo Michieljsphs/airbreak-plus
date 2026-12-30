@@ -28,8 +28,7 @@ Settings are assigned when their corresponding patch or payload is active.
 | [Custom VAuto](guide/features/custom_vauto.md) | Exh. Shape | RDW | g[4] | CSG |
 | [Custom VAuto](guide/features/custom_vauto.md) | FL Boost | RTI | g[4] | CSG |
 | [Custom VAuto](guide/features/custom_vauto.md) | Custom T/C | RPH | g[8] | CSG |
-| [Custom VAuto](guide/features/custom_vauto.md#start-ps) | Start PS | first free of RDF, RDM, RCF, RCW, RCH | g[4] | CSG |
-| [Custom VAuto](guide/features/custom_vauto.md#inh-shape) | Inh. Shape | first free of RCW, RDM, RDF, RCF, RCH, after Start PS | g[4] | CSG |
+| [Custom VAuto](guide/features/custom_vauto.md#inh-shape) | Inh. Shape | first free of RCW, RDM, RDF, RCF, RCH | g[4] | CSG |
 | [ASV backup-rate control](guide/features/asv_backup_rate.md) | Backup Rate | RPW | g[8] | CSG |
 | [Therapy screen](guide/features/general.md#therapy-screen) | Therapy scr. | RXH | g[8] | CSG |
 | [Header clock](guide/features/general.md#header-clock) | Clock | RXF | g[8] | CSG |
@@ -50,22 +49,18 @@ Settings are assigned when their corresponding patch or payload is active.
 
 ### Dynamic slot choice
 
-Start PS has no fixed variable. After every other active feature has claimed
-its variables, the patcher takes the first still unclaimed reclaimed g[4]
-variable from this ordered list: `RDF`, `RDM`, `RCF`, `RCW`, `RCH`. A slot is
-free when its feature is not part of the build (`RDF`/`RDM`: AutoEPAP, `RCF`:
-backlight adaptation, `RCW`: Fall Time, `RCH`: Target RH). The slots upstream
-never used (`RMM`, `ZRA`, `LET`, `LEF`) are not used. The chosen variable is
-shown in the verbose patch log (`VAuto Start PS: ...`). These variables are
-already CSG members, so no storage member is added. When no slot is free there
-is no menu row and the wrapper uses the `--vauto-start-ps` value. A slot stays
-the same for a given feature selection but changes when features are added or
-removed, so the stored Start PS value is not carried across such builds.
-
-Inh. Shape works the same way, right after Start PS, with the list `RCW`,
-`RDM`, `RDF`, `RCF`, `RCH` (verbose log: `VAuto Inh. Shape: ...`). Without a
-free slot the wrapper uses the `--vauto-inhale-shape` level. A stored value
-outside 0 to 7 counts as level 0.
+Inh. Shape has no fixed variable. After every other active feature has
+claimed its variables, the patcher takes the first still unclaimed reclaimed
+g[4] variable from this ordered list: `RCW`, `RDM`, `RDF`, `RCF`, `RCH`. A slot
+is free when its feature is not part of the build (`RCW`: Fall Time,
+`RDF`/`RDM`: AutoEPAP, `RCF`: backlight adaptation, `RCH`: Target RH). The
+slots upstream never used (`RMM`, `ZRA`, `LET`, `LEF`) are not used. The chosen
+variable is shown in the verbose patch log (`VAuto Inh. Shape: ...`). These
+variables are already CSG members, so no storage member is added. When no slot
+is free there is no menu row and the wrapper uses the `--vauto-inhale-shape`
+level. A slot stays the same for a given feature selection but changes when
+features are added or removed, so the stored value is not carried across such
+builds. A stored value outside 0 to 7 counts as level 0.
 
 ## Application sequence
 

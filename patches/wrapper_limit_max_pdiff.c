@@ -33,17 +33,11 @@ extern const unsigned short wrapper_limit_max_pdiff_asv_max_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_asv_sens_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_eps_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_exhale_shape_var_id;
-extern const unsigned short wrapper_limit_max_pdiff_ps_ramp_var_id;
-// Patch-time Start PS in 1/50 cmH2O, used while the var_id slot is 0xFFFF.
-extern const unsigned short wrapper_limit_max_pdiff_ps_ramp_default;
 extern const unsigned short wrapper_limit_max_pdiff_fl_boost_var_id;
 extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_var_id;
 // Patch-time Inh. Shape level (0-7), used while the var_id slot is 0xFFFF.
 extern const unsigned short wrapper_limit_max_pdiff_inhale_shape_default;
 extern const unsigned short wrapper_limit_max_pdiff_ffl_var_id;
-// Patch-time Ramp Hold: nonzero holds a fixed ramp for its first half.
-extern const unsigned short wrapper_limit_max_pdiff_ramp_hold_default;
-extern void therapy_variable_get(int **ref, int index);
 
 STATIC bool custom_g8_toggle(unsigned short var_id, bool fallback) {
   return (var_id == 0xFFFFu) ? fallback : (variable_get_by_id((int)var_id) != 0);
@@ -79,7 +73,6 @@ typedef struct {
   int mode;
   vauto_state_t vauto_state;
   float asv_max, asv_sens, eps, exhale_shape, exhale_lag, exhale_ps;
-  float start_ps; // Start PS (cmH2O) at the beginning of the ramp; negative = off
   float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
   float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
   float fl_ps; // FL Boost support for the current breath (cmH2O)
@@ -117,10 +110,6 @@ STATIC void load_breath_settings(breath_controller_t *s) {
   if (exh > 14u) { exh = 0; }
   s->exhale_shape = exh > 7u ? 0.0f : -0.75f + 0.25f * (float)exh;
   s->exhale_lag = exh > 7u ? 0.16f + 0.07f * (float)(exh - 8u) : 0.0f; // s at a 2 s exhale
-  // Stored 0 is off; n > 0 is (n - 10) / 50 cmH2O, so 0.0 is a real ramp start.
-  const int ps_raw = custom_var_raw(wrapper_limit_max_pdiff_ps_ramp_var_id,
-                                    (int)wrapper_limit_max_pdiff_ps_ramp_default);
-  s->start_ps = ps_raw > 0 ? (float)(ps_raw - 10) / 50.0f : -1.0f;
   s->fl_boost_max = wrapper_limit_max_pdiff_ffl_var_id == 0xFFFFu ? 0.0f :
                     custom_var_raw(wrapper_limit_max_pdiff_fl_boost_var_id, 0) / 50.0f;
   // Inh. Shape level 0-7 selects the exponent of 1 - (1 - phase)^n. A value
@@ -283,64 +272,9 @@ STATIC float reshape_vauto_ps(float ps1, float mult) {
 }
 
 
-// The stock ramp is linear in time: F[2D], the ramped reference, rises from the
-// ramp start reference F[05] to the target F[28], so how far it has come is also
-// the elapsed fraction of the ramp. F[2E] is the remaining ramp time in minutes
-// and is zero when no ramp runs, so a reference that settles a little short of
-// F[28] (VAuto moves it, Ramp=Auto) cannot leave the support reduced for the
-// rest of the night.
-//
-// Start PS: while the ramp runs, support rises from Start PS to the set PS in
-// step with that progress. Only the support above EPAP is scaled, so EPAP
-// follows the stock ramp and only IPAP is lower.
-//
-// Ramp Hold, a patch-time option: with a fixed Ramp Time the ramp holds its
-// start pressure and Start PS for the first half of the ramp time, then both
-// rise to normal over the second half. The stock ramp keeps running untouched;
-// only the progress given to Start PS and the ramped reference given to the
-// pressure limiter are remapped. Ramp=Auto (ramp time -1), ramps that fall from
-// a higher start reference, and the start of the stock ramp (F[2D] still rising
-// to F[05]) keep the stock ramp.
-//
-// Updates the PS command and the ramped reference in place, unchanged when no
-// ramp runs, the ramp span is too small to measure, or the mode is not VAuto.
-__attribute__((noinline))
-STATIC void ramp_apply(const breath_controller_t *s, float *ps_cmd, float *ref) {
-  const float remaining = fvars[0x2e];
-  if (!s || s->mode != MODE_VAUTO ||
-      !__builtin_isfinite(remaining) || !(remaining > 0.0f)) { return; }
-  const float span = fvars[0x28] - fvars[0x05];
-  const float abs_span = span < 0.0f ? -span : span;
-  if (!__builtin_isfinite(span) || abs_span < 0.05f) { return; }
-  float progress = clamp01((*ref - fvars[0x05]) / span);
-  if (!__builtin_isfinite(progress)) { return; }
-  if (wrapper_limit_max_pdiff_ramp_hold_default && span > 0.0f) {
-    int *ramp_ticks;
-    therapy_variable_get(&ramp_ticks, 3);
-    if (*ramp_ticks != -1) {
-      const bool rising = progress > 0.0f;
-      progress = clamp01(progress * 2.0f - 1.0f);
-      if (rising) { *ref = fvars[0x05] + span * progress; }
-    }
-  }
-  if (!(vauto_ps > 0.0f) || !(s->start_ps >= 0.0f)) { return; }
-  const float start = min(s->start_ps, vauto_ps);
-  const float k = (start + (vauto_ps - start) * progress) / vauto_ps;
-  const float support = *ps_cmd + vauto_ps / 2.0f; // support above EPAP
-  // Only reduce positive support; never exceed the set PS.
-  if (!(support > 0.0f) || !(k < 1.0f)) { return; }
-  *ps_cmd = support * k - vauto_ps / 2.0f;
-}
-
-// Stock pressure limiter with the ramp applied to the PS command and reference.
-STATIC void limit_pressure_stock(const breath_controller_t *s) {
-  const float orig_ps = *cmd_ps;
-  const float orig_ref = *cmd_epap_ramp;
-  ramp_apply(s, cmd_ps, cmd_epap_ramp);
-  pressure_limit_max_difference();
-  *cmd_ps = orig_ps;
-  *cmd_epap_ramp = orig_ref;
-}
+// Start PS and Ramp Hold are their own patch (start_ps), which wraps this
+// handler: it may hand in a held ramp reference and scales the support of the
+// finished command afterwards.
 
 // 1 - (1 - x)^n on the clamped phase; n = 1 returns x unchanged. A fractional
 // n blends the curves of the two whole exponents around it.
@@ -358,7 +292,7 @@ STATIC float inhale_phase(float x, float n) {
 void MAIN start() {
   breath_controller_t *s = find_breath_controller();
   if (!s || s->vauto_state != VAUTO_ACTIVE || !(vauto_ps > 0.0f)) {
-    limit_pressure_stock(s);
+    pressure_limit_max_difference();
     return;
   }
 
@@ -457,24 +391,19 @@ void MAIN start() {
   if (!__builtin_isfinite(new_ps)) {
     s->vauto_state = VAUTO_OFF;
     s->reset = true;
-    limit_pressure_stock(s);
+    pressure_limit_max_difference();
     return;
   }
 
   const float orig_ps = *cmd_ps;
-  const float orig_ref = *cmd_epap_ramp;
-  float ref = orig_ref;
-  ramp_apply(s, &new_ps, &ref);
   // Keep pre-FOT pressure at least 4 cmH2O, or the stock value if lower.
-  const float pressure_floor = min(4.0f, ref + orig_ps);
-  if (ref + new_ps < pressure_floor) {
-    new_ps = pressure_floor - ref;
+  const float pressure_floor = min(4.0f, *cmd_epap_ramp + orig_ps);
+  if (*cmd_epap_ramp + new_ps < pressure_floor) {
+    new_ps = pressure_floor - *cmd_epap_ramp;
   }
   *cmd_ps = new_ps;
-  *cmd_epap_ramp = ref;
   pressure_limit_max_difference(); // Execute the original function
   *cmd_ps = orig_ps;
-  *cmd_epap_ramp = orig_ref;
 }
 
 #include "my_asv.c"

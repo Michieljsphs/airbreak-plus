@@ -44,7 +44,6 @@ pre-trigger assist, and Custom T/C are disabled.
 | Inh. Shape | see [Inh. Shape](#inh-shape) | 0 to 7, step 1 | 0 | Therapy, below EPS | VAuto | Higher values reach full support sooner within each inhale; 0 is the stock VAuto rise | `--vauto-inhale-shape` |
 | Exh. Shape | `RDW` | 0 to 14, step 1 | 0 | Therapy | VAuto | Higher values retain more support during the expiratory descent | 0 |
 | FL Boost | `RTI` | 0.0 to 5.0 cmH2O, step 0.2 | 0.0 cmH2O | Therapy | VAuto | Adds support during sustained flow limitation; zero disables it | Off |
-| Start PS | see [Start PS](#start-ps) | Off, 0.0 to 10.0 cmH2O, step 0.2 | Off | Comfort, below VAuto Start EPAP | VAuto | PS at the start of the ramp, rising to the set PS | `--vauto-start-ps` |
 | Custom T/C | `RPH` | Off, On | Off | Therapy | S, ST, VAuto, PAC | Uses custom multi-signal trigger and flow-shape cycle decisions | On where supported by the runtime path |
 
 Firmware variable assignments and persistence are listed in the
@@ -159,9 +158,9 @@ long you breathe in. As a rough guide, level 7 reaches 90% of the support in
 about a third of the time level 0 needs. Inh. Shape cannot be faster than about
 0.25 s, because the stock phase only starts once VAuto has detected the inhale.
 
-Inh. Shape has no fixed variable. Like Start PS, it takes a free reclaimed
-variable (`RCW`, `RDM`, `RDF`, `RCF`, `RCH`, in that order) after Start PS has
-taken its own. Without a free variable there is no menu row and the patched
+Inh. Shape has no fixed variable. It takes a free reclaimed variable (`RCW`,
+`RDM`, `RDF`, `RCF`, `RCH`, in that order) after the other features have taken
+their own. Without a free variable there is no menu row and the patched
 `--vauto-inhale-shape` level is used. A stored value outside 0 to 7, left by
 another setting in the same variable, counts as level 0.
 
@@ -377,93 +376,14 @@ by ASV Max.
 The stock final limiter uses the upper allowed bound of the Max IPAP setting,
 not the value selected in the menu.
 
-## Start PS
+## Start PS and Ramp Hold
 
-Stock VAuto ramps only the pressure reference; the pressure support stays at
-the full PS from the first breath. Start PS makes the support ramp as well:
-it starts at the Start PS value and rises to the set PS over the ramp.
-
-| Setting | Range | Default | Menu | Visible modes | Function |
-|---------|-------|---------|------|---------------|----------|
-| Start PS | Off, 0.0 to 10.0 cmH2O, step 0.2 | `--vauto-start-ps`, off | Comfort, directly below the VAuto Start EPAP row | VAuto | PS at the start of the ramp; Off turns the feature off, 0.0 ramps support up from zero |
-
-In AirBreaker, Start PS is an enable checkbox with a value field that is greyed out until the box is checked; it starts at 3.0 cmH2O when first enabled. Unchecked passes `off`; the field accepts 0 to 10.
-
-On the device the row steps Off, 0.0, 0.2, ... 10.0. The stored value is 0 for Off and `(n - 10) / 50` cmH2O otherwise, so 0.0 is a real ramp start.
-
-```text
-progress = clamp01((F[2D] - F[05]) / (F[28] - F[05]))
-effective_ps = Start PS + (PS - Start PS) * progress
-```
-
-Only the support above EPAP is scaled, so EPAP follows the stock ramp and only
-IPAP is lower. Start PS above the set PS is limited to the set PS; support is
-never increased above the set PS. It is only applied while the stock ramp is
-running (remaining ramp time F[2E] above zero), so it ends with the ramp even if
-the pressure reference stops slightly short of its target. It is not applied
-outside the ramp (no ramp or a ramp start equal to the target) and applies with Custom VAuto on or off.
-The 4 cmH2O pressure floor of Custom VAuto still applies.
-
-The scaling applies to the whole support above EPAP as Custom VAuto computed
-it, so the boosts ramp with it: the adaptive boost limited by ASV Max and, when
-it is built in, FL Boost. While the ramp runs, the support is
-
-```text
-support_ramped = support * (Start PS + (PS - Start PS) * progress) / PS
-```
-
-where `support` is the shaped support including any boost. At the start of the
-ramp a boost is therefore scaled down by the same factor as the base support,
-and by the end of the ramp it is back at full strength.
-
-The menu row needs a free reclaimed variable, chosen when the firmware is
-patched; see [dynamic slot choice](../../custom_settings.md#dynamic-slot-choice).
-If none is free (for example with every feature enabled), there is no row and
-the patched value of `--vauto-start-ps` is used.
-
-## Ramp Hold
-
-Normally the ramp starts climbing right away. Ramp Hold is for people who want
-a longer, calmer start: with a fixed Ramp Time, the pressure and the pressure
-support stay at their start values for the first half of the ramp time, and
-only then rise to normal over the second half.
-
-Example: with Ramp Time 20 minutes, the Start EPAP and Start PS stay put for
-10 minutes, then both climb together over the next 10 minutes and arrive at the
-normal pressure and PS exactly when the ramp ends. The second half climbs
-twice as fast as a normal ramp would, because it covers the same distance in
-half the time.
-
-| Option | Values | Default | Menu | Visible modes | Function |
-|--------|--------|---------|------|---------------|----------|
-| Ramp Hold | `--vauto-ramp-hold` y or n | n | None, set when the firmware is patched | VAuto | Holds a fixed ramp at its start values for the first half of the ramp time |
-
-- It works with a fixed Ramp Time only. Ramp Auto is not changed.
-- It holds the Start EPAP even when Start PS is Off, and it holds Start PS only
-  when Start PS is on.
-- It needs the ramp to rise. If the Start EPAP is at or above the normal
-  pressure, the stock ramp is used.
-- At the very start, the machine still brings the pressure up to the Start EPAP
-  the usual way before the hold begins.
-- The ramp time on the screen and the end of the ramp are unchanged, and the
-  stock ramp keeps running underneath. Only the pressure and PS actually
-  delivered are held back.
-- Ramp Hold has no menu row, so it is not stored in the device settings. It
-  stays on or off for as long as the patched firmware is installed.
-
-How it works: the stock ramp rises in a straight line from the ramp start
-reference F[05] to the target F[28], so `progress`, as in
-[Start PS](#start-ps), is also how much of the ramp time has passed. Ramp Hold
-replaces it with a held progress that stays at 0 for the first half:
-
-```text
-held_progress = clamp01(progress * 2 - 1)
-ramped_reference = F[05] + (F[28] - F[05]) * held_progress
-```
-
-The pressure limiter then uses `ramped_reference` instead of F[2D], and Start
-PS uses `held_progress` instead of `progress`. The value F[2D] itself, and the
-stock ramp that computes it, are not changed.
+Start PS (the pressure support rising over the ramp) and Ramp Hold (holding a
+fixed ramp at its start for the first half) are no longer part of Custom VAuto.
+They are a separate patch, [Start PS](start_ps.md) (`--patch-start-ps`,
+`--start-ps`, `--ramp-hold`), which also works in S, ST, T and PAC and with
+Custom VAuto off. With Custom VAuto on, Start PS scales the support Custom
+VAuto shaped, boosts included.
 
 ## Backup rate
 
