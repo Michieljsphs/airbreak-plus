@@ -3,6 +3,7 @@
  * every page title is followed by a small alarm clock where it fits.
  */
 #include "s10_vars.h"
+#include "therapy_screen.h"
 
 typedef unsigned char u8;
 typedef unsigned short u16;
@@ -14,11 +15,8 @@ typedef unsigned int u32;
 #define TITLE_LEN 24
 #define TEMP_LEN 8
 
-/* ZML numbers the four therapy pages consecutively on both families. */
-#if defined(CDX_VER_0204) || defined(CDX_VER_0205)
-#define THERAPY_PAGE_FIRST 9
-#else
-#define THERAPY_PAGE_FIRST 8
+/* Climate readout and alarm clock: not on the 0204/0205 family. */
+#if !defined(CDX_VER_0204) && !defined(CDX_VER_0205)
 #define HEADER_CLIMATE 1
 #define TIMER_ICON 1
 #endif
@@ -182,8 +180,7 @@ static u16 current_title(const struct root_screen *root, char *text)
 {
     unsigned page = variable_get_by_id(VAR_ID_ZML);
     int home = page == 0 && root->title == 0;
-    int therapy = page >= THERAPY_PAGE_FIRST && page < THERAPY_PAGE_FIRST + 4 &&
-                  (root->title == 7 || root->title == 8);
+    int therapy = is_therapy_page(page) && (root->title == 7 || root->title == 8);
 #ifdef HEADER_CLIMATE
     /* Header setting: 0 Off, 1 Clock, 2 Climate. No setting: climate. */
     if ((home || therapy || header_climate_always) && header_climate_enabled &&
