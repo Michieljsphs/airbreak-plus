@@ -34,7 +34,7 @@ PAYLOADS_0205 := $(PAYLOADS_0204)
 PAYLOADS_0302 := mop_callback_dispatcher variable_callback_dispatcher button_hooks gui_inactivity keep_backlight vid_spoof squarewave asv_task_wrapper \
 	breath_tracking backlight_adapt wrapper_limit_max_pdiff s10_lcd_ili9325 gui_objects custom_menu_hooks \
 	uart_stream_schema language_fonts target_rh header_clock fall_time st_ibr autoepap therapy_screen learn_targets ivaps_preview \
-	humid_start
+	humid_start sd_warning
 PAYLOADS_0305 := $(PAYLOADS_0302)
 PAYLOADS_0306 := $(PAYLOADS_0302)
 PAYLOADS_0401 := $(PAYLOADS_0302)
@@ -181,6 +181,7 @@ S10_PAYLOAD_ENTRY_gui_objects := gui_destroy
 S10_PAYLOAD_ENTRY_learn_targets := learn_targets_page_hook
 S10_PAYLOAD_ENTRY_ivaps_preview := ivaps_preview_mv
 S10_PAYLOAD_ENTRY_s10_lcd_ili9325 := lcd_board_init
+S10_PAYLOAD_ENTRY_sd_warning := sd_warning_check
 S10_PAYLOAD_OBJECTS_custom_menu_hooks := custom_menu_hooks_entry custom_menu_hooks custom_menu_editors custom_menu_previews
 S10_PAYLOAD_OBJECTS_therapy_screen := therapy_screen therapy_screen_abi graph graph_abi
 S10_PAYLOAD_STUBS_mop_callback_dispatcher :=

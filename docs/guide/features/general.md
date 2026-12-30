@@ -157,6 +157,24 @@ Only the warning screen is removed. The device still tracks and reports its
 actual runtime hours,
 and no therapy records, service information, or usage data are erased.
 
+## Missing SD Card Warning
+
+Stock firmware shows "No SD card detected, press OK to continue" only when the
+device powers up without a card. With this patch the same message also appears
+in Standby as soon as the card is removed, and comes back thirty minutes after
+each OK, until the card is inserted again. A card taken out to read its data
+is then not forgotten at bedtime. If the card is removed during therapy, the
+message appears when therapy stops; nothing is shown during therapy.
+
+If the message is still on screen when therapy starts, it comes back as soon
+as therapy stops.
+
+The message follows the stock setting that enables the power-up warning, so a
+device with that warning turned off stays silent. Firmware versions 0302 and
+0305 have no such setting, so there the message is always on. There is no menu
+setting: turn it on when patching with `--patch-sd-warning y` (off by default).
+Works on AirSense 10 firmware 0302, 0305, 0306, 0401 and 0402.
+
 ## EDF Recording
 
 Stock Air10 variants and therapy modes record different subsets of the

@@ -3767,6 +3767,58 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             except ValueError:
                 return PatchOutcome.warn("no known motor-nag patch location found")
 
+    # Periodic SD card check, per SX567 layout: offset of the code before the
+    # call that applies the "no SD card" GUI condition (ZPK bit 0), the stock
+    # function it calls, the vtable of the card-status object, and the method
+    # in its slot 5 that runs the check. Found by the call prefix below (one
+    # match per image, 0x102 bytes into the method), the BL after it, and the
+    # vtable holding the method.
+    SD_WARNING_HOOKS = {
+        '0302': (0xde086, 0x080ddefe, 0x080f6148, 0x080ddf84),
+        '0305': (0xde876, 0x080de6ee, 0x080f6890, 0x080de774),
+        '0306': (0xde790, 0x080de5fe, 0x080f6894, 0x080de68e),
+        '0401': (0xde9f0, 0x080de85e, 0x080f6af4, 0x080de8ee),
+        '0402': (0xdec68, 0x080dead6, 0x080f6d6c, 0x080deb66),
+    }
+    SD_WARNING_CHECK_SLOT = 5
+    # ldr r2,[sp,#12]; ldrb.w r1,[sp,#4]; strb.w r0,[sp,#1]; uxtb r2,r2; mov r0,r4
+    SD_WARNING_CALL_PREFIX = bytes.fromhex('039a 9df80410 8df80100 d2b2 2046')
+
+    def patch_sd_warning(self):
+        """Show the stock "No SD card detected" message in Standby when the card is removed, and 30 minutes after each OK."""
+        ver = self._payload_version_key()
+        hook = self.SD_WARNING_HOOKS.get(ver)
+        if hook is None:
+            return PatchOutcome.skip("no SD card check location known for CDX version %s" %
+                                     self.asf.cdx_ver)
+        if not self._supports_compiled_payload('sd_warning'):
+            return PatchOutcome.skip("sd_warning payload not built for CDX version %s" %
+                                     self.asf.cdx_ver)
+        prefix_off, original, vtable, check_method = hook
+        prefix = self.SD_WARNING_CALL_PREFIX
+        site = prefix_off + len(prefix)
+        if self.asf.read_bytes(prefix_off, len(prefix)) != prefix:
+            return PatchOutcome.warn("SD card check call not found at 0x%08X" %
+                                     (self.asf.FLASH_BASE + prefix_off))
+        method = self.asf.read_u32(vtable - self.asf.FLASH_BASE + 4 * self.SD_WARNING_CHECK_SLOT)
+        if method != check_method | 1:
+            return PatchOutcome.warn("SD card status vtable not found at 0x%08X" % vtable)
+        expected_bl = self._encode_thumb_bl(site, original)
+
+        data, _, elf_path = self._load_versioned_payload('sd_warning')
+        abi = {
+            'sd_warning_original': struct.pack('<I', original | 1),
+            'sd_warning_vtable': struct.pack('<I', vtable),
+            'sd_warning_zpk_index': struct.pack('<H', self.asf.find_var_table_index(6, 'ZPK')),
+        }
+        flash, _ = self._inject_payload('sd_warning', data, abi=abi)
+        check = self._elf_symbol_addr(elf_path, 'sd_warning_check') & ~1
+        hook_detail = self._patch_thumb_bl_checked(site, expected_bl, check, 'SD card check call')
+        return PatchOutcome.ok(
+            None,
+            self._payload_detail('sd_warning', len(data), flash),
+            hook_detail)
+
     def patch_edf_merge(self):
         """Merge universal EDF signal superset into CCX"""
         if not self.asf.cdx_ver.startswith(('SX567-', 'SX584-')):

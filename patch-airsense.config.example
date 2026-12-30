@@ -50,6 +50,9 @@
 # Humid Start: lowest tube temperature during warm-up, whole degC 16-30 (16 = no extra minimum).
 # --humid-start-min-tube 16
 
+# Missing SD card warning in Standby, again 30 minutes after each OK; SX567 only.
+# --patch-sd-warning n
+
 # Climate target relative humidity, percent.
 # With custom settings, initializes Target RH (%) in Accessories (70-100, step 1).
 # --patch-target-rh y
