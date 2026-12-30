@@ -34,7 +34,7 @@ while (( $# > 0 )); do
             ;;
         -c)
             (( $# >= 2 )) || { usage >&2; exit 2; }
-            commands+=(-c "$2")
+            commands+=("$2")
             shift 2
             ;;
         -h)
@@ -82,7 +82,14 @@ fi
 
 case "$interface" in
     stlink)
-        openocd_args=(-f interface/stlink.cfg)
+        openocd_args=(-f interface/stlink.cfg -c '
+            if {[adapter name] eq "hla"} {
+                transport select hla_swd
+            } elseif {[lsearch -exact [transport list] dapdirect_swd] >= 0} {
+                transport select dapdirect_swd
+            } else {
+                transport select swd
+            }')
         ;;
     jlink)
         openocd_args=(-f interface/jlink.cfg -c "transport select swd")
@@ -91,6 +98,65 @@ esac
 if [[ -n "$adapter_serial" ]]; then
     openocd_args+=(-c "adapter serial $adapter_serial")
 fi
-openocd_args+=(-f "tcl/${cfg}.cfg" "${commands[@]}")
+if (( ${#commands[@]} )); then
+    # A deferred command starts after all -c scripts. Guard shutdown inside
+    # the same Tcl script as well as commands passed with a separate -c.
+    openocd_args+=(-d1 -c '
+        proc run_ocd_check_pending {} {
+            if {[info exists ::run_ocd_batch] && [dict size $::run_ocd_batch]} {
+                error "[dict keys $::run_ocd_batch] must be the last command. OpenOCD exits automatically on success."
+            }
+        }
+        local proc shutdown {args} {
+            run_ocd_check_pending
+            upcall shutdown {*}$args
+        }
+        set ::run_ocd_batch {}')
+fi
+openocd_args+=(-f "tcl/${cfg}.cfg")
+for command in "${commands[@]}"; do
+    openocd_args+=(-c run_ocd_check_pending -c "$command")
+done
+if (( ${#commands[@]} )); then
+    # Deferred operations own shutdown so failures can keep a recovery console.
+    openocd_args+=(-c '
+        if {[dict size $::run_ocd_batch] == 0} {shutdown}
+        unset ::run_ocd_batch')
+fi
 
-openocd "${openocd_args[@]}"
+filter_writer_halts() {
+    # Keep draining diagnostics until OpenOCD closes the pipe after a signal.
+    trap '' INT QUIT TERM
+    local halt_re='^\[[^][]+\] halted due to breakpoint, current mode: Thread[[:space:]]*$'
+    # OpenOCD can report the writer's return BKPT or the instruction after it.
+    # DTCM layout: tcl/as11-writer.tcl, Makefile.as11 and patches/stubs/as11-flash-sram-writer.c.
+    # Match its private stack too. Tcl reports the result from r0 and r1.
+    local return_re='^xPSR: 0x[[:xdigit:]]{8} pc: 0x2000000[46] msp: 0x20020000[[:space:]]*$'
+    local line pending=
+    while IFS= read -r line; do
+        if [[ -n $pending ]]; then
+            if [[ $line =~ $return_re ]]; then
+                pending=
+                continue
+            fi
+            printf '%s' "$pending"
+            pending=
+        fi
+        if [[ $line =~ $halt_re ]]; then
+            pending=$line$'\n'
+        else
+            printf '%s\n' "$line"
+        fi
+    done
+    printf '%s' "$pending" "$line"
+}
+
+if [[ $cfg == as11 ]]; then
+    # Filter stderr while preserving stdout and OpenOCD's exit status.
+    {
+        openocd "${openocd_args[@]}" 2>&1 1>&3 3>&- | filter_writer_halts >&2 3>&-
+        exit "${PIPESTATUS[0]}"
+    } 3>&1
+else
+    openocd "${openocd_args[@]}"
+fi
