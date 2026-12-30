@@ -93,8 +93,8 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 	return false;
 }
 
-/* Live flow and pressure trace: a sweep chart over the whole strip, about
- * 2 to 3 breaths wide. Flow is the blue curve with a dim fill to the zero line
+/* Live flow and pressure trace: a sweep chart over the whole strip, two
+ * breaths wide. Flow is the blue curve with a dim fill to the zero line
  * in the middle; the commanded pressure is the green line on top, with its
  * lowest value on the zero line, so it rises where inhalation does. Each has
  * its own scale, chosen again each time the pen wraps to the left edge, so
@@ -103,15 +103,28 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
  * pressure scale also changes at once when the line would leave the strip
  * (the ramp). Columns not drawn yet since the start stay black.
  *
- * The therapy task samples one column per 50 ms into a buffer, so the curve
- * has no gaps when the screen redraws more slowly, and a repaint or a new
- * scale redraws the whole strip from the buffer.
+ * The time scale is chosen at the wrap too, from the breaths found in the
+ * flow, so a sweep has one time scale. The pen wraps where the third breath
+ * begins; the strip is a little wider than two breaths to allow for a slower
+ * one, and what is left at the right stays black. The breath tracking payload
+ * is not used for this: it runs in S and VAuto only, and not in every build.
+ *
+ * The therapy task samples the columns into a buffer, so the curve has no
+ * gaps when the screen redraws more slowly, and a repaint or a new scale
+ * redraws the whole strip from the buffer.
  */
 #define TRACE_COLUMNS 240
-/* 50 ms a column, 12 s across: 2 to 3 breaths at 10 to 15 a minute. */
-#define TRACE_TICKS_PER_COLUMN 5
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 8
+/* Times are in 10 ms ticks of the therapy timer. The first sweep takes 12 s,
+ * two breaths of BREATH_DEFAULT.
+ */
+#define BREATH_DEFAULT 600
+/* Breaths outside 6 to 40 a minute are not measured: a pause in breathing,
+ * or the heartbeat and noise in the flow.
+ */
+#define BREATH_MIN 150
+#define BREATH_MAX 1000
 
 typedef struct {
 	therapy_worker node;
@@ -130,8 +143,19 @@ typedef struct {
 	 * and whether the first sweep has been completed.
 	 */
 	uint8 p0, swept;
-	/* Therapy timer at the start, so the first sweep begins at the left. */
-	int start;
+	/* Breath detector: inhaling now, an onset is known, and the oldest of
+	 * the last three breath lengths.
+	 */
+	uint8 inhaling, onset_known, oldest;
+	unsigned short breaths[3];
+	/* Length of this sweep, and the therapy timer where it began. */
+	unsigned short width;
+	unsigned start;
+	/* Smoothed flow in L/min, the therapy timer where it last rose through
+	 * zero, and where the current breath began.
+	 */
+	float flow_smooth;
+	unsigned crossing, onset;
 	short top, bottom;
 } trace_state_t;
 
@@ -201,12 +225,76 @@ STATIC void trace_rescale(trace_state_t *s) {
 	s->pressure_span = pressure_spans[j];
 }
 
+/* Finds the start of each breath and keeps the length of the last three. An
+ * inhalation counts once the flow is clearly above zero after having been
+ * clearly below it, by a part of the flow scale so it follows the size of the
+ * breaths; it then began where the flow last rose through zero. True when a
+ * breath has begun.
+ */
+STATIC bool trace_breath(trace_state_t *s, unsigned now) {
+	const float flow = *flow_compensated;
+	if (!__builtin_isfinite(flow))
+		return false;
+	const float before = s->flow_smooth;
+	const float smooth = before + (flow - before) * 0.1f;
+	const float threshold = s->flow_scale * (1.0f / 6.0f);
+	s->flow_smooth = smooth;
+	if (before <= 0.0f && smooth > 0.0f)
+		s->crossing = now;
+	if (s->inhaling) {
+		if (smooth < -threshold)
+			s->inhaling = 0;
+		return false;
+	}
+	if (smooth <= threshold)
+		return false;
+	s->inhaling = 1;
+	const unsigned length = s->crossing - s->onset;
+	if (s->onset_known) {
+		/* Too soon for a new breath: the last one still goes on. */
+		if (length < BREATH_MIN)
+			return false;
+		if (length <= BREATH_MAX) {
+			s->breaths[s->oldest] = length;
+			s->oldest = (s->oldest + 1) % 3;
+		}
+	}
+	s->onset = s->crossing;
+	s->onset_known = 1;
+	return true;
+}
+
+/* The middle one of the last three breath lengths: one odd breath does not
+ * count.
+ */
+STATIC unsigned trace_breath_ticks(const trace_state_t *s) {
+	const int a = s->breaths[0], b = s->breaths[1], c = s->breaths[2];
+	return max(min(a, b), min(max(a, b), c));
+}
+
+/* The length of the next sweep: until two breaths are expected to be over,
+ * and an eighth of a breath to spare. A sweep that does not start with a
+ * breath is up to half a breath shorter or longer.
+ */
+STATIC unsigned trace_sweep_ticks(const trace_state_t *s, unsigned now) {
+	const unsigned breath = trace_breath_ticks(s);
+	const unsigned since = now - s->onset;
+	if (!s->onset_known)
+		return breath * 2;
+	const unsigned sweep = breath * 2 + breath / 8;
+	/* The next breath is late: take it to begin now. */
+	if (since >= breath)
+		return sweep;
+	return sweep - since + (since * 2 > breath ? breath : 0);
+}
+
 STATIC void trace_tick(therapy_worker *node) {
 	trace_state_t *s = (trace_state_t *)node;
 	if (*therapy_mode == MODE_OFF) {
 		s->running = 0;
 		return;
 	}
+	const unsigned now = *pap_timer;
 	if (!s->running) {
 		/* A new start: forget the last night's curve, start at the left
 		 * edge, and keep wide scales until the first sweep is full: the
@@ -217,21 +305,51 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->rescaled = 1;
 		s->p0 = 0;
 		s->swept = 0;
-		s->start = *pap_timer;
+		s->start = now;
+		s->width = BREATH_DEFAULT * 2;
+		for (int i = 0; i < 3; i++)
+			s->breaths[i] = BREATH_DEFAULT;
+		s->inhaling = 0;
+		s->onset_known = 0;
+		s->flow_smooth = 0.0f;
+		s->crossing = now;
 		s->head = 0;
 		s->flow_scale = 40;
 		s->pressure_low = 0;
 		s->pressure_span = 15;
 	}
-	const unsigned column = (unsigned)(*pap_timer - s->start) /
-				TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
-	const bool wrapped = column < s->head;
-	const bool fresh = column != s->head || !s->pressure[column];
-	s->head = column;
-	s->flow[column] = clamp((int)(*flow_compensated * 2.0f), -127, 127);
+	const bool breath = trace_breath(s, now);
+	const unsigned elapsed = now - s->start;
+	/* At the end of the strip, or where the third breath begins: about
+	 * where it was expected, so not at the first or second.
+	 */
+	const bool wrapped = elapsed >= s->width ||
+		(breath && s->swept &&
+		 elapsed + trace_breath_ticks(s) / 2 >= s->width);
+	if (wrapped) {
+		/* The sweep before this one had another time scale. */
+		const unsigned rest = s->head + 1;
+		trace_zero(s->flow + rest, TRACE_COLUMNS - rest);
+		trace_zero(s->pressure + rest, TRACE_COLUMNS - rest);
+		s->rescaled = 1;
+		s->start = now;
+		s->width = trace_sweep_ticks(s, now);
+		s->head = 0;
+	}
+	const unsigned column = (now - s->start) * TRACE_COLUMNS / s->width;
+	const bool fresh = wrapped || column != s->head || !s->pressure[column];
+	const int flow = clamp((int)(*flow_compensated * 2.0f), -127, 127);
 	/* 1 at least: 0 marks a column not drawn yet. */
 	const int p = clamp((int)(p_command * 10.0f), 1, 255);
-	s->pressure[column] = p;
+	/* Also the columns passed over when the therapy timer skips ticks. */
+	unsigned x = min(s->head + 1u, column);
+	if (column - x > TRACE_GAP)
+		x = column;
+	for (; x <= column; x++) {
+		s->flow[x] = flow;
+		s->pressure[x] = p;
+	}
+	s->head = column;
 	/* First sweep: the bottom edge is 0 cmH2O and the middle line the
 	 * ramp's start pressure (EPAP without ramp), read once the therapy
 	 * task has set it. The line then rises from the spin-up to the middle
