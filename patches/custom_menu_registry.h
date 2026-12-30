@@ -64,8 +64,11 @@ typedef struct {
 /* Numeric rows only: stored 0 is shown as Off, stored n > 0 as (n - 10) / 50
  * with one decimal, so the editor steps Off, 0.0, 0.2, ... (Start PS). */
 #define CUSTOM_MENU_MODE_OFF_BELOW_ZERO  0x40000000u
-/* Numeric row shown as a quarter-hour clock with Off in the middle. */
+/* Numeric row shown as a quarter-hour clock with Off in the middle:
+ * 0..47 = 12:00..23:45, CUSTOM_MENU_QUARTER_CLOCK_OFF = Off,
+ * 49..96 = 00:00..11:45. */
 #define CUSTOM_MENU_MODE_QUARTER_CLOCK   0x20000000u
+#define CUSTOM_MENU_QUARTER_CLOCK_OFF    48u
 
 #define CUSTOM_MENU_PAGE_CONTAINER_BASE 0x80
 #define CUSTOM_MENU_REGISTRY_LIMIT      64

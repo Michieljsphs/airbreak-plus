@@ -161,6 +161,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     CUSTOM_MENU_MODE_KEEP_VISIBILITY = 0x80000000
     CUSTOM_MENU_MODE_OFF_BELOW_ZERO = 0x40000000
     CUSTOM_MENU_MODE_QUARTER_CLOCK = 0x20000000
+    CUSTOM_MENU_QUARTER_CLOCK_OFF = 48  # custom_menu_registry.h
     CUSTOM_MENU_PAGE_CONTAINER_BASE = 0x80
     CUSTOM_MENU_SECTIONS = {
         'therapy': 0,
@@ -204,7 +205,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.variable_callbacks = {}
         self.variable_callback_handlers = {}
         self.button_handlers = {}
-        self.button_hook_limits = {}
         self.gui_inactivity_requests = {}
         self.keep_backlight_enabled = False
         self.keep_backlight_requests = {}
@@ -648,8 +648,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
         off_below_zero: numeric rows show stored 0 as Off and stored n > 0 as
         (n - 10) / 50, so the editor steps Off, 0.0, 0.2, ...
-        quarter_clock: a numeric row of 0..96 shows 12:00 ... 23:45 below 48,
-        Off at 48 and 00:00 ... 11:45 above it, in quarter hours.
+        quarter_clock: a numeric row of 0..96 shows 12:00 ... 23:45 below
+        CUSTOM_MENU_QUARTER_CLOCK_OFF, Off at it and 00:00 ... 11:45 above it,
+        in quarter hours.
         """
         container = self._custom_menu_container_id(container_name)
 
@@ -905,12 +906,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return PatchOutcome.ok(None, *details)
 
     def button_hook_add(self, event, payload, symbol, *, hold_ms=None, consume=False,
-                        on_release=True, limit_symbol=None):
+                        on_release=True):
         """Bind a button event; holds can fire on release or once at their threshold.
 
-        limit_symbol names a u32 in the payload of a release handler. It receives
-        the hold time of the next longer handler on the same button that consumes
-        the hold at its threshold, or 0xffffffff when there is none.
+        Several consuming handlers may share a hold event. Threshold handlers
+        must differ in hold time. Release handlers all run on release, whatever
+        ran at a threshold before, so consuming handlers that share a button
+        must act in disjoint machine states (for example only in therapy and
+        only outside it); the patcher cannot check that.
         """
         if 'buttons' not in self.cdx_hooks:
             raise ValueError("button hooks: unsupported CDX version %s" % self.asf.cdx_ver)
@@ -933,31 +936,18 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         handler = self._payload_callback_addr(payload, symbol)
         if (event, handler) in self.button_handlers:
             raise ValueError("button hooks: duplicate handler for %s" % event_name)
-        # Consuming handlers may share a hold event when their hold times differ:
-        # the shorter one acts on release and leaves the longer hold, which acts
-        # at its threshold, alone (limit_symbol).
-        # Release handlers that share a hold time must each act in their own
-        # machine state (handled only there), so they may all consume.
         if consume and not on_release and any(
                 code == event and flags & 1 and flags & 2 and hold == hold_ms
                 for (code, _), (flags, hold) in self.button_handlers.items()):
             raise ValueError("button hooks: %s already has a consuming handler" % event_name)
         flags = int(bool(consume)) | (0 if on_release else 2)
         self.button_handlers[event, handler] = (flags, hold_ms)
-        if limit_symbol is not None:
-            if not on_release:
-                raise ValueError("button hooks: limit_symbol applies only to release handlers")
-            self.button_hook_limits[event, handler] = (payload, limit_symbol)
 
     def patch_button_hooks(self):
         """Emit the completed registry and install shared panel/GUI input hooks."""
         if not self.button_handlers:
             return PatchOutcome.skip("no button handlers registered")
         init_site, take_site = self.cdx_hooks['buttons']
-        for key, (payload, symbol) in self.button_hook_limits.items():
-            longer = [hold for (code, _), (flags, hold) in self.button_handlers.items()
-                      if code == key[0] and flags == 3 and hold > self.button_handlers[key][1]]
-            self._write_payload_u32(payload, symbol, min(longer, default=0xffffffff))
         name = 'button_hooks'
         data, _, elf_path = self._load_versioned_payload(name, required=True)
         start = self._elf_symbol_addr(elf_path, 'start')
@@ -2055,7 +2045,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return
         kept = self._custom_claim_first_free(
             self.WARMUP_KEPT_G8_CANDIDATES, self.custom_g8_reclaimed,
-            self.custom_g8_claims, self.custom_claim_g8_var)
+            self.custom_g8_claims, self.custom_claim_g8_var, 'warmup_temp')
         if kept is None:
             self._custom_detail('Warm-up Timer: no free reclaimed g[8] slot to keep the time, '
                                 'the Home hold leaves the timer alone')
@@ -2087,7 +2077,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             return
         slot = self._custom_claim_first_free(
             self.WARMUP_HOLD_G8_CANDIDATES, self.custom_g8_reclaimed,
-            self.custom_g8_claims, self.custom_claim_g8_var)
+            self.custom_g8_claims, self.custom_claim_g8_var, 'warmup_temp')
         if slot is None:
             self._custom_detail('Warm-up: no free reclaimed g[8] slot, no Home hold')
             return
@@ -2108,17 +2098,16 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                             'off and on, or the tube off for the drying after therapy '
                             '(not during therapy)')
 
-    # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
-    # Reclaimed g[4] slots: AutoEPAP, Fall Time, RDT (no longer used by
-    # a Graph Width row), Custom VAuto FL Boost.
+    # The Warm-up Timer row: a quarter clock, 0..96 with Off in the middle.
+    # Reclaimed g[4] slots, the first one still free is used.
     WARMUP_TIMER_G4_CANDIDATES = ('RDM', 'RCW', 'RDF', 'RDT', 'RTI')
-    WARMUP_TIMER_OFF = 48
+    WARMUP_TIMER_OFF = CUSTOM_MENU_QUARTER_CLOCK_OFF
 
     def _custom_patch_settings_warmup_timer(self):
         """Expose the daily Warm-up start time; without a free slot there is no timer."""
         var = self._custom_claim_first_free(
             self.WARMUP_TIMER_G4_CANDIDATES, self.custom_g4_reclaimed,
-            self.custom_g4_claims, self.custom_claim_g4_var)
+            self.custom_g4_claims, self.custom_claim_g4_var, 'warmup_temp')
         if var is None:
             self._custom_detail('Warm-up Timer: no free reclaimed g[4] slot, no timer')
             return None
@@ -2140,12 +2129,16 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                                 (vid, addr))
         return var
 
-    def _custom_claim_first_free(self, candidates, reclaimed, claims, claim):
-        """Claim the first reclaimed, still unclaimed name of candidates, or return None."""
+    def _custom_claim_first_free(self, candidates, reclaimed, claims, claim, owner):
+        """Claim the first reclaimed, still unclaimed name of candidates for owner.
+
+        Returns the claimed name, or None when every candidate is taken. A
+        feature using this runs after the features that claim fixed slots.
+        """
         for name in candidates:
             vid = self.asf.resolve_var_id(name)
             if vid in reclaimed and vid not in claims:
-                return claim(name, 'warmup_temp')
+                return claim(name, owner)
         return None
 
     def custom_patch_settings_collect_features(self):
@@ -3044,6 +3037,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         '2968 f0ee400a 4969 9fed050a 2846 8847 a068 bde83440 0168'
         'dfed020a c969 0847 00002042 00000000')
     WARMUP_TIMERS = 0x40          # u32 ms: warming, hold, rest
+    # The payload's struct offsets and state numbers (humidifier_state.h) match
+    # the stock state machine code (0x080DAA08-0x080DB030 in 0401), which is
+    # byte for byte the same, only moved, in 0302, 0305, 0306 and 0402.
     WARMUP_STOCK_TIMERS = (1200000, 600000, 1800000)
     # --warmup-time is warming plus hold (stock 20 + 10); the 10-minute hold
     # stays and the warming timer gets the rest.
@@ -3102,14 +3098,14 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         tick = self._find_warmup_tick()
         if tick is None:
             return PatchOutcome.skip("Warm-up code not found in %s" % self.asf.cdx_ver)
-
-        data, _, elf_path = self._load_versioned_payload('warmup_temp')
-        start = self._elf_symbol_addr(elf_path, 'start') & ~1
-        flash, _ = self._inject_payload('warmup_temp', data)
         update = self._find_climate_update_slot()
         if update is None:
             return PatchOutcome.skip("climate update not found in %s" % self.asf.cdx_ver)
         update_slot, update_stock = update
+
+        data, _, elf_path = self._load_versioned_payload('warmup_temp')
+        start = self._elf_symbol_addr(elf_path, 'start') & ~1
+        flash, _ = self._inject_payload('warmup_temp', data)
         # Tail-branch: the payload returns straight to the tick's caller.
         self._replace_bytes_checked(tick, self.WARMUP_TICK[:4], self._encode_b_w(tick, start),
                                     'Warm-up tick', accept_existing=True)
