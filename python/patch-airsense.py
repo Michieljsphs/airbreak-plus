@@ -188,7 +188,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
     def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
                  palette_colors=None,
                  vauto_inhale_shape=0,
-                 warmup_plate_temp='auto', warmup_time=30, start_ps=-1.0):
+                 warmup_plate_temp='auto', warmup_time=30, start_ps=-1.0,
+                 graph_breaths=2):
         self.asf = asf
         self.target_rh_percent = target_rh
         self.start_ps = start_ps  # --start-ps in cmH2O, negative for off
@@ -198,6 +199,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.palette_colors = palette_colors or {}
         self.warmup_plate_temp = warmup_plate_temp  # --warmup-plate-temp, 'auto' or whole degC
         self.warmup_time = warmup_time  # --warmup-time, whole minutes
+        self.graph_breaths = graph_breaths  # --graph-breaths, 1..8
         self.enabled_custom_settings_features = set()
         self.mop_callback_handlers = {}
         self.mop_callback_dispatcher_context = None
@@ -2748,6 +2750,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.asf.write_u32(slot - self.asf.FLASH_BASE, original)
         self._write_payload_u16('therapy_screen', 'therapy_screen_simple_modes',
                                 self.mop_bitmask('CPAP', 'AutoSet', 'APAP', 'AFH'))
+        self._write_payload_u16('therapy_screen', 'graph_breaths', self.graph_breaths)
         if 'buttons' in self.cdx_hooks:
             # Let go after 2 s: the tall Graph screen and the Bar+Graph strip.
             self.button_hook_add('home_hold', 'therapy_screen', 'graph_view_switch',
@@ -3778,6 +3781,13 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.keep_backlight_request_add('therapy_screen', 'graph_keep_backlight_requested')
         return PatchOutcome.ok()
 
+    def patch_graph_cursor(self):
+        """Turn on the dots and the fading trace of the flow graph."""
+        if 'therapy_screen' not in self.applied_payloads:
+            return PatchOutcome.skip("therapy-screen payload not installed")
+        self._write_payload_u16('therapy_screen', 'graph_cursor', 1)
+        return PatchOutcome.ok()
+
     def patch_font_repack(self):
         """Deduplicate bitmaps and overlap their zero tails/heads to free CDX space."""
         font_crcs = {
@@ -4595,7 +4605,8 @@ def run_patcher(args, detail_log=None):
                                 palette_colors=args.palette_colors,
                                 warmup_plate_temp=args.warmup_plate_temp,
                                 warmup_time=args.warmup_time,
-                                start_ps=args.start_ps)
+                                start_ps=args.start_ps,
+                                graph_breaths=args.graph_breaths)
 
     apply_patch_phases(PATCH_OPTIONS, patches, args, detail_log)
 

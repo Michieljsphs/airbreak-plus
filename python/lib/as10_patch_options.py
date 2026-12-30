@@ -113,6 +113,16 @@ def start_ps_text(value):
     return 'off' if value < 0 else str(value)
 
 
+def graph_breaths(value):
+    try:
+        breaths = int(value)
+    except ValueError:
+        breaths = None
+    if breaths is None or not 1 <= breaths <= 8:
+        raise argparse.ArgumentTypeError('Whole number of breaths from 1 to 8 expected.')
+    return breaths
+
+
 # Patch order is part of the implementation. Payloads must be present before
 # custom settings patch their ABI slots; all MOP handlers must be registered
 # before finalization installs the shared dispatcher and expands the variable
@@ -162,10 +172,18 @@ PLATFORM = Platform('air10', categories=(
               False, 'patch_font_ua', category='Quality of life'),
         Patch('patch-therapy-screen',
               'Add a choice of therapy screen styles, with optional flow and pressure graph',
-              True, 'patch_therapy_screen', category='Quality of life'),
+              True, 'patch_therapy_screen', category='Quality of life', parameters=(
+                  Parameter('graph-breaths',
+                            'Flow graph: breaths across the strip, 1..8. Default: 2.',
+                            Value(graph_breaths, 'BREATHS'), 2),
+              )),
         Patch('patch-graph-keep-screen-on',
               'Keep the screen on during therapy while the graph is shown',
               False, 'patch_graph_keep_screen_on', category='Quality of life',
+              requires=('patch-therapy-screen',)),
+        Patch('patch-graph-cursor',
+              'Flow graph: a blue and a green dot mark the pen, and the older trace fades out',
+              True, 'patch_graph_cursor', category='Quality of life',
               requires=('patch-therapy-screen',)),
         Patch('patch-header-clock', 'Show the time in the Home and therapy screen titles',
               True, 'patch_header_clock', category='Quality of life'),

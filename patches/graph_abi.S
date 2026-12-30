@@ -39,3 +39,16 @@ graph_simple_update_original:
 .type graph_live_ps_getter, %object
 graph_live_ps_getter:
 	.word 0xffffffff
+
+/* Written by the patcher: breaths across the flow graph (--graph-breaths),
+ * and the cursor dots with the fading trace (--patch-graph-cursor, off here).
+ */
+.global graph_breaths
+.type graph_breaths, %object
+graph_breaths:
+	.short 2
+
+.global graph_cursor
+.type graph_cursor, %object
+graph_cursor:
+	.short 0

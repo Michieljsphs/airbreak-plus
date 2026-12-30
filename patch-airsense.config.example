@@ -71,6 +71,11 @@
 # half, in VAuto, S, ST, T and PAC. Ramp Auto is unchanged. No menu row.
 # --patch-ramp-hold n
 
+# Flow graph: dots on the pen and a fading trace; requires --patch-therapy-screen.
+# --patch-graph-cursor y
+# Flow graph: breaths across the strip, 1-8.
+# --graph-breaths 2
+
 # Replacement ILI9325/ILI9328 LCD.
 # --patch-fw-lcd n
 

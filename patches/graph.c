@@ -131,18 +131,24 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
  */
 #define TRACE_COLUMNS 240
 /* Blank columns ahead of the pen. */
-#define TRACE_GAP 5
+#define TRACE_GAP 8
+/* With the cursor: the dots stand in the gap, which is narrower. */
+#define TRACE_GAP_CURSOR 5
 /* The newest half of the sweep is drawn in full; older columns then dim in
  * steps of 14 columns to 1/9 of the brightness just before the blank gap.
  */
 #define TRACE_FADE_START 120
 #define TRACE_FADE_STEP 14
 /* Times are in 10 ms ticks of the therapy timer. The first sweep takes 12 s,
- * TRACE_BREATHS breaths of BREATH_DEFAULT.
+ * graph_breaths breaths of BREATH_DEFAULT.
  */
 #define BREATH_DEFAULT 600
-/* Breaths across the strip; the pen wraps where the next one begins. */
-#define TRACE_BREATHS 2
+/* Set by the patcher (--graph-breaths, default 2): breaths across the strip;
+ * the pen wraps where the next one begins. And --patch-graph-cursor: the dots
+ * and the fading trace.
+ */
+extern const unsigned short graph_breaths;
+extern const unsigned short graph_cursor;
 /* Breaths outside 6 to 40 a minute are not measured: a pause in breathing,
  * or the heartbeat and noise in the flow.
  */
@@ -318,8 +324,8 @@ STATIC unsigned trace_sweep_ticks(const trace_state_t *s, unsigned now) {
 	const unsigned breath = trace_breath_ticks(s);
 	const unsigned since = now - s->onset;
 	if (!s->onset_known)
-		return breath * TRACE_BREATHS;
-	const unsigned sweep = breath * TRACE_BREATHS + breath / 8;
+		return breath * graph_breaths;
+	const unsigned sweep = breath * graph_breaths + breath / 8;
 	/* The next breath is late: take it to begin now. */
 	if (since >= breath)
 		return sweep;
@@ -347,7 +353,7 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->spinup = 0;
 		s->settled = 0;
 		s->start = now;
-		s->width = BREATH_DEFAULT * TRACE_BREATHS;
+		s->width = BREATH_DEFAULT * graph_breaths;
 		for (int i = 0; i < 3; i++)
 			s->breaths[i] = BREATH_DEFAULT;
 		s->inhaling = 0;
@@ -361,7 +367,7 @@ STATIC void trace_tick(therapy_worker *node) {
 	}
 	const bool breath = trace_breath(s, now);
 	const unsigned elapsed = now - s->start;
-	/* At the end of the strip, or where breath TRACE_BREATHS + 1 begins: about
+	/* At the end of the strip, or where the next breath after the last one on the strip begins: about
 	 * where it was expected, so not at the first or second.
 	 */
 	const bool wrapped = elapsed >= s->width ||
@@ -470,6 +476,8 @@ STATIC trace_state_t *trace_state(void) {
 /* Dimming step of column x with the pen at head: 0 for full brightness. */
 STATIC int trace_level(int head, int x) {
 	const int age = (head - x + TRACE_COLUMNS) % TRACE_COLUMNS;
+	if (!graph_cursor)
+		return 0;
 	return age < TRACE_FADE_START + TRACE_FADE_STEP ? 0 :
 	       (age - TRACE_FADE_START) / TRACE_FADE_STEP;
 }
@@ -606,12 +614,13 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 			 * dimmer step, and those the dots covered.
 			 */
 			for (int d = TRACE_FADE_START + TRACE_FADE_STEP;
-			     d < TRACE_COLUMNS - TRACE_GAP; d += TRACE_FADE_STEP) {
+			     graph_cursor && d < TRACE_COLUMNS - TRACE_GAP_CURSOR;
+			     d += TRACE_FADE_STEP) {
 				const int c = (x - d + TRACE_COLUMNS) %
 					      TRACE_COLUMNS;
 				trace_draw_column(s, c, trace_level(x, c));
 			}
-			for (int d = 5; d > 0; d--)
+			for (int d = graph_cursor ? 5 : 0; d > 0; d--)
 				trace_draw_column(s, (x - d + TRACE_COLUMNS) %
 						  TRACE_COLUMNS, 0);
 			trace_draw_column(s, x, 0);
@@ -620,8 +629,9 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	}
 	s->drawn = head;
 	GUI_SetColor(0x000000);
-	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
-	if (s->pressure[head]) {
+	LCD_FillRect(head + 1, top,
+		     head + (graph_cursor ? TRACE_GAP_CURSOR : TRACE_GAP), bottom);
+	if (graph_cursor && s->pressure[head]) {
 		trace_dot(head, trace_flow_y(s, head), 0xBE5A00, 0x552200);
 		trace_dot(head, trace_pressure_y(s, head), 0x00BE5A, 0x005A28);
 	}
