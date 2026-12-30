@@ -2,6 +2,13 @@ AS11_FIRMWARE ?= as11.bin
 AS11_PATCHED ?= $(BUILD)/as11-patched.bin
 AIR11_PATCH_ARGS ?= $(PATCH_ARGS)
 
+ifeq ($(origin AS11_FIRMWARE),file)
+ifeq ($(wildcard as11.bin as11-apcx.bin),as11-apcx.bin)
+AS11_FIRMWARE := as11-apcx.bin
+AS11_INPUT_MESSAGE := as11.bin not found, using $(AS11_FIRMWARE)
+endif
+endif
+
 AS11_PATCHER_DEPS := \
 	Makefile.as11 \
 	python/patch-airsense-s11.py \
@@ -16,7 +23,7 @@ AS11_PATCHER_DEPS := \
 
 # Register APPL payloads by APPX version and FGBL payloads by BID.
 AS11_PAYLOAD_LAYOUT_VERSIONS := 8_0_1 8_3_0 8_4_0 8_5_0 8_6_0 8_7_0 8_8_0
-AS11_PAYLOADS_8_0_1 := as11_mop_callback_dispatcher as11_rpc_dispatcher as11_vid_spoof as11_header_clock as11_airbreak_info as11_scroll_animation
+AS11_PAYLOADS_8_0_1 := as11_mop_callback_dispatcher as11_rpc_dispatcher as11_vid_spoof as11_header_clock as11_airbreak_info as11_scroll_animation as11_cloud_stage
 AS11_PAYLOADS_8_3_0 := $(AS11_PAYLOADS_8_0_1) as11_asv_backup_rate as11_custom_settings
 AS11_PAYLOADS_8_4_0 := $(AS11_PAYLOADS_8_3_0) as11_screen_keep_awake as11_therapy_screen_style
 AS11_PAYLOADS_8_5_0 := $(AS11_PAYLOADS_8_4_0)
@@ -36,7 +43,6 @@ as11_appl_payload_versions = $(strip $(foreach v,$(AS11_PAYLOAD_LAYOUT_VERSIONS)
 as11_fgbl_payload_versions = $(strip $(foreach v,$(AS11_FGBL_PAYLOAD_VERSIONS),$(if $(filter $(1),$(AS11_FGBL_PAYLOADS_$(v))),$(v))))
 as11_payload_versions = $(strip $(call as11_appl_payload_versions,$(1)) $(call as11_fgbl_payload_versions,$(1)))
 as11_payload_bins = $(foreach v,$(call as11_payload_versions,$(1)),$(BUILD)/$(1)_$(v).bin)
-as11_payload_extra_objs = $(foreach o,$(AS11_PAYLOAD_EXTRA_OBJECTS_$(1)),$(BUILD)/$(o)_$(2).o)
 as11_fgbl_payload_region = $(if $(filter $(1),$(AS11_FGBL_SRAM_PAYLOADS_$(2))),fgbl_sram,fgbl)
 as11_layout_field = awk -v name="$(1)" -v field="$(2)" '$$$$1 == name { print $$$$field; found=1; exit } END { if (!found) exit 1 }' $(strip $(3))
 
@@ -49,16 +55,60 @@ AS11_PAYLOAD_LAYOUT_TSVS := \
 	$(foreach v,$(AS11_PAYLOAD_LAYOUT_VERSIONS),$(BUILD)/as11_payload_layout_$(v).tsv) \
 	$(foreach v,$(AS11_FGBL_PAYLOAD_VERSIONS),$(BUILD)/as11_fgbl_payload_layout_$(v).tsv)
 
+FGBL_SERVICE_CORE ?= $(SRC)/as11/fgbl-service-core
+OPENFGBL_DIR ?= openfgbl
+OPENFGBL_CONFIG ?= $(wildcard openfgbl.config)
+OPENFGBL_SRC := $(patsubst ~/%,$(HOME)/%,$(OPENFGBL_DIR))
+OPENFGBL_BUILD := $(BUILD)/openfgbl
+OPENFGBL_FULL := $(BUILD)/as11-openfgbl-full.bin
+
+# $(1): target suffix, $(2): checkout path variable. Only the default
+# location is a submodule. A local override belongs to the caller.
+define as11_submodule
+ifneq ($(filter update-$(1),$(MAKECMDGOALS)),)
+ifneq ($(MAKECMDGOALS),update-$(1))
+$$(error Run make update-$(1) separately)
+endif
+ifneq ($(origin $(2)),file)
+$$(error Unset $(2) before updating the submodule)
+endif
+endif
+
+ifeq ($(origin $(2)),file)
+.PHONY: checkout-$(1) update-$(1)
+$(2)_PIN := $$(shell git rev-parse --verify :./$$($(2)) 2>/dev/null)
+$(2)_HEAD := $$(shell test -e $$($(2))/.git && git -C $$($(2)) rev-parse HEAD || echo missing)
+ifneq ($$($(2)_PIN),$$($(2)_HEAD))
+$(2)_CHECKOUT := checkout-$(1)
+checkout-$(1):
+	@python3 python/lib/submodule.py checkout "$$($(2))" "$$($(2)_PIN)" $(2)
+endif
+
+update-$(1):
+	@python3 python/lib/submodule.py update "$$($(2))" "$$($(2)_PIN)" $(2)
+endif
+endef
+
+$(eval $(call as11_submodule,service-core,FGBL_SERVICE_CORE))
+$(eval $(call as11_submodule,openfgbl,OPENFGBL_DIR))
+
+# Link the shared service into the SRAM extension, including the size probe.
+AS11_FGBL_CORE := $(patsubst ~/%,$(HOME)/%,$(FGBL_SERVICE_CORE))
+AS11_FGBL_CORE_MODULES := service commands storage memory fdcan
+AS11_FGBL_EXTENSION_LD := $(SRC)/as11/fgbl_service_extension.ld
 AS11_PAYLOAD_CFLAGS_as11_fgbl_service_extension := \
 	-fno-builtin -fno-unwind-tables -fno-asynchronous-unwind-tables \
-	-ffunction-sections
+	-ffunction-sections -fdata-sections -I$(AS11_FGBL_CORE)/include \
+	-I$(AS11_FGBL_CORE)/third_party/lz4 -isystem $(shell $(CC) -print-file-name=include)
 AS11_PAYLOAD_CFLAGS_as11_fgbl_lz4 := \
-	-fno-unwind-tables -fno-asynchronous-unwind-tables -ffunction-sections \
-	-DLZ4_FREESTANDING=1 -DLZ4_memcpy=service_lz4_memcpy \
-	-DLZ4_memmove=service_lz4_memmove -DLZ4_memset=service_lz4_memset \
-	-isystem $(shell $(CC) -print-file-name=include)
-AS11_PAYLOAD_EXTRA_OBJECTS_as11_fgbl_service_extension := as11_fgbl_lz4
-AS11_PAYLOAD_LDFLAGS_as11_fgbl_service_extension := --gc-sections
+	$(AS11_PAYLOAD_CFLAGS_as11_fgbl_service_extension) \
+	-DLZ4_FREESTANDING=1 -DLZ4_memcpy=memcpy -DLZ4_memmove=memmove -DLZ4_memset=memset
+AS11_FGBL_CORE_SOURCES := $(AS11_FGBL_CORE_MODULES:%=$(AS11_FGBL_CORE)/src/%.c)
+AS11_FGBL_MODULE_OBJECTS := $(AS11_FGBL_CORE_MODULES:%=$(BUILD)/as11_fgbl_core_%.o)
+AS11_FGBL_CORE_OBJECTS := $(BUILD)/as11_fgbl_lz4.o $(AS11_FGBL_MODULE_OBJECTS)
+AS11_FGBL_SERVICE_OBJECTS := $(AS11_FGBL_CORE_OBJECTS) $(foreach v,$(AS11_FGBL_PAYLOAD_VERSIONS),$(BUILD)/as11_fgbl_service_extension_$(v).o)
+AS11_PAYLOAD_EXTRA_DEPS_as11_fgbl_service_extension := $(AS11_FGBL_CORE_OBJECTS) $(AS11_FGBL_EXTENSION_LD)
+AS11_PAYLOAD_LDFLAGS_as11_fgbl_service_extension := --gc-sections -T $(AS11_FGBL_EXTENSION_LD)
 
 AS11_CFLAGS := \
 	-g \
@@ -76,10 +126,11 @@ AS11_CFLAGS := \
 	-nostdinc \
 	-ffreestanding
 
-AS11_NOR_READER_SRC := patches/stubs/as11-nor-sram-reader.c
-AS11_NOR_READER_ELF := $(BUILD)/as11-nor-sram-reader.elf
-AS11_NOR_READER_BIN := $(BUILD)/as11-nor-sram-reader.bin
-AS11_NOR_READER_CFLAGS := \
+AS11_SRAM_STUBS := as11-nor-sram-reader as11-flash-sram-writer
+AS11_SRAM_ADDR_as11-nor-sram-reader := 0x24000000
+# Writer layout: tcl/as11-writer.tcl, patches/stubs/as11-flash-sram-writer.c and run-ocd.sh.
+AS11_SRAM_ADDR_as11-flash-sram-writer := 0x20000000
+AS11_SRAM_CFLAGS := \
 	-g \
 	-Os \
 	-mcpu=cortex-m7 \
@@ -97,8 +148,13 @@ AS11_NOR_READER_CFLAGS := \
 	-Wno-unused-parameter \
 	-Wno-unused-variable
 
-$(eval $(call compiler_config,as11,CC AS AS11_CFLAGS $(sort $(filter AS11_PAYLOAD_CFLAGS_%,$(.VARIABLES)))))
-$(eval $(call compiler_config,as11-nor,CC AS11_NOR_READER_CFLAGS))
+# Changing the core checkout only invalidates objects that use its headers.
+AS11_PAYLOAD_FLAGS := $(sort $(filter AS11_PAYLOAD_CFLAGS_%,$(.VARIABLES)))
+AS11_SERVICE_FLAGS := FGBL_SERVICE_CORE_PIN AS11_PAYLOAD_CFLAGS_as11_fgbl_service_extension AS11_PAYLOAD_CFLAGS_as11_fgbl_lz4
+$(eval $(call compiler_config,as11,CC AS AS11_CFLAGS $(filter-out $(AS11_SERVICE_FLAGS),$(AS11_PAYLOAD_FLAGS))))
+$(eval $(call compiler_config,as11-service,$(AS11_SERVICE_FLAGS)))
+$(eval $(call compiler_config,as11-sram,CC CROSS OBJCOPY AS11_SRAM_CFLAGS))
+$(eval $(call compiler_config,openfgbl,OPENFGBL_DIR OPENFGBL_DIR_PIN CC OBJCOPY CROSS))
 
 # Probe sizes feed the code-cave allocator for each region and version.
 # $(1): default region, $(2): version, $(3): output stem, $(4): payload list
@@ -152,12 +208,31 @@ endef
 
 $(foreach v,$(AS11_PAYLOAD_VERSIONS),$(eval $(call AS11_VERSIONED_OBJECTS_template,$(v))))
 
+# Common hard-float objects are independent of the native updater version.
+# GCC -MP covers headers. Also tolerate removing a previous source checkout.
+$(AS11_FGBL_MODULE_OBJECTS): $(BUILD)/as11_fgbl_core_%.o: $(AS11_FGBL_CORE)/src/%.c \
+		Makefile Makefile.as11 $(BUILD)/as11.flags | $(BUILD)
+	$(CC) $(AS11_CFLAGS) $(AS11_PAYLOAD_CFLAGS_as11_fgbl_service_extension) $(DEPFLAGS) -c -o $@ $<
+	@printf '%s:\n' '$<' >> $(basename $@).d
+
+$(BUILD)/as11_fgbl_lz4.o: $(SRC)/as11/fgbl_lz4.c Makefile Makefile.as11 $(BUILD)/as11.flags | $(BUILD)
+	$(CC) $(AS11_CFLAGS) $(AS11_PAYLOAD_CFLAGS_as11_fgbl_lz4) $(DEPFLAGS) -c -o $@ $<
+
+$(AS11_FGBL_SERVICE_OBJECTS): $(BUILD)/as11-service.flags
+
+# Make knows which sources a fresh checkout supplies. Rebuild all service
+# objects after a switch, even if a header was missing when Make started.
+ifneq ($(FGBL_SERVICE_CORE_CHECKOUT),)
+$(AS11_FGBL_CORE_SOURCES): | $(FGBL_SERVICE_CORE_CHECKOUT)
+$(AS11_FGBL_SERVICE_OBJECTS): $(FGBL_SERVICE_CORE_CHECKOUT)
+endif
+
 # Probe links derive runtime addresses from storage mappings; final links use
 # the allocator-selected runtime address and must retain the probed size.
 # $(1): payload, $(2): version, $(3): region, $(4): stubs, $(5): layout
 define AS11_PAYLOAD_template
 $$(BUILD)/$(1)_$(2).probe.elf: $$(BUILD)/$(1)_$(2).o $(strip $(4)) \
-		$$(call as11_payload_extra_objs,$(1),$(2)) \
+		$$(AS11_PAYLOAD_EXTRA_DEPS_$(1)) \
 		$$(SRC)/as11_code_caves.tsv Makefile Makefile.as11 | $$(BUILD)
 	@set -e; mapping=$$$$(awk -v version="$(2)" -v region="$(strip $(3))" \
 		'$$$$1 == version && $$$$2 == region { print $$$$3, $$$$5, $$$$6; found=1; exit } END { if (!found) exit 1 }' \
@@ -172,7 +247,7 @@ $$(BUILD)/$(1)_$(2).probe.bin: $$(BUILD)/$(1)_$(2).probe.elf
 	$$(OBJCOPY) -O binary $$< $$@
 
 $$(BUILD)/$(1)_$(2).elf: $$(BUILD)/$(1)_$(2).o $(strip $(4)) \
-		$$(call as11_payload_extra_objs,$(1),$(2)) $(strip $(5)) | $$(BUILD)
+		$$(AS11_PAYLOAD_EXTRA_DEPS_$(1)) $(strip $(5)) | $$(BUILD)
 	@set -e; addr=$$$$($(call as11_layout_field,$(1),2,$(strip $(5)))); \
 	$$(LD) --nostdlib --no-dynamic-linker $$(AS11_PAYLOAD_LDFLAGS_$(1)) \
 		--Ttext $$$$addr --entry start --sort-section=name \
@@ -208,10 +283,32 @@ endef
 
 $(foreach p,$(AS11_PAYLOAD_NAMES),$(eval $(call AS11_PAYLOAD_STAMP_template,$(p))))
 
-.PHONY: as11 as11-binaries as11-nor-sram-reader
+.PHONY: as11 as11-binaries $(AS11_SRAM_STUBS)
 
-as11:
-	@: > '$(MAKE_LOG)'
+# Check the input for $(1) against output paths $(2) before opening the log.
+define as11_start_build
+	@set -e; \
+	input='$(AS11_FIRMWARE)'; \
+	if [ ! -f "$$input" ]; then echo "Firmware input not found: $$input" >&2; exit 1; fi; \
+	for output in '$(MAKE_LOG)' $(2); do \
+		if [ "$$input" -ef "$$output" ]; then \
+			echo "Refusing to overwrite firmware input: $$input" >&2; exit 1; \
+		fi; \
+	done; \
+	printf '%s\n' '$(or $(AS11_INPUT_MESSAGE),Using $(AS11_FIRMWARE) for $(1))' | tee '$(MAKE_LOG)'
+endef
+
+ifeq ($(OPENFGBL),1)
+as11: as11-openfgbl-full
+AS11_PATCH_INPUT := $(OPENFGBL_FULL)
+else
+AS11_PATCH_INPUT := $(AS11_FIRMWARE)
+endif
+
+as11: $(BUILD)/as11-flash-sram-writer.bin
+ifneq ($(OPENFGBL),1)
+	$(call as11_start_build,patching,'$(AS11_PATCHED)')
+endif
 	@if $(MAKE) --no-print-directory -q $(AS11_PAYLOAD_STAMPS) $(AS11_PAYLOAD_LAYOUT_TSVS); then \
 		:; \
 	else \
@@ -220,24 +317,86 @@ as11:
 		printf 'Building payloads\n'; \
 		$(MAKE) --no-print-directory as11-binaries; \
 	fi
-	$(MAKE) --no-print-directory $(AS11_PATCHED)
+	$(MAKE) --no-print-directory $(AS11_PATCHED) AS11_FIRMWARE='$(AS11_PATCH_INPUT)'
 	@printf '\nFirmware image:\n  %s\n' '$(AS11_PATCHED)' | tee -a '$(MAKE_LOG)'
 
 as11-binaries: $(AS11_PAYLOAD_STAMPS) $(AS11_PAYLOAD_LAYOUT_TSVS)
 
-$(AS11_NOR_READER_ELF): $(AS11_NOR_READER_SRC) Makefile Makefile.as11 $(BUILD)/as11-nor.flags | $(BUILD)
-	$(CC) $(AS11_NOR_READER_CFLAGS) $(DEPFLAGS) \
-		-Wl,-Ttext=0x24000000 \
+# Resolve caller paths before changing directory. OpenFGBL owns its core
+# revision unless the caller explicitly selects a local checkout.
+OPENFGBL_MAKE = $(MAKE) --no-print-directory $(if $(filter 1,$(V)),,-s) \
+	-C "$(OPENFGBL_SRC)" BUILD="$(abspath $(OPENFGBL_BUILD))" \
+	ARM_CC="$(CC)" ARM_OBJCOPY="$(OBJCOPY)" ARM_SIZE="$(CROSS)size"
+ifneq ($(origin FGBL_SERVICE_CORE),file)
+OPENFGBL_MAKE += FGBL_SERVICE_CORE="$(abspath $(AS11_FGBL_CORE))"
+endif
+ifneq ($(OPENFGBL_CONFIG),)
+OPENFGBL_MAKE += OPENFGBL_CONFIG="$(if $(filter /%,$(OPENFGBL_CONFIG)),,$(CURDIR)/)$(OPENFGBL_CONFIG)"
+endif
+
+.PHONY: as11-openfgbl as11-openfgbl-config as11-openfgbl-full openfgbl-force
+as11-openfgbl-config: $(OPENFGBL_DIR_CHECKOUT)
+	+$(OPENFGBL_MAKE) config
+
+as11-openfgbl: $(OPENFGBL_BUILD)/openfgbl-image.bin
+	@echo "OpenFGBL image: $<"
+
+# The selected dump may be older than the last build. Compare the composed
+# image so a change of input is picked up without repatching identical bytes.
+as11-openfgbl-full: $(OPENFGBL_BUILD)/openfgbl-image.bin $(BUILD)/as11-flash-sram-writer.bin
+	$(call as11_start_build,CONF and APPL,'$(OPENFGBL_FULL)' $(if $(filter 1,$(OPENFGBL)),'$(AS11_PATCHED)'))
+	@set -e; \
+	tmp=$$(mktemp '$(OPENFGBL_FULL).XXXXXX'); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	python3 python/resmed_image.py compose "$$tmp" --fgbl '$<' --conf '$(AS11_FIRMWARE)' --appl '$(AS11_FIRMWARE)' >/dev/null; \
+	if ! cmp -s "$$tmp" '$(OPENFGBL_FULL)'; then mv "$$tmp" '$(OPENFGBL_FULL)'; fi
+	@printf 'OpenFGBL full image: %s\n' '$(OPENFGBL_FULL)' | tee -a '$(MAKE_LOG)'
+
+# Let upstream check its inputs on every invocation. A source tree or
+# toolchain switch can leave all its inputs older than the last build.
+$(OPENFGBL_BUILD)/openfgbl-image.bin: openfgbl-force $(OPENFGBL_DIR_CHECKOUT) $(BUILD)/openfgbl.flags
+	@python3 -B -m python.lib.openfgbl_license "$(OPENFGBL_SRC)" "$(OPENFGBL_DIR_PIN)"
+	+$(OPENFGBL_MAKE) $(if $(filter-out openfgbl-force,$?),-W Makefile) all
+
+clean: clean-openfgbl
+.PHONY: clean-openfgbl
+clean-openfgbl:
+	@if test -d "$(OPENFGBL_BUILD)"; then \
+		$(RM) "$(OPENFGBL_BUILD)"/* && rmdir "$(OPENFGBL_BUILD)"; \
+	fi
+
+$(AS11_SRAM_STUBS:%=$(BUILD)/%.elf): $(BUILD)/%.elf: $(PATCH_STUBS)/%.c \
+		Makefile Makefile.as11 $(BUILD)/as11-sram.flags | $(BUILD)
+	$(CC) $(AS11_SRAM_CFLAGS) $(DEPFLAGS) \
+		-Wl,-Ttext=$(AS11_SRAM_ADDR_$*) \
 		-Wl,-e,_start \
 		-Wl,--build-id=none \
 		-o $@ $<
 
-$(AS11_NOR_READER_BIN): $(AS11_NOR_READER_ELF)
-	$(OBJCOPY) -O binary $< $@
+# OpenOCD starts each stub at its load address. The writer has a trailing
+# little-endian CRC32 that OpenOCD checks before loading the code.
+$(AS11_SRAM_STUBS:%=$(BUILD)/%.bin): $(BUILD)/%.bin: $(BUILD)/%.elf
+	@entry=$$($(CROSS)nm $< | awk '$$3 == "_start" { print "0x" $$1 }'); \
+		[ "$$entry" = "$(AS11_SRAM_ADDR_$*)" ] || { \
+			echo "$<: expected _start at $(AS11_SRAM_ADDR_$*), got $$entry" >&2; exit 1; \
+		}
+	@set -e; \
+	tmp=$$(mktemp '$@.XXXXXX'); \
+	trap 'rm -f "$$tmp"' EXIT; \
+	$(OBJCOPY) -O binary '$<' "$$tmp"; \
+	if [ '$*' = as11-flash-sram-writer ]; then \
+		python3 -c 'import sys, zlib; sys.stdout.buffer.write(zlib.crc32(sys.stdin.buffer.read()).to_bytes(4, "little"))' \
+			< "$$tmp" >> "$$tmp"; \
+	fi; \
+	mv "$$tmp" '$@'
 
-as11-nor-sram-reader: $(AS11_NOR_READER_BIN)
+as11-nor-sram-reader: $(BUILD)/as11-nor-sram-reader.bin
 	@echo "AS11 NOR SRAM reader built:"
-	@echo "  $(AS11_NOR_READER_BIN)"
+	@echo "  $<"
+
+as11-flash-sram-writer: $(BUILD)/as11-flash-sram-writer.bin
+	@echo "AS11 flash SRAM writer built:"
+	@echo "  $<"
 
 # Air11 image $(1) with the options $(2) of this image.
 air11_image = $(eval $(call patch_image_rule,$(1),air11,patch-airsense-s11.py,$(AS11_FIRMWARE),$(2),AIR11_PATCH_ARGS))

@@ -15,9 +15,10 @@ formats.
 - [Retrieving the local OTA key](#retrieving-the-local-ota-key)
 - [Common primary header](#common-primary-header)
 - [Format 0005](#format-0005)
-- [0005 targets](#0005-targets)
+- [PacificFG targets and segments](#pacificfg-targets-and-segments)
 - [0005 compatibility fingerprints](#0005-compatibility-fingerprints)
 - [Format 0006](#format-0006)
+  - [PacificFG signed container](#pacificfg-signed-container)
 - [Format selection](#format-selection)
 - [Error codes](#error-codes)
 
@@ -88,7 +89,10 @@ The local upload path and cloud-style path converge on a staged file in NOR:
 nor:2:\UPGRADE\Upgrade.abc
 ```
 
-`CheckUpgradeFile` verifies this staged file against the supplied SHA-256.
+The first four bytes give the container length as a little-endian
+integer. The container starts at `OTA!` immediately after this prefix.
+`CheckUpgradeFile` hashes exactly the declared number of bytes, excluding
+the prefix and any unused space at the end of the NOR file.
 
 ## Hash and authentication
 
@@ -114,8 +118,8 @@ Device dumps so far indicate the OTA key can vary per device.
 
 ## Retrieving the local OTA key
 
-With the [bootloader service](../guide/as11/service_dump.md) installed, save
-the key directly to a file over CAN:
+With the [fgbl-service extension](../guide/as11/features.md#fgbl-service)
+installed, you can save the key directly to a file over CAN.
 
 ```sh
 python3 python/as11_flash.py -d can:/dev/ttyACM0 service ota-key ota-key.hex --enter
@@ -169,7 +173,9 @@ Explicit command-line keys still take precedence.
 
 ## Common primary header
 
-Both known OTA formats start with a 0x58-byte primary header:
+Both formats start with a `0x58`-byte primary header. Container offsets
+start at the `OTA!` magic. Integer fields in the descriptors and segment
+tables are little-endian.
 
 | Offset | Size | Field |
 |--------|------|-------|
@@ -188,7 +194,9 @@ Known component strings:
 
 ## Format 0005
 
-`0005` is the flexible partial/full firmware update format.
+`0005` carries a target, a segment table and two CRC32 checksums.
+The [installed bootloader](#format-selection) determines which targets
+it accepts.
 
 Layout:
 
@@ -203,31 +211,24 @@ Secondary descriptor:
 | Offset | Size | Meaning |
 |--------|------|---------|
 | `0x00` | 4 | marker, must be `1` |
-| `0x04` | 4 | target code: `CONF`, `APPL`, `APCX`, `FGBL`, or `FGCB` |
+| `0x04` | 4 | ASCII [target code](#pacificfg-targets-and-segments) |
 | `0x08` | 4 | CONF/APPL compatibility fingerprint |
 | `0x0c` | 4 | FGBL/APPL compatibility fingerprint |
 | `0x10` | 32 | FGBL public-key SHA-256 digest for 2.1.0; zero for 1.1.0. The first 4 bytes are the little-endian `_SKF` value |
+| `0x30` | 16 | Zero in the 19.8.8.0 containers |
 | `0x40` | 4 | rest length |
 | `0x44` | 4 | CRC32 over rest |
 | `0x48` | 4 | segment count, required `1..0xff` for apply |
 | `0x4c` | 4 | CRC32 over primary header plus descriptor bytes `0x00..0x4b` |
 
-The rest begins with a segment table:
-
-```text
-rest = segment_count * {u32 length, u32 flash_start} || segment_data
-```
-
-Each segment destination is an absolute STM32 flash address. Segment data is
-the concatenation of the segment payloads.
-
 The application-side verifier can accept a descriptor with segment count 0 if
 the rest CRC matches, but the lower apply path has no segment to write. Valid
 containers should use at least one segment.
 
-## 0005 targets
+## PacificFG targets and segments
 
-Known target codes:
+Both `0005` and `0006` use the same target codes and flash ranges.
+The end address is exclusive.
 
 | Code | Flash range | Size | Meaning |
 |------|-------------|------|---------|
@@ -237,7 +238,25 @@ Known target codes:
 | `APCX` | `0x08020000..0x08200000` | `0x1e0000` | `CONF` plus `APPL` |
 | `FGCB` | `0x08000000..0x08200000` | `0x200000` | complete internal flash |
 
-Primitive hardware regions carry CRC16-CCITT at the end of the region:
+The rest of the container consists of the segment table followed by
+the segment data in table order. Each entry gives the byte length and
+absolute STM32 flash address of one segment.
+
+```text
+rest = segment_count * {u32 length, u32 flash_start} || segment_data
+rest_length = 8 * segment_count + sum(segment lengths)
+```
+
+Segments can cover less than the full target. Gaps represent erased
+bytes (`0xff`). A segment can span a region boundary within the target,
+such as the end of CONF and the start of APPL in an APCX update.
+OpenFGBL accepts segments in any order if they are nonempty, disjoint
+and entirely within the target.
+
+The `0005` payload CRC32 and the `0006` signature cover the table and
+data in file order, including any `0xff` bytes stored in the segments.
+Region checks cover the reconstructed flash contents, including gaps.
+The CRC16-CCITT offsets below are relative to the full flash image.
 
 | Region | CRC coverage |
 |--------|--------------|
@@ -245,8 +264,11 @@ Primitive hardware regions carry CRC16-CCITT at the end of the region:
 | `CONF` | bytes `0x20000..0x3fffd`, stored big-endian at `0x3fffe` |
 | `APPL` | bytes `0x40000..0x1ffffd`, stored big-endian at `0x1ffffe` |
 
-When building partial containers, update the target region CRC16 before
-wrapping it in the OTA container.
+The `FGBL` row applies to stock FGBL 1.1.0 and OpenFGBL. Stock FGBL 2.1.0
+ends with a 512-byte RSA signature and has no CRC16 field.
+
+The stock 1.1.0 updater checks the installed CONF and APPL CRC16 values
+after programming, including for a bootloader update.
 
 ## 0005 compatibility fingerprints
 
@@ -292,41 +314,74 @@ Known values:
 
 ## Format 0006
 
-`0006` carries a component payload directly after the primary header.
+The application reads the component name from the
+[primary header](#common-primary-header) and treats the bytes from
+`0x58` onward as component data. The component's updater interprets those
+bytes. A successful `CheckUpgradeFile` confirms the upload hash even if the
+updater rejects the format after reset.
 
-Layout:
+| Component | Application target code | Handling |
+|-----------|------------------------:|----------|
+| `PacificFG` | 5 | Staged for the installed bootloader to process after reset |
+| `AlarmModule` | 7 | Forwarded to the external alarm module when its platform gate is enabled |
+| `PacificBT` | none | Rejected for `0006` |
 
-| Offset | Size | Meaning |
-|--------|------|---------|
-| `0x000` | `0x58` | primary header |
-| `0x058` | rest | payload |
+For `AlarmModule`, Air11 forwards the staged file using the module's
+`InitiateUpgrade`, `UpgradeDataBlock`, `CheckUpgradeFile` and
+`ApplyUpgrade` methods.
 
-There is no secondary descriptor and no segment table.
+### PacificFG signed container
 
-Component handling:
+The `0x248`-byte secondary header contains a 512-byte signature followed
+by a `0x48`-byte descriptor. Offsets below are relative to `OTA!`.
 
-| Component | Target code | Result |
-|-----------|------------:|--------|
-| `PacificFG` | 5 | accepted for staging, but rejected by the local SRAM updater |
-| `AlarmModule` | 7 | forwarded to the external alarm module when its platform gate is enabled |
-| `PacificBT` | none | rejected for `0006` |
+| Offset | Size | Field |
+|--------|------|-------|
+| `0x000` | `0x58` | Primary header with `OTA!0006` and NUL-padded `PacificFG` |
+| `0x058` | `0x200` | RSA-PSS signature |
+| `0x258` | 4 | Descriptor marker, must be `1` |
+| `0x25c` | 4 | ASCII [target code](#pacificfg-targets-and-segments) |
+| `0x260` | `0x38` | Opaque signed metadata |
+| `0x298` | 4 | Rest length in bytes, including the segment table |
+| `0x29c` | 4 | Segment count (`1..255`) |
+| `0x2a0` | `8 * segment_count` | Segment table |
+| `0x2a0 + 8 * segment_count` | remaining bytes | Segment data in table order |
 
-The application can stage a `0006/PacificFG` container and successfully
-validate its supplied SHA-256. The local SRAM updater accepts only
-`0005/PacificFG` with a complete descriptor and segment table, and rejects the
-`0006` file before erasing or programming internal flash.
+The container length is `0x2a0 + rest_length`. The signature covers
+every byte from `0x258` to the end of the container, including the
+descriptor, segment table and data. RSA-PSS uses a 4096-bit key,
+SHA-256, MGF1 with SHA-256 and a 32-byte salt. Format `0006` has no
+container CRC32 fields.
 
-For `AlarmModule`, Air11 forwards the staged file through the module upgrade
-RPC sequence: `InitiateUpgrade`, `UpgradeDataBlock`, `CheckUpgradeFile`, and
-`ApplyUpgrade`.
+Both descriptors start with a `0x40`-byte prefix containing the marker,
+target and 56 bytes of metadata. In [`0005`](#format-0005) the metadata
+includes the compatibility fingerprints and public-key digest. The
+field layout for `0006` is unconfirmed. Stock FGBL 2.1.0 authenticates
+these bytes as part of the signed descriptor. OpenFGBL accepts the
+zero-filled metadata generated by [`as11_flash.py`](../tools/as11_flash.md#build).
 
 ## Format selection
 
-Use `0005` for real partial or full firmware flashing. It carries explicit
-target information and the segment table consumed by the lower apply path.
+For `PacificFG`, the running bootloader determines which targets pass
+container validation. Flash protection can still prevent a write.
 
-Format `0006` is not an Air11 internal-flash format. It is not supported by
-`as11_flash.py`.
+| Installed bootloader | `0005` targets | `0006` targets |
+|----------------------|----------------|----------------|
+| Stock FGBL 1.1.0 | All five | None. The updater rejects the format before erase. |
+| Stock FGBL 2.1.0 | `CONF`, `APPL`, `APCX` | All five with a valid container signature |
+| OpenFGBL | All five subject to build policy | All five subject to build policy |
+
+Stock FGBL 2.1.0 verifies both `0005` CRC32 checksums or the `0006`
+container signature before erase. After programming either format it
+checks the signatures of the installed APPL and CONF, including regions
+outside the update target.
+
+[OpenFGBL policy](patch_airbreak_info.md#openfgbl-version-and-policy)
+controls container and region signatures independently.
+`REQUIRE_OTA0006_SIGNATURE` applies to the container.
+`REQUIRE_APCX_SIGNATURES` applies to CONF and APPL. OpenFGBL accepts
+each signature from any trusted key. `DISALLOW_OTA0005_FGBL` and
+`DISALLOW_OTA0006_FGBL` each block `FGBL` and `FGCB` for their format.
 
 ## Error codes
 
