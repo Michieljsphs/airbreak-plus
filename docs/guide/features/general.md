@@ -140,9 +140,14 @@ is warming.
   below it you breathe out.
 - **Green line:** the pressure the machine delivers. Its lowest value sits on
   the middle line, so it rises from there when you breathe in.
-- **Width:** the graph shows the last 12 seconds, about 2 to 3 breaths. It
-  is drawn from left to right and starts again at the left edge, with a small
-  black gap where it is drawing now.
+- **Width:** the graph shows two breaths, whether you breathe slowly or fast.
+  It is drawn from left to right and starts again at the left edge when you
+  start your third breath in, with a small black gap where it is drawing now.
+  The width follows the length of your last three breaths, and can be off for
+  a moment when your breathing is irregular or changes quickly. A narrow black
+  strip at the right edge is normal: it leaves room for a slower breath. The
+  first 12 seconds of therapy have a fixed width. During a pause in breathing
+  the graph keeps its last width.
 - **Automatic zoom:** each time the graph starts again at the left, it zooms so
   your normal breaths and the pressure swing fill the height. One unusually
   big breath, like a sigh, runs off the edge rather than shrinking the rest.

@@ -109,8 +109,8 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 	return false;
 }
 
-/* Live flow and pressure trace: a sweep chart over the whole strip, about
- * 2 to 3 breaths wide. Flow is the blue curve with a dim fill to the zero line
+/* Live flow and pressure trace: a sweep chart over the whole strip, two
+ * breaths wide. Flow is the blue curve with a dim fill to the zero line
  * in the middle; the commanded pressure is the green line on top, with its
  * lowest value on the zero line, so it rises where inhalation does. Each has
  * its own scale, chosen again each time the pen wraps to the left edge, so
@@ -119,15 +119,33 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
  * pressure scale also changes at once when the line would leave the strip
  * (the ramp). Columns not drawn yet since the start stay black.
  *
- * The therapy task samples one column per 50 ms into a buffer, so the curve
- * has no gaps when the screen redraws more slowly, and a repaint or a new
- * scale redraws the whole strip from the buffer.
+ * The time scale is chosen at the wrap too, from the breaths found in the
+ * flow, so a sweep has one time scale. The pen wraps where the third breath
+ * begins; the strip is a little wider than two breaths to allow for a slower
+ * one, and what is left at the right stays black. The breath tracking payload
+ * is not used for this: it runs in S and VAuto only, and not in every build.
+ *
+ * The therapy task samples the columns into a buffer, so the curve has no
+ * gaps when the screen redraws more slowly, and a repaint or a new scale
+ * redraws the whole strip from the buffer.
  */
 #define TRACE_COLUMNS 240
-/* 50 ms a column, 12 s across: 2 to 3 breaths at 10 to 15 a minute. */
-#define TRACE_TICKS_PER_COLUMN 5
 /* Blank columns ahead of the pen. */
-#define TRACE_GAP 8
+#define TRACE_GAP 5
+/* The newest half of the sweep is drawn in full; older columns then dim in
+ * steps of 14 columns to 1/9 of the brightness just before the blank gap.
+ */
+#define TRACE_FADE_START 120
+#define TRACE_FADE_STEP 14
+/* Times are in 10 ms ticks of the therapy timer. The first sweep takes 12 s,
+ * two breaths of BREATH_DEFAULT.
+ */
+#define BREATH_DEFAULT 600
+/* Breaths outside 6 to 40 a minute are not measured: a pause in breathing,
+ * or the heartbeat and noise in the flow.
+ */
+#define BREATH_MIN 150
+#define BREATH_MAX 1000
 
 typedef struct {
 	therapy_worker node;
@@ -151,8 +169,19 @@ typedef struct {
 	 */
 	uint8 anchor, spinup;
 	uint8 settled;
-	/* Therapy timer at the start, so the first sweep begins at the left. */
-	int start;
+	/* Breath detector: inhaling now, an onset is known, and the oldest of
+	 * the last three breath lengths.
+	 */
+	uint8 inhaling, onset_known, oldest;
+	unsigned short breaths[3];
+	/* Length of this sweep, and the therapy timer where it began. */
+	unsigned short width;
+	unsigned start;
+	/* Smoothed flow in L/min, the therapy timer where it last rose through
+	 * zero, and where the current breath began.
+	 */
+	float flow_smooth;
+	unsigned crossing, onset;
 	short top, bottom;
 } trace_state_t;
 
@@ -232,12 +261,76 @@ STATIC void trace_first_scale(trace_state_t *s, int v) {
 	s->pressure_low = span * 10;
 }
 
+/* Finds the start of each breath and keeps the length of the last three. An
+ * inhalation counts once the flow is clearly above zero after having been
+ * clearly below it, by a part of the flow scale so it follows the size of the
+ * breaths; it then began where the flow last rose through zero. True when a
+ * breath has begun.
+ */
+STATIC bool trace_breath(trace_state_t *s, unsigned now) {
+	const float flow = *flow_compensated;
+	if (!__builtin_isfinite(flow))
+		return false;
+	const float before = s->flow_smooth;
+	const float smooth = before + (flow - before) * 0.1f;
+	const float threshold = s->flow_scale * (1.0f / 6.0f);
+	s->flow_smooth = smooth;
+	if (before <= 0.0f && smooth > 0.0f)
+		s->crossing = now;
+	if (s->inhaling) {
+		if (smooth < -threshold)
+			s->inhaling = 0;
+		return false;
+	}
+	if (smooth <= threshold)
+		return false;
+	s->inhaling = 1;
+	const unsigned length = s->crossing - s->onset;
+	if (s->onset_known) {
+		/* Too soon for a new breath: the last one still goes on. */
+		if (length < BREATH_MIN)
+			return false;
+		if (length <= BREATH_MAX) {
+			s->breaths[s->oldest] = length;
+			s->oldest = (s->oldest + 1) % 3;
+		}
+	}
+	s->onset = s->crossing;
+	s->onset_known = 1;
+	return true;
+}
+
+/* The middle one of the last three breath lengths: one odd breath does not
+ * count.
+ */
+STATIC unsigned trace_breath_ticks(const trace_state_t *s) {
+	const int a = s->breaths[0], b = s->breaths[1], c = s->breaths[2];
+	return max(min(a, b), min(max(a, b), c));
+}
+
+/* The length of the next sweep: until two breaths are expected to be over,
+ * and an eighth of a breath to spare. A sweep that does not start with a
+ * breath is up to half a breath shorter or longer.
+ */
+STATIC unsigned trace_sweep_ticks(const trace_state_t *s, unsigned now) {
+	const unsigned breath = trace_breath_ticks(s);
+	const unsigned since = now - s->onset;
+	if (!s->onset_known)
+		return breath * 2;
+	const unsigned sweep = breath * 2 + breath / 8;
+	/* The next breath is late: take it to begin now. */
+	if (since >= breath)
+		return sweep;
+	return sweep - since + (since * 2 > breath ? breath : 0);
+}
+
 STATIC void trace_tick(therapy_worker *node) {
 	trace_state_t *s = (trace_state_t *)node;
 	if (*therapy_mode == MODE_OFF) {
 		s->running = 0;
 		return;
 	}
+	const unsigned now = *pap_timer;
 	if (!s->running) {
 		/* A new start: forget the last night's curve, start at the left
 		 * edge, and keep wide scales until the first sweep is full: the
@@ -251,12 +344,51 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->anchor = 0;
 		s->spinup = 0;
 		s->settled = 0;
-		s->start = *pap_timer;
+		s->start = now;
+		s->width = BREATH_DEFAULT * 2;
+		for (int i = 0; i < 3; i++)
+			s->breaths[i] = BREATH_DEFAULT;
+		s->inhaling = 0;
+		s->onset_known = 0;
+		s->flow_smooth = 0.0f;
+		s->crossing = now;
 		s->head = 0;
 		s->flow_scale = 40;
 		s->pressure_low = 0;
 		s->pressure_span = 15;
 	}
+	const bool breath = trace_breath(s, now);
+	const unsigned elapsed = now - s->start;
+	/* At the end of the strip, or where the third breath begins: about
+	 * where it was expected, so not at the first or second.
+	 */
+	const bool wrapped = elapsed >= s->width ||
+		(breath && s->swept &&
+		 elapsed + trace_breath_ticks(s) / 2 >= s->width);
+	if (wrapped) {
+		/* The sweep before this one had another time scale. */
+		const unsigned rest = s->head + 1;
+		trace_zero(s->flow + rest, TRACE_COLUMNS - rest);
+		trace_zero(s->pressure + rest, TRACE_COLUMNS - rest);
+		s->rescaled = 1;
+		s->start = now;
+		s->width = trace_sweep_ticks(s, now);
+		s->head = 0;
+	}
+	const unsigned column = (now - s->start) * TRACE_COLUMNS / s->width;
+	const bool fresh = wrapped || column != s->head || !s->pressure[column];
+	const int flow = clamp((int)(*flow_compensated * 2.0f), -127, 127);
+	/* 1 at least: 0 marks a column not drawn yet. */
+	const int p = clamp((int)(p_command * 10.0f), 1, 255);
+	/* Also the columns passed over when the therapy timer skips ticks. */
+	unsigned x = min(s->head + 1u, column);
+	if (column - x > TRACE_GAP)
+		x = column;
+	for (; x <= column; x++) {
+		s->flow[x] = flow;
+		s->pressure[x] = p;
+	}
+	s->head = column;
 	/* First sweep: the bottom edge is 0 cmH2O and the middle line the start
 	 * pressure (the ramp's start, EPAP without ramp), so the blower spinning
 	 * up shows in the bottom half. The reference before the ramp gives the
@@ -278,8 +410,7 @@ STATIC void trace_tick(therapy_worker *node) {
 		} else if (p_actual + 1.0f >= p_command) {
 			s->p0 = v;
 			/* Columns up to here are the spin-up. */
-			s->spinup = (unsigned)(*pap_timer - s->start) /
-				    TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
+			s->spinup = column;
 			trace_first_scale(s, v);
 		}
 	}
@@ -292,15 +423,6 @@ STATIC void trace_tick(therapy_worker *node) {
 		if (q >= 10 && q < s->pressure_low)
 			trace_first_scale(s, q);
 	}
-	const unsigned column = (unsigned)(*pap_timer - s->start) /
-				TRACE_TICKS_PER_COLUMN % TRACE_COLUMNS;
-	const bool wrapped = column < s->head;
-	const bool fresh = column != s->head || !s->pressure[column];
-	s->head = column;
-	s->flow[column] = clamp((int)(*flow_compensated * 2.0f), -127, 127);
-	/* 1 at least: 0 marks a column not drawn yet. */
-	const int p = clamp((int)(p_command * 10.0f), 1, 255);
-	s->pressure[column] = p;
 	if (!fresh)
 		return;
 	if (wrapped)
@@ -343,6 +465,23 @@ STATIC trace_state_t *trace_state(void) {
 #define COLOR_ZERO 0x404040
 #define COLOR_GRID 0x303030
 
+/* Dimming step of column x with the pen at head: 0 for full brightness. */
+STATIC int trace_level(int head, int x) {
+	const int age = (head - x + TRACE_COLUMNS) % TRACE_COLUMNS;
+	return age < TRACE_FADE_START + TRACE_FADE_STEP ? 0 :
+	       (age - TRACE_FADE_START) / TRACE_FADE_STEP;
+}
+
+/* A color (0xBBGGRR) at (9 - level) / 9 of its brightness. */
+STATIC unsigned trace_shade(unsigned color, int level) {
+	if (!level)
+		return color;
+	const unsigned n = 9 - level;
+	return (((color >> 16) * n / 9) << 16) |
+	       ((((color >> 8) & 255) * n / 9) << 8) |
+	       ((color & 255) * n / 9);
+}
+
 STATIC int trace_flow_y(const trace_state_t *s, int x) {
 	const int half = (s->bottom - s->top) / 2;
 	return clamp(s->top + half - s->flow[x] * half / (s->flow_scale * 2),
@@ -380,23 +519,41 @@ STATIC void trace_line(int x, int (*curve_y)(const trace_state_t *, int),
 	trace_run(x, max(low, (int)s->top), min(high, (int)s->bottom), color);
 }
 
-STATIC void trace_draw_column(const trace_state_t *s, int x) {
+STATIC void trace_draw_column(const trace_state_t *s, int x, int level) {
 	const int mid = (s->top + s->bottom) / 2;
 	const int quarter = (s->bottom - s->top) / 4;
 	trace_run(x, s->top, s->bottom, 0x000000);
 	// dotted lines at half the flow scale either way
 	if ((x & 3) == 0) {
-		trace_run(x, mid - quarter, mid - quarter, COLOR_GRID);
-		trace_run(x, mid + quarter, mid + quarter, COLOR_GRID);
+		trace_run(x, mid - quarter, mid - quarter,
+			  trace_shade(COLOR_GRID, level));
+		trace_run(x, mid + quarter, mid + quarter,
+			  trace_shade(COLOR_GRID, level));
 	}
 	if (s->pressure[x])
-		trace_run(x, trace_flow_y(s, x), mid, COLOR_FLOW_FILL);
-	trace_run(x, mid, mid, COLOR_ZERO);
+		trace_run(x, trace_flow_y(s, x), mid,
+			  trace_shade(COLOR_FLOW_FILL, level));
+	trace_run(x, mid, mid, trace_shade(COLOR_ZERO, level));
 	/* Not drawn yet since the start. */
 	if (!s->pressure[x])
 		return;
-	trace_line(x, trace_flow_y, s, 4, COLOR_FLOW);
-	trace_line(x, trace_pressure_y, s, 2, COLOR_PRESSURE);
+	trace_line(x, trace_flow_y, s, 4, trace_shade(COLOR_FLOW, level));
+	trace_line(x, trace_pressure_y, s, 2,
+		   trace_shade(COLOR_PRESSURE, level));
+}
+
+/* The pen: a round dot with a white core and two glowing rings, 9 px wide,
+ * on each curve.
+ */
+STATIC void trace_dot(int x, int y, unsigned inner, unsigned outer) {
+	GUI_SetColor(outer);
+	LCD_FillRect(x - 3, y - 4, x + 3, y + 4);
+	LCD_FillRect(x - 4, y - 3, x + 4, y + 3);
+	GUI_SetColor(inner);
+	LCD_FillRect(x - 2, y - 3, x + 2, y + 3);
+	LCD_FillRect(x - 3, y - 2, x + 3, y + 2);
+	GUI_SetColor(0xFFFFFF);
+	LCD_FillRect(x - 1, y - 1, x + 1, y + 1);
 }
 
 STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bottom) {
@@ -440,12 +597,32 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	int count = all ? TRACE_COLUMNS :
 		(head - s->drawn + TRACE_COLUMNS) % TRACE_COLUMNS;
 	while (count-- > 0) {
-		trace_draw_column(s, x);
+		if (all) {
+			trace_draw_column(s, x, trace_level(head, x));
+		} else {
+			/* The pen is at x now: the columns that just reached a
+			 * dimmer step, and those the dots covered.
+			 */
+			for (int d = TRACE_FADE_START + TRACE_FADE_STEP;
+			     d < TRACE_COLUMNS - TRACE_GAP; d += TRACE_FADE_STEP) {
+				const int c = (x - d + TRACE_COLUMNS) %
+					      TRACE_COLUMNS;
+				trace_draw_column(s, c, trace_level(x, c));
+			}
+			for (int d = 5; d > 0; d--)
+				trace_draw_column(s, (x - d + TRACE_COLUMNS) %
+						  TRACE_COLUMNS, 0);
+			trace_draw_column(s, x, 0);
+		}
 		x = (x + 1) % TRACE_COLUMNS;
 	}
 	s->drawn = head;
 	GUI_SetColor(0x000000);
 	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
+	if (s->pressure[head]) {
+		trace_dot(head, trace_flow_y(s, head), 0xBE5A00, 0x552200);
+		trace_dot(head, trace_pressure_y(s, head), 0x00BE5A, 0x005A28);
+	}
 
 	clip[0] = old_clip[0];
 	clip[1] = old_clip[1];
