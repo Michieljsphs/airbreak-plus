@@ -38,7 +38,8 @@ enum {
     /* The climate controller stores its sensors at +0x14 and inputs at +0x28. */
     SENSORS_TO_INPUTS = 0x14,
     /* The tube's PI controller sits at +0x4c of the climate controller, which
-     * is 0x24 above its inputs; its integral term (a float) is at +0x10. */
+     * is 0x24 above its inputs; its integral term (a float) is at +0x10. The
+     * patcher checks this layout for each version. */
     INPUTS_TO_TUBE_PI_INTEGRAL = 0x24 + 0x10,
     CLIMATE_MODE_AUTO = 1,
     SAMPLE_MS = 60000,
@@ -150,14 +151,33 @@ static struct state *state_of(struct obj *inputs, int create)
     return s;
 }
 
-/* The climate selector alone does not distinguish Tube Temp Off. */
-static int auto_with_tube_heat(struct obj *inputs)
+/* Humidifier active, Auto climate and tube heat on; the climate selector
+ * alone does not distinguish Tube Temp Off.
+ */
+static int applies(struct obj *inputs)
 {
-    return call_i(inputs, INPUT_TUBE_HEAT_ENABLED) &&
+    return call_i(inputs, INPUT_HUMIDIFIER_ACTIVE) &&
+           call_i(inputs, INPUT_TUBE_HEAT_ENABLED) &&
            call_i(inputs, INPUT_CLIMATE_MODE) == CLIMATE_MODE_AUTO;
 }
 
-static float start_cap(struct obj *inputs)
+/* The stock tube PI winds its integral down while the setpoint is below the
+ * tube (down to -1/0.06, about -17, at the floor), five times faster than it
+ * recovers once the setpoint rises above the tube again: after a low setpoint
+ * the heater stayed at 0 % for 1 to 3 minutes (live log, 2026-12-20). While the
+ * tube is capped or handed off, a negative integral is cleared once the
+ * setpoint returned is clearly above the tube, so the heater starts at once.
+ * Otherwise the tube PI is left as stock. The patcher checks the layout.
+ */
+static void clear_pi(struct obj *inputs, float set, int tube)
+{
+    float *integral = (float *)((u8 *)inputs + INPUTS_TO_TUBE_PI_INTEGRAL);
+    if (*integral < 0.0f && set * 10.0f > tube + 10.0f * PI_RESET_GAP)
+        *integral = 0.0f;
+}
+
+/* Replaces the climate inputs' tube-setpoint getter (HTS, degC). */
+float start(struct obj *inputs)
 {
     float set = climate_tube_setpoint_get(inputs);
     /* A new state starts a session; its timers are not set yet. */
@@ -177,9 +197,8 @@ static float start_cap(struct obj *inputs)
     float target_rh = call_f(inputs, INPUT_TARGET_RH);
     int tube = variable_get_by_id(VAR_ID_HTT);
     int session = fresh || millisecond_timer_expired(s->seen, IDLE_MS);
-    if (session || set + target_rh != s->setpoints) {
+    if (session || set + target_rh != s->setpoints)
         restart(s, session);
-    }
     s->setpoints = set + target_rh;
     millisecond_timer_init(s->seen, 0);
     /* After a capped warm-up the reference stays at HTS until the tube has
@@ -189,16 +208,17 @@ static float start_cap(struct obj *inputs)
                  tube < set * 10.0f - 10.0f * HANDOFF_MARGIN &&
                  !millisecond_timer_expired(s->sample, HANDOFF_MS);
     s->boost = 0.0f;
-    if (s->done || !call_i(inputs, INPUT_HUMIDIFIER_ACTIVE) ||
-            !auto_with_tube_heat(inputs))
+    if (!applies(inputs))
         return set;
+    if (s->done)
+        goto out;
 
     float ambient = call_f(sensors, SENSOR_AMBIENT_T);
     if (millisecond_timer_expired(s->sample, SAMPLE_MS)) {
         millisecond_timer_init(s->sample, 0);
         if (++s->minutes >= MAX_MINUTES) {
             finish(s);
-            return set;
+            goto out;
         }
     }
 
@@ -212,7 +232,7 @@ static float start_cap(struct obj *inputs)
      */
     if (!(outlet >= 0.0f)) {
         finish(s);
-        return set;
+        goto out;
     }
     /* The floor is the Min Tube setting (16..30, checked by the patcher), not
      * the ambient reading: the sensor sits in the warm case, and a floor above
@@ -224,7 +244,7 @@ static float start_cap(struct obj *inputs)
                                              (float)humid_start_min_tube_c, set);
     if (limit + 0.01f >= set) {
         finish(s);
-        return set;
+        goto out;
     }
     float boost = WARMUP_REFERENCE - set;
     if (set - limit < boost)
@@ -235,24 +255,10 @@ static float start_cap(struct obj *inputs)
     s->boost = boost;
     s->capping = 1;
     s->capped = 1;
-    return limit;
-}
-
-/* Replaces the climate inputs' tube-setpoint getter (HTS, degC).
- *
- * The stock tube PI winds its integral down while the setpoint is below the
- * tube (down to -1/0.06, about -17, at the floor), five times faster than it
- * recovers once the setpoint rises above the tube again: after a low setpoint
- * the heater stayed at 0 % for 1 to 3 minutes (live log, 2026-12-20). When the
- * setpoint returned is clearly above the tube and the integral is negative, it
- * is cleared, so the heater starts at once.
- */
-float start(struct obj *inputs)
-{
-    float set = start_cap(inputs);
-    float *integral = (float *)((u8 *)inputs + INPUTS_TO_TUBE_PI_INTEGRAL);
-    if (set * 10.0f > variable_get_by_id(VAR_ID_HTT) + 10.0f * PI_RESET_GAP && *integral < 0.0f)
-        *integral = 0.0f;
+    set = limit;
+out:
+    if (s->capping)
+        clear_pi(inputs, set, tube);
     return set;
 }
 
@@ -261,7 +267,7 @@ float humid_start_reference(struct obj *sensors)
 {
     struct obj *inputs = (struct obj *)((u8 *)sensors + SENSORS_TO_INPUTS);
     struct state *s = state_of(inputs, 0);
-    if (s && s->capping && auto_with_tube_heat(inputs))
+    if (s && s->capping && applies(inputs))
         return climate_tube_setpoint_get(inputs) + s->boost;
     return climate_reference_temperature_get(sensors);
 }

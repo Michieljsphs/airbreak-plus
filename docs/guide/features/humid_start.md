@@ -76,13 +76,10 @@ held back, the humidity model behaves as stock.
 
 ## Tube heater after a lower setting
 
-The stock tube controller adds up the gap between the setting and the tube
-temperature. While the setting is below the tube, that sum goes strongly
-negative, and after the setting is raised again the heater stays at 0 % until
-the sum has climbed back, which took 1 to 3 minutes in a live log. Humid Start
-clears the negative sum as soon as the tube setting it hands to the controller is
-more than 0.5 °C above the measured tube, so the tube heats at once. It only
-acts with Humid Start in the build.
+When the cap has been below the tube temperature, for example with a tube still
+warm from an earlier session, the stock tube heater can stay off for 1 to 3
+minutes after the cap rises above it again. While Humid Start is active, it
+makes the heater start at once instead.
 
 ## When warm-up restarts
 
