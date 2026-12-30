@@ -54,11 +54,6 @@
 # Keep the screen awake for +Graph choices; requires --patch-therapy-screen.
 # --patch-graph-keep-screen-on n
 
-# Climate chart instead of the flow and pressure trace; requires --patch-therapy-screen.
-# --patch-graph-climate n
-# Time the climate chart covers, hours:minutes from 0:10 to 12:00.
-# --graph-width 1:00
-
 # VAuto Start PS (cmH2O): PS at the start of the ramp, rising to the set PS by
 # the end of the ramp. off, or 0..10 in steps of 0.2 (0 ramps from zero support).
 # Needs --patch-fw-vauto-wrapper.

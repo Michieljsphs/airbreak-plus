@@ -152,9 +152,3 @@ even if the water is still cold.
 - A minimum at or above the tube temperature setting ends Humid Start at once,
   so the tube behaves as stock.
 - The value is whole °C. It is not converted when the device shows °F.
-
-To see how a night started, build with the
-[climate graph](climate_graph.md) (`--patch-graph-climate y`). It records the
-plate and tube temperatures and the estimated RH over the chart width
-(`--graph-width`, default 1:00), with the tube setting, Min Tube and target RH
-as dashed lines.

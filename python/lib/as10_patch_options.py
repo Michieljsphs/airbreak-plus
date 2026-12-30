@@ -15,23 +15,6 @@ def percentage(value):
     return percent
 
 
-def graph_width(value):
-    """Chart width as hours:minutes, from 0:10 to 12:00; returned in minutes."""
-    try:
-        hours, separator, minutes = value.strip().partition(':')
-        total = int(hours) * 60 + int(minutes)
-        valid = separator and 0 <= int(minutes) < 60 and 10 <= total <= 12 * 60
-    except ValueError:
-        valid = False
-    if not valid:
-        raise argparse.ArgumentTypeError('Width as hours:minutes from 0:10 to 12:00, such as 8:30, expected.')
-    return total
-
-
-def graph_width_text(minutes):
-    return '%d:%02d' % divmod(minutes, 60)
-
-
 def tube_temperature(value):
     try:
         degrees = int(value)
@@ -180,14 +163,6 @@ PLATFORM = Platform('air10', categories=(
         Patch('patch-therapy-screen',
               'Add a choice of therapy screen styles, with optional flow and pressure graph',
               True, 'patch_therapy_screen', category='Quality of life'),
-        Patch('patch-graph-climate',
-              'Show the climate chart on the Graph therapy screen: plate and tube temperatures '
-              'and estimated RH over --graph-width.',
-              False, 'patch_graph_climate', category='Quality of life',
-              requires=('patch-therapy-screen',), parameters=(
-                  Parameter('graph-width', 'Time the climate chart covers, 0:10 to 12:00. Default: 1:00.',
-                            Value(graph_width, 'H:MM', format=graph_width_text), 60),
-              )),
         Patch('patch-graph-keep-screen-on',
               'Keep the screen on during therapy while the graph is shown',
               False, 'patch_graph_keep_screen_on', category='Quality of life',

@@ -4,7 +4,7 @@
 enum therapy_screen_choice {
     THERAPY_AUTO, THERAPY_SIMPLE, THERAPY_BAR,
     THERAPY_AUTO_GRAPH, THERAPY_SIMPLE_GRAPH, THERAPY_BAR_GRAPH,
-    /* The bar page with the climate chart over the readouts and the bar. */
+    /* The bar page with a tall trace over the readouts and the bar. */
     THERAPY_GRAPH,
     THERAPY_SCREEN_CHOICE_COUNT
 };

@@ -176,13 +176,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         'AFH': 11,
     }
         
-    def __init__(self, asf, target_rh=85.0, graph_width=60, humid_start_min_tube=16,
+    def __init__(self, asf, target_rh=85.0, humid_start_min_tube=16,
                  vauto_start_ps=-1.0, palette_colors=None,
                  vauto_inhale_shape=0,
                  warmup_plate_temp='auto', warmup_time=30, vauto_ramp_hold=False):
         self.asf = asf
         self.target_rh_percent = target_rh
-        self.graph_width_minutes = graph_width  # --graph-width, climate chart width
         self.humid_start_min_tube = humid_start_min_tube  # --humid-start-min-tube, whole degC
         self.vauto_start_ps = vauto_start_ps
         self.vauto_inhale_shape = vauto_inhale_shape  # --vauto-inhale-shape, level 0-7
@@ -2025,27 +2024,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         addr = self._write_payload_u16('target_rh', 'target_rh_var_id', vid)
         self._custom_detail('Target RH: %s var_id=0x%04X at 0x%08X' % (var, vid, addr))
 
-    def custom_patch_settings_graph_width(self):
-        """Expose the climate chart width as a setting in hours, next to the display settings."""
-        var = self.custom_claim_g4_var('RDT', 'graph_width')
-        # Raw value is tenths of an hour: 0.2 h (12 min) to 12.0 h in steps of 6 minutes.
-        label = self.redefine_fw_string(-1, {0: 'Graph Width (h)'}, 'graph_width_label')
-        dep = self.asf.find_var_table_index(4, 'RGT')
-        default = min(120, max(2, round(self.graph_width_minutes / 6)))
-        self.redefine_g4_var(var, 0x0007, 0, dep, label, default, 120, 2, 1, 10, 1,
-                             self.asf.str_id_empty)
-        # RDT is not a stock member of the storage group.
-        self.custom_storage_add(var)
-        all_modes = self.mop_bitmask(*self.MOP_INDEX)
-        if 'lcd' in self.custom_menu_pages:
-            # On the LCD page, below the ambient light settings and above the headings.
-            self.custom_menu_add('lcd', var, all_modes, after=custom('ASF'))
-        else:
-            self.custom_menu_add('options', var, all_modes)
-        vid = self.asf.resolve_var_id(var)
-        addr = self._write_payload_u16('therapy_screen', 'graph_width_var_id', vid)
-        self._custom_detail('Graph Width: %s var_id=0x%04X at 0x%08X' % (var, vid, addr))
-
     def custom_patch_settings_warmup_temp(self):
         """Expose the Warm-up Timer and the Home hold.
 
@@ -2124,8 +2102,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
                             '(not during therapy)')
 
     # The Warm-up Timer row: raw 0..96, Off in the middle (see quarter_clock).
-    # Reclaimed g[4] slots: AutoEPAP, Fall Time, the climate chart's Graph
-    # Width, Custom VAuto FL Boost.
+    # Reclaimed g[4] slots: AutoEPAP, Fall Time, RDT (no longer used by
+    # a Graph Width row), Custom VAuto FL Boost.
     WARMUP_TIMER_G4_CANDIDATES = ('RDM', 'RCW', 'RDF', 'RDT', 'RTI')
     WARMUP_TIMER_OFF = 48
 
@@ -2179,8 +2157,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             ('target_rh', self.custom_patch_settings_target_rh),
             ('header_clock', self.custom_patch_settings_header_clock),
             ('learn_targets', self.custom_patch_settings_learn_targets),
-            # After the backlight page exists: the width's row goes there.
-            ('graph_climate', self.custom_patch_settings_graph_width),
 
             # Last: picks a free g[4] slot after all other claims.
             ('wrapper_limit_max_pdiff', self.custom_patch_settings_vauto_ps_ramp),
@@ -2764,6 +2740,12 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.asf.write_u32(slot - self.asf.FLASH_BASE, original)
         self._write_payload_u16('therapy_screen', 'therapy_screen_simple_modes',
                                 self.mop_bitmask('CPAP', 'AutoSet', 'APAP', 'AFH'))
+        if 'buttons' in self.cdx_hooks:
+            # Let go after 2 s: the tall Graph screen and the Bar+Graph strip.
+            self.button_hook_add('home_hold', 'therapy_screen', 'graph_view_switch',
+                                 hold_ms=2000, consume=True)
+            graph_details = list(graph_details) + [
+                "Home held 2 s switches between Graph and Bar+Graph in therapy"]
         return PatchOutcome.ok('Selectable therapy screen',
                                self._payload_detail('therapy_screen', len(data), flash),
                                *graph_details)
@@ -3635,29 +3617,6 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             blink = self._elf_symbol_addr(elf_path, 'keep_backlight_blink') | 1
             addr = self._write_payload_u32('warmup_temp', 'warmup_blink', blink)
             details.append('Warm-up Home hold blinks the lights (0x%08X)' % addr)
-        return PatchOutcome.ok(None, *details)
-
-    def patch_graph_climate(self):
-        """Draw the climate chart on the Graph therapy screen."""
-        if 'therapy_screen' not in self.applied_payloads:
-            return PatchOutcome.skip("therapy-screen payload not installed")
-        address = self._write_payload_u8('therapy_screen', 'graph_climate', 1)
-        details = ["Climate chart instead of the trace at 0x%08X" % address]
-        width = self.graph_width_minutes
-        self._write_payload_u32('therapy_screen', 'graph_width_minutes', width)
-        self.enabled_custom_settings_features.add('graph_climate')
-        details.append("Chart width %d:%02d" % (width // 60, width % 60))
-        if 'buttons' in self.cdx_hooks:
-            # Holding Home for 5 s clears the chart and starts it again.
-            self.button_hook_add('home_hold', 'therapy_screen', 'graph_chart_reset',
-                                 hold_ms=5000, consume=True, on_release=False)
-            details.append("Home held 5 s restarts the climate chart")
-            # Let go after 2 s (below 5 s): Graph with the flow trace ->
-            # Graph with the climate chart -> Bar+Graph strip -> again.
-            self.button_hook_add('home_hold', 'therapy_screen', 'graph_view_switch',
-                                 hold_ms=2000, consume=True)
-            details.append("Home let go after 2-5 s steps through Graph with the flow "
-                           "trace, Graph with the climate chart and the Bar+Graph strip")
         return PatchOutcome.ok(None, *details)
 
     def patch_therapy_data_climate(self):
@@ -4536,7 +4495,7 @@ def run_patcher(args, detail_log=None):
 
     repo_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     build_identity = firmware_build_identity(repo_dir)
-    patches = ASFirmwarePatches(asf, target_rh=args.target_rh, graph_width=args.graph_width,
+    patches = ASFirmwarePatches(asf, target_rh=args.target_rh,
                                 humid_start_min_tube=args.humid_start_min_tube,
                                 vauto_start_ps=args.vauto_start_ps,
                                 vauto_inhale_shape=args.vauto_inhale_shape,

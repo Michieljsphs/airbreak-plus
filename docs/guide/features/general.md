@@ -156,14 +156,15 @@ is warming.
   off the top. There are no numbers on the graph, so it shows the shape of
   your breathing rather than exact values.
 
+**Graph** draws the same trace tall, over the mode and pressure readouts and
+the pressure bar. During therapy, holding Home for 2 seconds and letting go
+switches between **Graph** and **Bar+Graph**.
+
 ## Humid Start
 
 Holds the heated tube back at the start of therapy until the humidifier has
 warmed the water, so the air reaches the target humidity sooner. It is an
 optional patch with no menu setting. See [Humid Start](humid_start.md).
-
-The [climate graph](climate_graph.md) shows the first 60 minutes of therapy, so you
-can check it in the morning.
 
 ## Warm-up Temperature
 
@@ -285,8 +286,8 @@ decimals, the plate temperature is shown without its decimal while the alarm
 clock is there, so everything fits. Where a title is too long for it, the
 alarm clock is left out.
 
-During therapy the Home hold is left to the therapy screen, such as the
-climate graph.
+During therapy the Home hold is left to the therapy screen, which uses it to
+switch between **Graph** and **Bar+Graph**.
 
 ## Tube Drying
 
