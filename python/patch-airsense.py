@@ -737,7 +737,9 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
     def custom_emit_registry(self):
         """Serialize the registry into firmware space reclaimed by Reminder removal."""
-        need = (len(self.custom_menu_entries) + 1) * 8
+        # The readers stop at container 0xFF or item ID 0xFFFF, the first four
+        # bytes of a record, so the terminator needs only those four.
+        need = len(self.custom_menu_entries) * 8 + 4
         if need > self.custom_settings_registry_size:
             raise ValueError(
                 "custom_patch_settings: registry %dB exceeds reclaimed %dB" %
@@ -750,7 +752,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
             self.asf.write_u16(off + 2, vid)
             self.asf.write_u32(off + 4, mode_mask)
             off += 8
-        self.asf.fill_range(off, 8, 0xff)
+        self.asf.fill_range(off, 4, 0xff)
 
     def custom_emit_visibility_conditions(self):
         """Store rules separately from the menu/UART registry, after feature registration."""
