@@ -13,6 +13,7 @@
   - [Time input](#time-input)
 - [Options](#options)
 - [Connection](#connection)
+  - [AirMini on macOS](#airmini-on-macos)
 - [Commands](#commands)
   - [get](#get)
   - [set](#set)
@@ -47,8 +48,9 @@ as11_config.py spool [TYPE] --input FILE [OPTIONS]
 Reads and writes settings, calls JSON-RPC methods, streams measurements, and
 subscribes to events and value changes. Downloads and decodes Air11 spools
 (waveforms, profile snapshots, diagnostic errors) and retrieves AirMini logged
-data. Manages Bluetooth pairing and device aliases, stores Air11 OTA keys,
-and looks up Air11 variables, groups, and selectors offline.
+data. Manages Bluetooth pairing, device aliases, Air11 OTA keys and
+OpenFGBL BLE client key paths. Looks up Air11 variables, groups and
+selectors offline.
 
 ## Arguments
 
@@ -106,6 +108,30 @@ the first pair. `devices scan --timeout` instead controls scan duration.
 `can0`, `vcan0`, and `slcan0` select SocketCAN. Serial targets such as
 `/dev/ttyACM0`, `/dev/ttyUSB0`, and `COM3` select SLCAN. Waveshare requires
 explicit selection. The same syntax applies to [AS11_DEVICE](#environment).
+
+### AirMini on macOS
+
+Set up the AirMini once:
+
+1. Press the Bluetooth button on the AirMini and connect it in System Settings >
+   Bluetooth.
+2. Run `system_profiler SPBluetoothDataType` and note the MAC address of the
+   AirMini.
+3. Pair with `as11_config.py`, replacing `AA:BB:CC:DD:EE:FF` with that address:
+
+   ```sh
+   as11_config.py devices pair mini-spp:AA:BB:CC:DD:EE:FF
+   ```
+
+   At the `AirMini FIG passkey` prompt, enter the 4-digit code printed on the
+   back of the AirMini.
+
+Each time a command connects to the AirMini, including `devices pair`, you'll be
+prompted to press the Bluetooth button on the device and then hit Return in the
+terminal.
+
+If you remove the AirMini from System Settings, repeat these steps to re-pair
+the device.
 
 ## Commands
 
@@ -282,7 +308,7 @@ as11_config.py -d ble:as11 subscribe UsageEvents-TherapyStatusEvents --duration 
 ### logged-data
 
 ```text
-logged-data DATA_ID [DATA_ID ...] [--from-time TIME] [--notification-timeout SECONDS]
+logged-data DATA_ID [DATA_ID ...] [--from-time TIME] [--notification-timeout SECONDS] [--progress]
 ```
 
 Download AirMini history with `GetLoggedData`. Pass one or more exact
@@ -296,10 +322,13 @@ and use the `name` field as `DATA_ID`, for example `UsageEvents-TherapyStatusEve
 |--------|---------|---------|
 | `--from-time TIME` | Earliest record time for all requested IDs; see [Time input](#time-input) | `2008-01-01T00:00:00.001Z` |
 | `--notification-timeout SECONDS` | Time to collect notifications after the RPC response | `60` |
+| `--progress` | Show the current item, record time, and count on stderr if it is a terminal | Off |
 
 The stderr summary lists accepted IDs (`valid=`) and completed IDs (`complete=`).
 Exit status `0` means all accepted IDs finished, even if the device rejected
 other IDs. A timeout returns `1` and leaves any data already written to stdout.
+All stored 25 Hz data can take 15 minutes; use
+`--notification-timeout 3600 --progress`.
 
 ```sh
 as11_config.py -d mini-spp:travel logged-data UsageEvents-TherapyStatusEvent --from-time=-1d > usage.ndjson
@@ -381,19 +410,25 @@ devices pair TARGET [--passkey CODE]
 devices alias TARGET NAME
 devices unalias NAME
 devices ota-key TARGET [KEY | --key HEX64 | --key-file FILE | --clear]
+devices service-key TARGET [PATH | --key-file PATH | --clear]
 ```
 
 Manage Bluetooth devices. See [Connection](#connection) for Bluetooth target formats.
-`KEY` and `HEX64` accept 64 hexadecimal digits; `FILE` contains 32 raw bytes or hex text.
+
+- For `ota-key`, `KEY` and `HEX64` accept 64 hexadecimal digits. `FILE`
+  contains 32 raw bytes or hex text.
+- `service-key` accepts an Air11 MAC address or UUID even before pairing.
+  `PATH` must point to an unencrypted X25519 private key in PEM format.
 
 | Command | Operation |
 |---------|-----------|
 | `scan` | List matching BLE advertisements. The default timeout is 10 s. Use `--all` to remove filters. |
-| `list` | List stored devices by address, family (`as11` or `mini`), and alias; default subcommand |
+| `list` (default) | List stored devices by address, family (`as11` or `mini`) and alias, with OTA key availability and OpenFGBL BLE client key fingerprints |
 | `pair` | Pair with a device; prompts when the passkey is omitted |
 | `alias` | Assign an alias |
 | `unalias` | Remove an alias |
 | `ota-key` | Store an Air11 OTA key, remove it with `--clear`, or report its status by default |
+| `service-key` | Store the absolute path to the [OpenFGBL BLE client key](as11_flash.md#openfgbl-over-ble), clear it with `--clear`, or show the path and full fingerprint by default |
 
 ```sh
 as11_config.py devices pair AA:BB:CC:DD:EE:FF
@@ -407,6 +442,10 @@ as11_config.py devices ota-key bedroom --key-file ota-key.hex
 transfer diagnostics go to stderr. `known` and `devices` print text tables.
 Spool formats are listed under [spool](#spool).
 
+In `devices list`, `serviceKey` shows the first 12 hex digits of the public
+key's SHA-256 fingerprint. It is blank if no key is set or `unavailable`
+if the key cannot be loaded.
+
 ## Environment
 
 | Variable | Meaning |
@@ -419,7 +458,7 @@ Spool formats are listed under [spool](#spool).
 
 | File | Use |
 |------|-----|
-| `~/.as11_ble.json` | Pairing credentials, aliases, and optional OTA keys |
+| `~/.as11_ble.json` | Pairing credentials, aliases, OTA keys and OpenFGBL BLE client key paths |
 | `$XDG_STATE_HOME/airsense11/as11_config_history` | Session history when `XDG_STATE_HOME` is set |
 | `~/.as11_config_history` | Default session history path |
 | `spool -o FILE` / `spool -i FILE` | Raw binary spool payload |
