@@ -409,12 +409,17 @@ STATIC void trace_draw_column(const trace_state_t *s, int x, int level) {
 		   trace_shade(COLOR_PRESSURE, level));
 }
 
-/* The pen: a round dot, light core in a brighter ring, on each curve. */
-STATIC void trace_dot(int x, int y, unsigned core, unsigned ring) {
-	GUI_SetColor(ring);
-	LCD_FillRect(x - 1, y - 2, x + 1, y + 2);
-	LCD_FillRect(x - 2, y - 1, x + 2, y + 1);
-	GUI_SetColor(core);
+/* The pen: a round dot with a white core and two glowing rings, 9 px wide,
+ * on each curve.
+ */
+STATIC void trace_dot(int x, int y, unsigned inner, unsigned outer) {
+	GUI_SetColor(outer);
+	LCD_FillRect(x - 3, y - 4, x + 3, y + 4);
+	LCD_FillRect(x - 4, y - 3, x + 4, y + 3);
+	GUI_SetColor(inner);
+	LCD_FillRect(x - 2, y - 3, x + 2, y + 3);
+	LCD_FillRect(x - 3, y - 2, x + 3, y + 2);
+	GUI_SetColor(0xFFFFFF);
 	LCD_FillRect(x - 1, y - 1, x + 1, y + 1);
 }
 
@@ -471,7 +476,7 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 					      TRACE_COLUMNS;
 				trace_draw_column(s, c, trace_level(x, c));
 			}
-			for (int d = 2; d > 0; d--)
+			for (int d = 5; d > 0; d--)
 				trace_draw_column(s, (x - d + TRACE_COLUMNS) %
 						  TRACE_COLUMNS, 0);
 			trace_draw_column(s, x, 0);
@@ -482,8 +487,8 @@ STATIC int graph_draw_column(int *last_pos_x, bool only_if_new, int top, int bot
 	GUI_SetColor(0x000000);
 	LCD_FillRect(head + 1, top, head + TRACE_GAP, bottom);
 	if (s->pressure[head]) {
-		trace_dot(head, trace_flow_y(s, head), 0xFFC878, 0xFF6400);
-		trace_dot(head, trace_pressure_y(s, head), 0x8CFFD2, 0x00C850);
+		trace_dot(head, trace_flow_y(s, head), 0xBE5A00, 0x552200);
+		trace_dot(head, trace_pressure_y(s, head), 0x00BE5A, 0x005A28);
 	}
 
 	clip[0] = old_clip[0];
