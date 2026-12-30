@@ -117,9 +117,11 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 8
 /* Times are in 10 ms ticks of the therapy timer. The first sweep takes 12 s,
- * two breaths of BREATH_DEFAULT.
+ * TRACE_BREATHS breaths of BREATH_DEFAULT.
  */
 #define BREATH_DEFAULT 600
+/* Breaths across the strip; the pen wraps where the next one begins. */
+#define TRACE_BREATHS 2
 /* Breaths outside 6 to 40 a minute are not measured: a pause in breathing,
  * or the heartbeat and noise in the flow.
  */
@@ -280,8 +282,8 @@ STATIC unsigned trace_sweep_ticks(const trace_state_t *s, unsigned now) {
 	const unsigned breath = trace_breath_ticks(s);
 	const unsigned since = now - s->onset;
 	if (!s->onset_known)
-		return breath * 2;
-	const unsigned sweep = breath * 2 + breath / 8;
+		return breath * TRACE_BREATHS;
+	const unsigned sweep = breath * TRACE_BREATHS + breath / 8;
 	/* The next breath is late: take it to begin now. */
 	if (since >= breath)
 		return sweep;
@@ -306,7 +308,7 @@ STATIC void trace_tick(therapy_worker *node) {
 		s->p0 = 0;
 		s->swept = 0;
 		s->start = now;
-		s->width = BREATH_DEFAULT * 2;
+		s->width = BREATH_DEFAULT * TRACE_BREATHS;
 		for (int i = 0; i < 3; i++)
 			s->breaths[i] = BREATH_DEFAULT;
 		s->inhaling = 0;
@@ -320,7 +322,7 @@ STATIC void trace_tick(therapy_worker *node) {
 	}
 	const bool breath = trace_breath(s, now);
 	const unsigned elapsed = now - s->start;
-	/* At the end of the strip, or where the third breath begins: about
+	/* At the end of the strip, or where breath TRACE_BREATHS + 1 begins: about
 	 * where it was expected, so not at the first or second.
 	 */
 	const bool wrapped = elapsed >= s->width ||
