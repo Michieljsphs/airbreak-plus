@@ -116,15 +116,15 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 #define TRACE_COLUMNS 240
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 8
-/* With the cursor: the dots stand in the gap, which is narrower. */
-#define TRACE_GAP_CURSOR 5
+/* With the cursor: the dots stand in the gap (4 columns each side of the pen), so 8 columns stay black. */
+#define TRACE_GAP_CURSOR 12
 /* The newest half of the sweep is drawn in full; older columns then dim in
  * steps of 7 columns (15 steps) to 1/16 of the brightness just before the
  * blank gap.
  */
 #define TRACE_FADE_START 120
 #define TRACE_FADE_STEP 7
-#define TRACE_FADE_LEVELS 17
+#define TRACE_FADE_LEVELS 16
 /* Times are in 10 ms ticks of the therapy timer. The first sweep takes 12 s,
  * graph_breaths breaths of BREATH_DEFAULT.
  */
