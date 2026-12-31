@@ -3511,6 +3511,17 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.asf.write_u32(slot - self.asf.FLASH_BASE, target)
         return PatchOutcome.ok(None, self._hook_detail('therapy-screen live PS', slot, target))
 
+    def connect_start_ps_display(self):
+        """Show the ramped Start PS in the therapy-screen header and bar numbers."""
+        if not {'therapy_screen', 'start_ps'} <= self.applied_payloads:
+            return PatchOutcome.skip('therapy screen and Start PS are not both active')
+        screen = self._require_versioned_artifact('therapy_screen', 'elf')
+        start_ps = self._require_versioned_artifact('start_ps', 'elf')
+        slot = self._elf_symbol_addr(screen, 'graph_start_ps_getter')
+        target = self._elf_symbol_addr(start_ps, 'start_ps_display_permille') | 1
+        self.asf.write_u32(slot - self.asf.FLASH_BASE, target)
+        return PatchOutcome.ok(None, self._hook_detail('therapy-screen Start PS', slot, target))
+
     def patch_wrapper_limit_max_pdiff(self):
         """Add pressure shaping and Custom T/C decisions."""
         ver = self._payload_version_key()
@@ -4619,6 +4630,9 @@ def run_patcher(args, detail_log=None):
                              args, detail_log)
     if {'therapy_screen', 'wrapper_limit_max_pdiff'} <= patches.applied_payloads:
         apply_reported_patch('live-ps-display', patches.connect_live_ps_display,
+                             args, detail_log)
+    if {'therapy_screen', 'start_ps'} <= patches.applied_payloads:
+        apply_reported_patch('start-ps-display', patches.connect_start_ps_display,
                              args, detail_log)
     if 'autoepap' in patches.applied_payloads:
         apply_reported_patch('autoepap-fall-time', patches.connect_autoepap_fall_time,

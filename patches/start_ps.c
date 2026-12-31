@@ -68,13 +68,56 @@ STATIC bool start_ps_mode(float *ps, float *epap_offset) {
   return false;
 }
 
+// Share of the set PS the ramp delivers at the given progress, 1.0 or more
+// when Start PS is off or does not lower anything.
+STATIC float start_ps_factor(float ps, float progress) {
+  if (!(ps > 0.0f)) { return 1.0f; }
+  float start = start_ps_setting();
+  if (!(start >= 0.0f)) { return 1.0f; }
+  start = min(start, ps);
+  return (start + (ps - start) * progress) / ps;
+}
+
+// Ramp state of the running mode: the set PS, the offset down to EPAP, the
+// stock ramp progress and its fixed-ramp length state. False when no ramp
+// runs or the mode keeps the stock command.
+STATIC bool start_ps_ramp_state(float *ps, float *epap_offset, float *progress, float *span) {
+  const float remaining = fvars[0x2e];
+  *span = *cmd_epap - fvars[0x05];
+  if (!(remaining > 0.0f) || !__builtin_isfinite(*span) || !(*span > 0.05f || *span < -0.05f) ||
+      !start_ps_mode(ps, epap_offset)) {
+    return false;
+  }
+  *progress = clamp01((*cmd_epap_ramp - fvars[0x05]) / *span);
+  return __builtin_isfinite(*progress);
+}
+
+// Ramp Hold progress remap: clamp01(2p - 1) for a fixed ramp time.
+STATIC float start_ps_hold_progress(float progress) {
+  return clamp01(progress * 2.0f - 1.0f);
+}
+
+// Therapy-screen readout: share of the set PS delivered now, in permille,
+// or 1000 when the stock value is on. Called outside the limiter, where
+// the ramped reference is the stock one.
+int start_ps_display_permille(void) {
+  float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
+  if (!start_ps_ramp_state(&ps, &epap_offset, &progress, &span)) { return 1000; }
+  if (start_ps_ramp_hold && span > 0.0f) {
+    int *ramp_ticks;
+    therapy_variable_get(&ramp_ticks, 3);
+    if (*ramp_ticks != -1) { progress = start_ps_hold_progress(progress); }
+  }
+  const float k = start_ps_factor(ps, progress);
+  if (!__builtin_isfinite(k) || !(k < 1.0f)) { return 1000; }
+  const int permille = (int)(k * 1000.0f + 0.5f);
+  return permille < 0 ? 0 : permille;
+}
+
 // Lowers the support in the finished command by the ramp progress.
 STATIC void start_ps_apply(float ps, float epap_offset, float progress) {
   if (!(ps > 0.0f)) { return; }
-  float start = start_ps_setting();
-  if (!(start >= 0.0f)) { return; }
-  start = min(start, ps);
-  const float k = (start + (ps - start) * progress) / ps;
+  const float k = start_ps_factor(ps, progress);
   if (!(k < 1.0f)) { return; }
 
   const float epap = *cmd_epap_ramp - epap_offset;
@@ -94,21 +137,14 @@ STATIC void start_ps_apply(float ps, float epap_offset, float progress) {
 // of the stock ramp (F[2D] still rising to F[05]) keep the stock ramp.
 void MAIN start(void) {
   const float orig_ref = *cmd_epap_ramp;
-  float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f;
-  bool ramp = false;
-  const float remaining = fvars[0x2e];
-  const float span = *cmd_epap - fvars[0x05];
-  if (remaining > 0.0f && __builtin_isfinite(span) && (span > 0.05f || span < -0.05f) &&
-      start_ps_mode(&ps, &epap_offset)) {
-    progress = clamp01((orig_ref - fvars[0x05]) / span);
-    ramp = __builtin_isfinite(progress);
-  }
+  float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
+  const bool ramp = start_ps_ramp_state(&ps, &epap_offset, &progress, &span);
   if (ramp && start_ps_ramp_hold && span > 0.0f) {
     int *ramp_ticks;
     therapy_variable_get(&ramp_ticks, 3);
     if (*ramp_ticks != -1) {
       const bool rising = progress > 0.0f;
-      progress = clamp01(progress * 2.0f - 1.0f);
+      progress = start_ps_hold_progress(progress);
       if (rising) { *cmd_epap_ramp = fvars[0x05] + span * progress; }
     }
   }
