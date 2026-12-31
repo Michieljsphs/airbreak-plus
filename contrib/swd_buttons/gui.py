@@ -77,14 +77,15 @@ def ahsat(t):
 def humid_report(v, st, coupling, min_tube):
     """(estimates, Humid Start text, CSV line), computed as read-humid-start.sh does.
 
-    v: name -> value; st: 14 state words or None."""
-    k0 = k1 = 0.0
+    v: name -> value; st: 16 state words or None."""
+    k0 = k1 = peak = 0.0
     phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
     text = "Humid Start: not active (not in this build, or not called yet)"
     minutes = 0
     if st:
         minutes, done, capping, capped = st[7], st[8], st[9], st[10]
-        k0, k1 = f32(st[12]), f32(st[13])
+        # peak: the highest cap this check reached; the payload never goes below it.
+        peak, k0, k1 = f32(st[12]), f32(st[13]), f32(st[14])
         if not done and capping:
             phase = "warm-up: tube capped"
         elif not done:
@@ -116,6 +117,8 @@ def humid_report(v, st, coupling, min_tube):
         else:
             hi = mid
     cap = (lo + hi) / 2
+    if phase == "warm-up: tube capped" and peak > cap:
+        cap = min(peak, g("HTS"))
     setp = cap
     if setp < g("HTT"):
         setp = min(g("HTT"), g("HTS"))
@@ -271,7 +274,7 @@ class Ocd:
         vptr = self.words(INPUTS_VPTR)[0]
         if vptr and vptr != STOCK_VTABLE:
             try:
-                block = self.words(vptr + 0x48, 14)
+                block = self.words(vptr + 0x48, 16)
             except RuntimeError:
                 block = [0]
             if block[0] == MAGIC:
