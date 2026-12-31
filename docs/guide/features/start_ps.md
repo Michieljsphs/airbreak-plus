@@ -64,8 +64,9 @@ normal pressure and PS exactly when the ramp ends.
   pressure, the normal ramp is used.
 - At the very start, the machine still brings the pressure up to the Start EPAP
   the usual way before the hold begins.
-- The ramp time on the screen and the end of the ramp are unchanged. Only the
-  pressure and PS actually delivered are held back.
+- The ramp time on the screen and the end of the ramp are unchanged. The
+  pressure and PS actually delivered, and the EPAP number on the therapy
+  screen, are held back.
 - Ramp Hold has no menu row. It stays on or off for as long as the patched
   firmware is installed.
 - It works in the same modes as Start PS.

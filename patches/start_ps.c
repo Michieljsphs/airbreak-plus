@@ -98,16 +98,11 @@ STATIC float start_ps_hold_progress(float progress) {
 }
 
 // Therapy-screen readout: share of the set PS delivered now, in permille,
-// or 1000 when the stock value is on. Called outside the limiter, where
-// the ramped reference is the stock one.
+// or 1000 when the stock value is on. Called outside the limiter. Ramp Hold
+// keeps F[2D] itself held, so the progress read from it already carries it.
 int start_ps_display_permille(void) {
   float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
   if (!start_ps_ramp_state(&ps, &epap_offset, &progress, &span)) { return 1000; }
-  if (start_ps_ramp_hold && span > 0.0f) {
-    int *ramp_ticks;
-    therapy_variable_get(&ramp_ticks, 3);
-    if (*ramp_ticks != -1) { progress = start_ps_hold_progress(progress); }
-  }
   const float k = start_ps_factor(ps, progress);
   if (!__builtin_isfinite(k) || !(k < 1.0f)) { return 1000; }
   const int permille = (int)(k * 1000.0f + 0.5f);
@@ -129,23 +124,29 @@ STATIC void start_ps_apply(float ps, float epap_offset, float progress) {
   if (__builtin_isfinite(out)) { *cmd_ipap = out; }
 }
 
-// Ramp Hold: with a fixed Ramp Time the delivered ramp holds its start for the
-// first half of the ramp time, then rises to normal over the second half. The
-// stock ramp keeps running untouched; only the ramped reference given to the
-// limiter and the progress given to Start PS are remapped to clamp01(2p - 1).
+// Ramp Hold: with a fixed Ramp Time the ramp holds its start for the first half
+// of the ramp time, then rises to normal over the second half. The ramped
+// reference F[2D] itself is rewritten every tick from the remaining ramp time
+// (F[2E]), so the delivered pressure and the EPAP number on the screen, which
+// reads F[2D], both follow the hold. The stock ramp keeps running underneath
+// and is simply overwritten; both end at the normal pressure together.
 // Ramp=Auto (ramp time -1), ramps that fall from a higher start, and the start
 // of the stock ramp (F[2D] still rising to F[05]) keep the stock ramp.
 void MAIN start(void) {
   const float orig_ref = *cmd_epap_ramp;
   float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
+  bool held = false;
   const bool ramp = start_ps_ramp_state(&ps, &epap_offset, &progress, &span);
   if (ramp && start_ps_ramp_hold && span > 0.0f) {
     int *ramp_ticks;
     therapy_variable_get(&ramp_ticks, 3);
-    if (*ramp_ticks != -1) {
-      const bool rising = progress > 0.0f;
-      progress = start_ps_hold_progress(progress);
-      if (rising) { *cmd_epap_ramp = fvars[0x05] + span * progress; }
+    const float remaining = fvars[0x2e];
+    const float total = (float)*ramp_ticks / 6000.0f;  // Ramp Time in minutes, as F[2E]
+    if (*ramp_ticks != -1 && total > 0.0f && remaining <= total + 0.5f &&
+        orig_ref >= fvars[0x05] - 0.05f) {
+      progress = start_ps_hold_progress(clamp01(1.0f - remaining / total));
+      *cmd_epap_ramp = fvars[0x05] + span * progress;
+      held = true;
     }
   }
 
@@ -156,5 +157,5 @@ void MAIN start(void) {
   }
 
   if (ramp) { start_ps_apply(ps, epap_offset, progress); }
-  *cmd_epap_ramp = orig_ref;
+  if (!held) { *cmd_epap_ramp = orig_ref; }
 }
