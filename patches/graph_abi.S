@@ -39,3 +39,11 @@ graph_simple_update_original:
 .type graph_live_ps_getter, %object
 graph_live_ps_getter:
 	.word 0xffffffff
+
+/* Start PS ramp readout, connected when Start PS is installed. Returns the
+ * share of the set PS delivered now in permille, 1000 for the stock value.
+ */
+.global graph_start_ps_getter
+.type graph_start_ps_getter, %object
+graph_start_ps_getter:
+	.word 0xffffffff
