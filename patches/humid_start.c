@@ -94,6 +94,10 @@ struct state {
     unsigned capped;
     /* The tube setting and target RH last seen; a change restarts the check. */
     float setpoints;
+    /* The highest cap this check has reached, degC; the cap never drops below
+     * it, so a noisy power reading cannot make it jitter.
+     */
+    float peak;
     struct humidity_coeffs coeffs;
     /* The reference temperature the humidity model is given while capping or
      * in the hand-off, degC: HTS plus the boost, or HTS in the hand-off.
@@ -122,6 +126,7 @@ static void restart(struct state *s, int session)
     if (session)
         s->capped = 0;
     s->minutes = 0;
+    s->peak = 0.0f;
     humidity_coeffs_read(&s->coeffs);
     millisecond_timer_init(s->sample, 0);
 }
@@ -244,6 +249,13 @@ float start(struct obj *inputs)
      */
     float limit = humidity_model_temperature(outlet, target_rh,
                                              (float)humid_start_min_tube_c, set);
+    /* The water does not cool while the plate heats, so a falling estimate is
+     * noise (heater duty swings with the boost). A changed setting restarts
+     * the check and with it the peak.
+     */
+    if (limit < s->peak)
+        limit = s->peak;
+    s->peak = limit;
     if (limit + 0.01f >= set) {
         finish(s);
         goto out;

@@ -29,7 +29,8 @@ estimated humidity gives the target RH (85%, or the
 [Target Humidity](general.md#target-humidity) setting). While the water is cold the
 estimated moisture is small, so the cap is low and the tube heater stays off.
 As the plate warms, the estimate rises, the cap follows it up, and the tube
-warms with it, so the air stays close to the target humidity instead of
+warms with it (the cap only rises; changing the tube setting or target
+humidity restarts it), so the air stays close to the target humidity instead of
 starting warm and dry. The estimate is not a measurement, so the air can still
 be somewhat drier than the target in the first minutes.
 
