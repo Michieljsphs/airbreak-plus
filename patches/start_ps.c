@@ -92,14 +92,9 @@ STATIC bool start_ps_ramp_state(float *ps, float *epap_offset, float *progress, 
   return __builtin_isfinite(*progress);
 }
 
-// Ramp Hold progress remap: clamp01(2p - 1) for a fixed ramp time.
-STATIC float start_ps_hold_progress(float progress) {
-  return clamp01(progress * 2.0f - 1.0f);
-}
-
 // Therapy-screen readout: share of the set PS delivered now, in permille,
-// or 1000 when the stock value is on. Called outside the limiter. Ramp Hold
-// keeps F[2D] itself held, so the progress read from it already carries it.
+// or 1000 when the stock value is on. Called outside the limiter, where
+// the ramped reference F[2D] already carries Ramp Hold.
 int start_ps_display_permille(void) {
   float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
   if (!start_ps_ramp_state(&ps, &epap_offset, &progress, &span)) { return 1000; }
@@ -134,17 +129,23 @@ STATIC void start_ps_apply(float ps, float epap_offset, float progress) {
 // of the stock ramp (F[2D] still rising to F[05]) keep the stock ramp.
 void MAIN start(void) {
   const float orig_ref = *cmd_epap_ramp;
-  float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f, span = 0.0f;
-  bool held = false;
-  const bool ramp = start_ps_ramp_state(&ps, &epap_offset, &progress, &span);
+  float ps = 0.0f, epap_offset = 0.0f, progress = 0.0f;
+  bool ramp = false, held = false;
+  const float remaining = fvars[0x2e];
+  const float span = *cmd_epap - fvars[0x05];
+  if (remaining > 0.0f && __builtin_isfinite(span) && (span > 0.05f || span < -0.05f) &&
+      start_ps_mode(&ps, &epap_offset)) {
+    progress = clamp01((orig_ref - fvars[0x05]) / span);
+    ramp = __builtin_isfinite(progress);
+  }
   if (ramp && start_ps_ramp_hold && span > 0.0f) {
     int *ramp_ticks;
     therapy_variable_get(&ramp_ticks, 3);
-    const float remaining = fvars[0x2e];
     const float total = (float)*ramp_ticks / 6000.0f;  // Ramp Time in minutes, as F[2E]
     if (*ramp_ticks != -1 && total > 0.0f && remaining <= total + 0.5f &&
         orig_ref >= fvars[0x05] - 0.05f) {
-      progress = start_ps_hold_progress(clamp01(1.0f - remaining / total));
+      const float elapsed = clamp01(1.0f - remaining / total);
+      progress = clamp01(elapsed * 2.0f - 1.0f);
       *cmd_epap_ramp = fvars[0x05] + span * progress;
       held = true;
     }
