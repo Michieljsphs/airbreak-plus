@@ -104,8 +104,8 @@ read_once() {
     while read -r name address rest; do
         [[ -n "$name" ]] && commands+=(-c "mdw $address")
     done <<< "$VARIABLES"
-    # magic, seen[3], sample[3], minutes, done, capping, capped, setpoints, k0, k1, boost
-    [[ -n "$state" ]] && commands+=(-c "mdw $(printf '0x%08X' $((state + 0x48))) 15")
+    # magic, seen[3], sample[3], minutes, done, capping, capped, setpoints, peak, k0, k1, boost
+    [[ -n "$state" ]] && commands+=(-c "mdw $(printf '0x%08X' $((state + 0x48))) 16")
     output=$(ocd "${commands[@]}") || { echo "$output" >&2; return 1; }
     if [[ -n "$state" ]] && ! grep -qi "^$(printf '0x%08x' $((state + 0x48))): $MAGIC" <<< "$output"; then
         state=
@@ -158,11 +158,11 @@ read_once() {
                 v[name[key]] = (scale[key] == 0 ? f32(word[a]) : s32(word[a]) / scale[key])
                 printf "%-4s %10.3f  %-5s %s\n", name[key], v[name[key]], unit[key], text[key]
             }
-            k0 = 0; k1 = 0; phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
+            k0 = 0; k1 = 0; peak = 0; phase = "not active (stock vtable: Humid Start not in this build or not called yet)"
             if (st && (st in word)) {
                 minutes = word[st + 28]; done = word[st + 32]
                 capping = word[st + 36]; capped = word[st + 40]
-                k0 = f32(word[st + 48]); k1 = f32(word[st + 52])
+                peak = f32(word[st + 48]); k0 = f32(word[st + 52]); k1 = f32(word[st + 56])
                 if (!done && capping) phase = "warm-up: tube capped"
                 else if (!done) phase = "warm-up: checking (not capped now)"
                 else if (capping) phase = "hand-off: model aims at the tube setting"
@@ -174,7 +174,7 @@ read_once() {
                 printf "  setpoints  %.2f (tube setting + target RH)\n", f32(word[st + 44])
                 printf "  k0 %.4f  k1 %.6f (device calibration)\n", k0, k1
                 if (capping)
-                    printf "  boost      model aims %.1f degC above the tube setting\n", f32(word[st + 56])
+                    printf "  boost      model aims %.1f degC above the tube setting\n", f32(word[st + 60])
             } else {
                 printf "\nHumid Start: %s\n", phase
             }
@@ -194,6 +194,8 @@ read_once() {
                 if (target * ahsat(mid) < ah) lo = mid; else hi = mid
             }
             cap = (lo + hi) / 2
+            # The payload never lets the cap fall below the highest one it reached.
+            if (phase == "warm-up: tube capped" && peak > cap) cap = (peak < v["HTS"] ? peak : v["HTS"])
             # Warm-up (warmup_temp): the tube temperature at which the air is
             # saturated (100 % RH, not Target RH), from the plate bound only,
             # 16 degC up to the setting.
