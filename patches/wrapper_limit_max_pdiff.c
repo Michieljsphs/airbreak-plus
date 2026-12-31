@@ -70,6 +70,7 @@ typedef struct {
   int mode;
   vauto_state_t vauto_state;
   float asv_max, asv_sens, eps, exhale_shape;
+  float display_ps; // Peak support of the last completed inspiration (cmH2O)
   float fl_boost_max; // FL Boost setting: support added at full flow limitation (cmH2O)
   float fl_level; // Per-breath smoothed flow-limitation index (0.0-1.0)
   float fl_ps; // FL Boost support for the current breath (cmH2O)
@@ -137,6 +138,7 @@ STATIC void breath_mode(therapy_worker *node) {
 STATIC void reset_vauto_state(breath_controller_t *s) {
   init_asv_data(&s->asv);
   init_features(&s->features);
+  s->display_ps = 0.0f;
   s->fl_level = 0.0f;
   s->fl_ps = 0.0f;
 }
@@ -226,6 +228,16 @@ void custom_breath_attach_finish(breath_tracking_t *tracking) {
   }
 }
 
+// Therapy-screen PS readout: the last breath's peak support in tenths of
+// cmH2O, or -1 while Custom VAuto is not shaping breaths.
+int custom_vauto_display_ps_tenths(void) {
+  breath_controller_t *s = find_breath_controller();
+  if (!s || s->vauto_state != VAUTO_ACTIVE) { return -1; }
+  const float ps = s->display_ps;
+  if (!(ps > 0.0f) || !__builtin_isfinite(ps)) { return -1; }
+  return (int)(ps * 10.0f + 0.5f);
+}
+
 // Assembly comparison hooks only read decisions prepared for this tick.
 int custom_tc_decision(int cycle) {
   breath_controller_t *s = find_breath_controller();
@@ -306,6 +318,7 @@ void MAIN start() {
     feat->last_ips = new_ps;
     feat->insp_ps = vauto_ps;
   } else { // Exhaling
+    if (tr->st_just_started) { s->display_ps = feat->final_ips; }
     if (tr->current.ti >= 0.7f) {
       current_eps = max(0.0f, current_eps - max(0.0f, feat->final_ips - feat->peak_ps) * 0.25f);
       if (tr->st_just_started) { feat->eps = -current_eps; }

@@ -21,6 +21,7 @@ extern const uint32 graph_header_update_original;
 extern const uint32 graph_numbers_update_original;
 extern const uint32 graph_simple_draw_original;
 extern const uint32 graph_simple_update_original;
+extern const uint32 graph_live_ps_getter;
 extern int gui_base_window_y0(void *obj);
 extern int gui_base_window_height(void *obj);
 extern void gui_invalidate_window(void *obj);
@@ -230,6 +231,86 @@ void MAIN graph_simple_update(graph_simple_t *obj) {
 	graph_simple_column(obj, true);
 }
 
+STATIC bool graph_live_ps_connected(void) {
+	uint32 getter = graph_live_ps_getter;
+	return getter != 0xffffffffu && getter != 0;
+}
+
+/* Custom VAuto peak support of the last breath in tenths of cmH2O, or -1
+ * while the stock values should stay on screen.
+ */
+STATIC int graph_live_ps_tenths(void) {
+	if (!graph_live_ps_connected())
+		return -1;
+	int tenths = ((int (*)(void))graph_live_ps_getter)();
+	return tenths >= 0 && tenths <= 999 ? tenths : -1;
+}
+
+STATIC bool is_digit(uint8 c) {
+	return c >= '0' && c <= '9';
+}
+
+/* Parse a stock one-decimal value such as "9.0" or "14,8". */
+STATIC int parse_tenths(const uint8 *text, unsigned size, uint8 *separator) {
+	unsigned i = 0;
+	int whole = 0;
+	if (i >= size || !is_digit(text[i]))
+		return -1;
+	while (i < size && is_digit(text[i]))
+		whole = whole * 10 + (text[i++] - '0');
+	if (i + 1 >= size || !text[i] || !is_digit(text[i + 1]))
+		return -1;
+	*separator = text[i];
+	return whole * 10 + (text[i + 1] - '0');
+}
+
+/* Write "d.d" or "dd.d" with a NUL; leave the text alone if it does not fit. */
+STATIC void format_tenths(uint8 *text, unsigned size, int tenths,
+			  uint8 separator) {
+	uint8 value[4];
+	unsigned n = 0;
+	int whole = tenths / 10;
+	if (tenths < 0 || whole >= 100)
+		return;
+	if (whole >= 10)
+		value[n++] = '0' + whole / 10;
+	value[n++] = '0' + whole % 10;
+	value[n++] = separator;
+	value[n++] = '0' + tenths % 10;
+	if (n >= size)
+		return;
+	for (unsigned i = 0; i < n; i++)
+		text[i] = value[i];
+	text[n] = 0;
+}
+
+/* Replace the value after the label ("PS 5.0") with the Custom VAuto peak
+ * support of the last breath. The stock updater rewrites the text on every
+ * call, so the stock value returns as soon as the getter reports -1.
+ */
+STATIC void graph_header_live_ps(uint8 *text, unsigned size) {
+	int tenths = graph_live_ps_tenths();
+	if (tenths < 0)
+		return;
+
+	unsigned at = 0;
+	while (at < size && text[at] && text[at] != ' ')
+		at++;
+	if (at >= size || text[at] != ' ')
+		return;
+	at++;
+
+	/* Keep the stock decimal separator. */
+	uint8 separator = '.';
+	for (unsigned i = at; i < size && text[i]; i++) {
+		if (!is_digit(text[i])) {
+			separator = text[i];
+			break;
+		}
+	}
+	format_tenths(text + at, size - at, tenths, separator);
+}
+
 /* The stock header updater invalidates on every raw MOP or PSP change, even
  * when one-decimal formatting produces the same visible text. Let it refresh
  * its caches and strings with invalidation suppressed, then invalidate only
@@ -250,6 +331,7 @@ void MAIN graph_header_update(void *obj) {
 	*hwin = 0;
 	((graph_header_update_t)graph_header_update_original)(obj);
 	*hwin = saved_hwin;
+	graph_header_live_ps(base + 0xa5, sizeof(old_right));
 
 	if (fixed_string_changed(old_left, base + 0x90, sizeof(old_left)) ||
 	    fixed_string_changed(old_right, base + 0xa5, sizeof(old_right)) ||
@@ -257,8 +339,9 @@ void MAIN graph_header_update(void *obj) {
 		gui_invalidate_window(obj);
 }
 
-/* The two pressure values use five-byte display buffers. Filter sub-display
- * raw changes after the stock formatter has updated those buffers.
+/* The two pressure values (EPAP left, IPAP right in VAuto) use five-byte
+ * display buffers. Filter sub-display raw changes after the stock formatter
+ * has updated those buffers.
  */
 void MAIN graph_numbers_update(void *obj, int left_var, int right_var) {
 	uint8 *base = (uint8 *)obj;
@@ -269,11 +352,25 @@ void MAIN graph_numbers_update(void *obj, int left_var, int right_var) {
 	memcpy_unrolled(old_left, base + 0x10, sizeof(old_left));
 	memcpy_unrolled(old_right, base + 0x15, sizeof(old_right));
 
+	/* With the live readout connected, clear the stock raw-value caches so
+	 * the stock formatter rewrites both buffers every call. That restores
+	 * the stock IPAP as soon as Custom VAuto stops reporting.
+	 */
+	if (graph_live_ps_connected())
+		*(uint32 *)(base + 8) = *(uint32 *)(base + 0xc) = 0x80000000u;
+
 	uint32 saved_hwin = *hwin;
 	*hwin = 0;
 	((graph_numbers_update_t)graph_numbers_update_original)(
 		obj, left_var, right_var);
 	*hwin = saved_hwin;
+
+	/* Right value: the current EPAP plus the last breath's peak support. */
+	int ps = graph_live_ps_tenths();
+	uint8 separator = '.';
+	int epap = ps < 0 ? -1 : parse_tenths(base + 0x10, 5, &separator);
+	if (epap >= 0)
+		format_tenths(base + 0x15, 5, epap + ps, separator);
 
 	if (fixed_string_changed(old_left, base + 0x10, sizeof(old_left)) ||
 	    fixed_string_changed(old_right, base + 0x15, sizeof(old_right)))

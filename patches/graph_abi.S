@@ -31,3 +31,11 @@ graph_simple_draw_original:
 .global graph_simple_update_original
 graph_simple_update_original:
 	.word 0xffffffff
+
+/* Live PS readout from the Custom VAuto controller, connected after both
+ * payloads are installed. Returns tenths of cmH2O, or -1 to keep stock text.
+ */
+.global graph_live_ps_getter
+.type graph_live_ps_getter, %object
+graph_live_ps_getter:
+	.word 0xffffffff
