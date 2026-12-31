@@ -113,10 +113,12 @@ STATIC bool bytes_changed(const uint8 *before, const uint8 *after,
 /* Blank columns ahead of the pen. */
 #define TRACE_GAP 5
 /* The newest half of the sweep is drawn in full; older columns then dim in
- * steps of 14 columns to 1/9 of the brightness just before the blank gap.
+ * steps of 7 columns (16 steps) to 1/17 of the brightness just before the
+ * blank gap.
  */
 #define TRACE_FADE_START 120
-#define TRACE_FADE_STEP 14
+#define TRACE_FADE_STEP 7
+#define TRACE_FADE_LEVELS 17
 
 typedef struct {
 	therapy_worker node;
@@ -339,14 +341,14 @@ STATIC int trace_level(int head, int x) {
 	       (age - TRACE_FADE_START) / TRACE_FADE_STEP;
 }
 
-/* A color (0xBBGGRR) at (9 - level) / 9 of its brightness. */
+/* A color (0xBBGGRR) at (17 - level) / 17 of its brightness. */
 STATIC unsigned trace_shade(unsigned color, int level) {
 	if (!level)
 		return color;
-	const unsigned n = 9 - level;
-	return (((color >> 16) * n / 9) << 16) |
-	       ((((color >> 8) & 255) * n / 9) << 8) |
-	       ((color & 255) * n / 9);
+	const unsigned n = TRACE_FADE_LEVELS - level;
+	return (((color >> 16) * n / TRACE_FADE_LEVELS) << 16) |
+	       ((((color >> 8) & 255) * n / TRACE_FADE_LEVELS) << 8) |
+	       ((color & 255) * n / TRACE_FADE_LEVELS);
 }
 
 STATIC int trace_flow_y(const trace_state_t *s, int x) {
