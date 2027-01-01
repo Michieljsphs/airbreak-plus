@@ -195,6 +195,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         self.gui_inactivity_requests = {}
         self.keep_backlight_enabled = False
         self.keep_backlight_requests = {}
+        self.keep_backlight_ramp = False
         self._init_compiled_payloads()
         self.custom_patch_settings_init()
 
@@ -3184,6 +3185,8 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         if self.keep_backlight_requests:
             address = self._write_callback_table([*self.keep_backlight_requests, 0])
             abi['keep_backlight_requests'] = struct.pack('<I', address)
+        if self.keep_backlight_ramp:
+            abi['keep_backlight_ramp'] = struct.pack('<I', 1)
         flash, _ = self._inject_payload(name, data, abi=abi)
         details = [self._payload_detail(name, len(data), flash)]
         for site, original, replacement in zip(
@@ -3204,7 +3207,11 @@ class ASFirmwarePatches(CompiledPayloadMixin):
 
         The backlight timeout update loads the therapy idle time as
         movw r5,#10000 (ms); only the immediate changes, to 60000.
+        The keep-backlight payload also holds the screen on while the
+        pressure ramp runs, so the 60 s starts when the ramp ends.
         """
+        self.keep_backlight_ramp = True
+        self.keep_backlight_enabled = True
         self.asf.patch(bytes.fromhex('4E F6 60 25 04 E0'),
                        dataseq=bytes.fromhex('42 F2 10 75 04 E0'), clobber=True)
         return PatchOutcome.ok("therapy screen stays on 60 s")

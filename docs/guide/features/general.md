@@ -151,8 +151,9 @@ The switch works during therapy and in standby, and starts Off after reboot.
 ## Therapy Screen Timeout
 
 Off by default. When enabled, the screen stays on for 60 seconds after your
-last touch during therapy, instead of the stock 10 seconds. Standby is
-unchanged.
+last touch during therapy, instead of the stock 10 seconds. The screen also
+stays on for the whole pressure ramp, and the 60 seconds start counting when
+the ramp is finished. Standby is unchanged.
 
 ## Motor Runtime Warning
 
