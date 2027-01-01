@@ -40,6 +40,11 @@ extern void backlight_outputs_apply_state(void *ctx);
 extern void millisecond_timer_init(void *timer, unsigned elapsed);
 extern int millisecond_timer_expired(void *timer, unsigned ms);
 extern const request_t *const keep_backlight_requests;
+extern const unsigned keep_backlight_ramp;
+#if !defined(CDX_VER_0204) && !defined(CDX_VER_0205)
+extern float fvars[];
+extern int ivars[];
+#endif
 
 static void output_enable(struct pwm *pwm, unsigned output, int enabled)
 {
@@ -109,8 +114,23 @@ static void apply_feedback(struct pwm *pwm, struct keep_state *state)
     }
 }
 
+/* Ramp running: therapy is on, time is left on the ramp (F[2E]) and the
+ * ramped reference (F[2D]) is still below its target (F[28]).
+ */
+static int ramp_active(void)
+{
+#if defined(CDX_VER_0204) || defined(CDX_VER_0205)
+    return 0; /* no variable stubs for these versions */
+#else
+    return keep_backlight_ramp && ivars[0x6f] && fvars[0x2e] > 0.0f &&
+           fvars[0x2d] < fvars[0x28] - 0.1f;
+#endif
+}
+
 static int requested(const struct keep_state *state)
 {
+    if (ramp_active())
+        return 1;
     if (state && state->manual)
         return 1;
     if (keep_backlight_requests)
