@@ -164,10 +164,17 @@ With custom settings, clinical **Comfort** contains:
 
 | Setting | UART | Values | Default |
 |---------|------|--------|---------|
-| Target RH (%) | RCH | 70-100%, step 1% | 85% |
+| Target RH (%) | RCH | 70-110%, step 1% (70-100% on firmware that does not support more) | 85% |
 
 `--target-rh` changes the default. Without custom settings, it sets the fixed
 target.
+
+Values above 100% ask for more moisture than the device's saturation point
+at the tube temperature. This can help if you still get no condensation at
+100%, but the risk of condensation ("rainout") in the tube and mask rises
+quickly. Start low (for example 105%) and raise it one step at a time,
+giving each change a few nights. Humidity output is still limited by the
+humidifier itself, so very high values may not add more moisture.
 
 ### Humid Start
 
