@@ -49,8 +49,9 @@ Example: Ramp Time 20 minutes, Start EPAP 5, EPAP 8 and PS 4 cmH2O, Start PS
 
 Normally the ramp starts climbing right away. Ramp Hold is for a longer,
 calmer start: with a fixed Ramp Time, the pressure and the pressure support
-stay at their start values for the first half of the ramp time, and only then
-rise to normal over the second half. Build with `--patch-ramp-hold y`, or tick
+stay at their start values for the first 2 minutes, and only then rise to
+normal over the rest of the ramp time (a Ramp Time of 2 minutes or less is not
+changed). Build with `--patch-ramp-hold y`, or tick
 Ramp Hold in AirBreaker (default off). It works with or without the Start PS
 patch; with both, Start PS is held too.
 

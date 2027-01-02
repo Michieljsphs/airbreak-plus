@@ -301,7 +301,7 @@ PLATFORM = Platform('air10', categories=(
               )),
         # Shares the Start PS payload; installs it on its own when needed.
         Patch('patch-ramp-hold',
-              'Add Ramp Hold: a fixed ramp stays at its start for the first half of the ramp time',
+              'Add Ramp Hold: a fixed ramp stays at its start for the first 2 minutes',
               False, 'patch_ramp_hold', category='Therapy modifications'),
     )),
 
