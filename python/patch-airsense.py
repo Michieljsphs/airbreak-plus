@@ -3215,7 +3215,7 @@ class ASFirmwarePatches(CompiledPayloadMixin):
         return PatchOutcome.ok(None, *details)
 
     def patch_ramp_hold(self):
-        """Hold a fixed ramp at its start for the first half of the ramp time."""
+        """Hold a fixed ramp at its start for the first 2 minutes."""
         details = []
         if 'start_ps' not in self.applied_payloads:
             details = self._install_start_ps()

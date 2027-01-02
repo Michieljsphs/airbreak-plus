@@ -11,7 +11,7 @@
 // F[2A] = min(F[2D] + F[29], F[0D]) + F[34], and Start PS lowers the support
 // in that command. Lowering never crosses EPAP or the upper cap.
 //
-// Ramp Hold (patch-time) can hold the delivered ramp for its first half.
+// Ramp Hold (patch-time) can hold the delivered ramp for its first 2 minutes.
 //
 // Modes:
 //   VAuto: F[2D] is the ramped midpoint, EPAP = F[2D] - PS/2, PS = F[0B].
@@ -34,7 +34,7 @@ extern const unsigned short start_ps_default;
 // The handler this payload replaced, called first.
 extern const unsigned int start_ps_original_handler;
 
-// Patch-time Ramp Hold: nonzero holds a fixed ramp for its first half.
+// Patch-time Ramp Hold: nonzero holds a fixed ramp for its first 2 minutes.
 extern const unsigned short start_ps_ramp_hold;
 extern void therapy_variable_get(int **ref, int index);
 
@@ -119,8 +119,8 @@ STATIC void start_ps_apply(float ps, float epap_offset, float progress) {
   if (__builtin_isfinite(out)) { *cmd_ipap = out; }
 }
 
-// Ramp Hold: with a fixed Ramp Time the ramp holds its start for the first half
-// of the ramp time, then rises to normal over the second half. The ramped
+// Ramp Hold: with a fixed Ramp Time the ramp holds its start for the first
+// 2 minutes, then rises to normal over the rest of the ramp time. The ramped
 // reference F[2D] itself is rewritten every tick from the remaining ramp time
 // (F[2E]), so the delivered pressure and the EPAP number on the screen, which
 // reads F[2D], both follow the hold. The stock ramp keeps running underneath
@@ -142,10 +142,11 @@ void MAIN start(void) {
     int *ramp_ticks;
     therapy_variable_get(&ramp_ticks, 3);
     const float total = (float)*ramp_ticks / 6000.0f;  // Ramp Time in minutes, as F[2E]
-    if (*ramp_ticks != -1 && total > 0.0f && remaining <= total + 0.5f &&
+    if (*ramp_ticks != -1 && total > 2.0f && remaining <= total + 0.5f &&
         orig_ref >= fvars[0x05] - 0.05f) {
-      const float elapsed = clamp01(1.0f - remaining / total);
-      progress = clamp01(elapsed * 2.0f - 1.0f);
+      // Fixed 2 minute hold, then the rise over the rest of the ramp time.
+      const float elapsed = total - remaining;
+      progress = clamp01((elapsed - 2.0f) / (total - 2.0f));
       *cmd_epap_ramp = fvars[0x05] + span * progress;
       held = true;
     }
